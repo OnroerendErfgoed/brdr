@@ -196,3 +196,5 @@ tests/g_out.gpkg
 /output
 run_examples.ps1
 /geomanager
+/.agents/
+AI_ENABLEMENT_PLAN.md

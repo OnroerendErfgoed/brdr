@@ -1,6 +1,6 @@
 [project]
 name = "brdr"
-version = "0.17.4"
+version = "0.17.5"
 description = "BRDR - a Python library to assist in realigning geometries (OGC Simple Features) to reference borders "
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }
@@ -41,10 +41,21 @@ Documentation = "https://github.com/OnroerendErfgoed/brdr/blob/main/README.md"
 Repository = "https://github.com/OnroerendErfgoed/brdr"
 Issues = "https://github.com/OnroerendErfgoed/brdr/issues"
 
+[project.scripts]
+brdr = "brdr.cli.entry:main"
+brdr-mcp = "brdr.mcp_server.entry:main"
+
 [project.optional-dependencies]
 viz = [
     "matplotlib~=3.10",
     "pillow~=13.0",
+]
+cli = [
+    "typer~=0.15",
+    "pyyaml~=6.0",
+]
+mcp = [
+    "mcp~=2.0",
 ]
 test = [
     "pytest-cov==6.0.0",
@@ -54,6 +65,8 @@ test = [
 ]
 dev = [
     "brdr[viz]",
+    "brdr[cli]",
+    "brdr[mcp]",
     "brdr[test]",
     "black~=26.3",
     "flake8==7.1.1",

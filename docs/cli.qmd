@@ -1,0 +1,185 @@
+# Command-line interface
+
+`brdr` ships an optional command-line interface for running an alignment or
+evaluation without writing Python. It is a thin wrapper around the same
+`Aligner` API described in [Getting Started](getting-started.qmd) and
+[How-to Recipes](how-to.qmd) — every CLI command is also available as a
+Python function in `brdr.ops` for scripting.
+
+## Installation
+
+```bash
+pip install brdr[cli]
+```
+
+This pulls in `typer` and `pyyaml` in addition to core `brdr`. A plain
+`pip install brdr` keeps working without them; running the `brdr` command
+without the `cli` extra prints a short message pointing at this command
+instead of a raw import error.
+
+## Quick start
+
+```bash
+# See the supported --reference prefixes
+brdr sources
+
+# Align a local GeoJSON file against another local GeoJSON reference layer
+brdr align \
+  --thematic thematic.geojson \
+  --reference geojson:reference.geojson \
+  --relevant-distances 1,2,5 \
+  --output output/
+
+# Align against the live Flemish GRB reference (needs network access)
+brdr align \
+  --thematic thematic.geojson \
+  --reference grb:ADP \
+  --relevant-distances 1,2,5 \
+  --output output/
+```
+
+Each run prints a small JSON summary (feature count, the distances
+processed, and a count per `ProcessRemark`) in addition to writing the full
+result as GeoJSON (default) or GeoPackage (`--format gpkg`) files.
+`actualize-grb` prints a feature count and a count per `Evaluation` label
+instead, matching its evaluated-predictions-only output.
+
+## Commands
+
+### `brdr align`
+
+Runs `Aligner.process(...)` across one or more relevant distances. Key
+options:
+
+| Option | Description |
+| --- | --- |
+| `--thematic` | Thematic source: a GeoJSON file path or http(s) URL. |
+| `--reference` | Reference source, see `brdr sources` below. |
+| `--relevant-distances` | Comma-separated distances in meters, e.g. `1,2,5`. |
+| `--thematic-ids` | Comma-separated thematic ids to process (default: all). |
+| `--processor` | Processor class to use, see below (default `aligner`). |
+| `--config` | YAML file with `processor`/`aligner` sections (see `brdr config init`). |
+| `--output` / `-o` | Output directory (default `output/`). |
+| `--format` | `geojson` (default, one file per result type) or `gpkg` (one file, one layer per result type). |
+| `--result-type` | Which `AlignerResultType` to export (default `processresults`). |
+
+### `brdr predict`
+
+Runs `Aligner.predict(...)` instead of `process(...)`: analyzes stability
+across a distance series and assigns a prediction score, rather than just
+aligning at the given distance(s). `--relevant-distances` is optional here;
+omitting it uses `Aligner.predict`'s own 0.0-3.0m/0.1m default range.
+Otherwise accepts the same `--thematic`/`--reference`/`--thematic-ids`/
+`--processor`/`--config` options as `align`, and always exports
+`processresults`.
+
+### `brdr evaluate`
+
+Runs `Aligner.evaluate(...)`, exporting `evaluated_predictions`. Accepts the
+same `--thematic`/`--reference`/`--thematic-ids`/`--processor`/`--config`
+options as `align`/`predict`, plus:
+
+| Option | Description |
+| --- | --- |
+| `--full-reference-strategy` | How strongly full-reference matches are preferred. |
+| `--prediction-strategy` | `all` (keep every candidate), `best` (keep only the top-scoring one) or `original` (keep the original geometry when multiple candidates are found) — maps to `Aligner.evaluate`'s `max_predictions`/`multi_to_best_prediction`. |
+
+`--relevant-distances` is optional here too; omitting it uses
+`Aligner.evaluate`'s own 0.0-3.0m default range.
+
+### `brdr actualize-grb`
+
+Wraps `brdr.be.grb.grb.update_featurecollection_to_actual_grb` — re-evaluates
+a previous brdr result (a thematic GeoJSON carrying its alignment
+observation, e.g. the output of `align`/`evaluate` with `--add-metadata`-style
+enrichment) against the *current* Flemish GRB, to detect and realign
+features affected by reference updates since the last run:
+
+```bash
+brdr actualize-grb \
+  --thematic previous_result.geojson \
+  --grb-type ADP \
+  --metadata-field brdr_metadata \
+  --output output/
+```
+
+Key options: `--grb-type` (default `ADP`), `--metadata-field` (the attribute
+holding the existing alignment observation), `--max-distance` (search range
+in meters, default `2.0`), `--prediction-strategy`,
+`--full-reference-strategy`, `--attributes/--no-attributes`. Needs network
+access to the GRB service.
+
+### `brdr sources`
+
+Lists the `--reference` prefixes understood by `align`/`predict`/`evaluate`:
+
+- `geojson:<path_or_url>` — a local GeoJSON file or an http(s) URL, used
+  as-is as reference data (the prefix is optional for URLs).
+- `grb:<TYPE>` — a live Flemish GRB collection (e.g. `grb:ADP` for
+  administrative parcels, `grb:GBG` for buildings).
+- `grb-fiscal:<year>` — live Flemish fiscal/historic cadastral parcels
+  (Adpf) for a given year, e.g. `grb-fiscal:2023`.
+- `be-cadastral` — live Belgian cadastral parcels (bare prefix).
+- `nl-brk:<TYPE>` — a live Dutch BRK (kadastrale kaart) collection, e.g.
+  `nl-brk:perceel`.
+- `osm:<preset>` — live OpenStreetMap features via a built-in preset:
+  `buildings`, `landuse` or `streets`.
+
+All of these except `geojson:` require network access, and the spatial
+extent is derived from the thematic data (which must be resolved first).
+This list mirrors every reference kind the
+[brdrQ QGIS plugin](https://github.com/OnroerendErfgoed/brdrQ) offers. A WFS
+or OGC API Features endpoint, or custom OSM tags, are still fully usable
+from Python (`brdr.loader`/`brdr.osm`, or `reference_kwargs={"osm_tags":
+{...}}` on `brdr.ops.resolve_reference_loader`) — see
+[How-to Recipes](how-to.qmd) — they are just not yet wrapped as a
+`--reference` prefix.
+
+### Processor selection (`--processor`)
+
+`align`/`predict`/`evaluate` all accept `--processor` to pick which
+geometric processor class performs the alignment (see the
+[Processor Guide](processor-selection.qmd) for what each one is for):
+`aligner` (default), `dieussaert`, `snap`, `network`, `anchor`, `topology`,
+`directed-network`, `directed-anchor`.
+
+### `brdr config init` / `brdr config show`
+
+`ProcessorConfig` and `AlignerConfig` (see the [Parameter Guide](parameter-cookbook.qmd))
+together have more fields than make sense as individual CLI flags, so they
+are configured through a YAML file instead:
+
+```bash
+# Write a fully-commented example file with every field and its default
+brdr config init my-config.yaml
+
+# ...or just print every field, its default and description to the terminal
+brdr config show
+```
+
+Edit the generated file and pass it to `align`/`evaluate` with `--config
+my-config.yaml`. Enum fields (e.g. `od_strategy`) are written and read by
+their member name (e.g. `SNAP_ALL_SIDE`), matching `brdr.enums`.
+
+## Using the same operations from Python
+
+Every CLI command calls into `brdr.ops`, which can be used directly for
+scripting without going through a subprocess:
+
+```python
+from brdr.ops import run_alignment
+
+run = run_alignment(
+    "thematic.geojson",
+    "geojson:reference.geojson",
+    relevant_distances=[1, 2, 5],
+)
+run.save("output/")
+print(run.summarize())
+```
+
+`run_prediction`/`run_evaluation` mirror `predict`/`evaluate` the same way,
+and `run_grb_actualisation`/`summarize_grb_actualisation` mirror
+`actualize-grb` (returning a plain GeoJSON `dict` rather than an
+`AlignmentRun`, since the underlying brdr function builds its own `Aligner`
+internally).

@@ -310,3 +310,42 @@
 # 0.17.3
 
 - Fixed mock-test
+
+# 0.17.5
+
+- Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
+  `Aligner` (string-based thematic/reference source resolution, YAML-friendly
+  `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by
+  user-facing tools instead of each reimplementing the alignment/evaluation
+  logic.
+- Added an optional `brdr` CLI (`pip install brdr[cli]`), with `brdr align`,
+  `brdr evaluate`, `brdr sources`, `brdr config init` and `brdr config show`.
+  First step towards AI/tool-enablement (CLI now, MCP server planned next);
+  see `AI_ENABLEMENT_PLAN.md` for the roadmap.
+- Closed a brdrQ-vs-CLI capability gap found by auditing the `brdrQ` QGIS plugin:
+  added `brdr predict` (`Aligner.predict`) and `brdr actualize-grb`
+  (`update_featurecollection_to_actual_grb`); added `--processor`,
+  `--thematic-ids` (align/predict/evaluate) and `--prediction-strategy`
+  (evaluate/actualize-grb); added `grb-fiscal:`, `be-cadastral`, `nl-brk:` and
+  `osm:` as `--reference` prefixes alongside the existing `geojson:`/`grb:`.
+- Added an optional `brdr-mcp` MCP (Model Context Protocol) server
+  (`pip install brdr[mcp]`), exposing `align_geometry`, `predict_alignment`,
+  `evaluate_alignment`, `actualize_grb`, `list_reference_sources`,
+  `list_processors` and `describe_config` as tools for Claude Desktop/Code or
+  any other MCP client -- built on the same `brdr.ops` operations layer as
+  the CLI, so behavior matches exactly. `resolve_thematic_loader`/
+  `resolve_reference_loader` in `brdr.ops` now also accept an inline GeoJSON
+  `FeatureCollection` object directly, not just a file path/URL/prefixed
+  string spec. See `AI_ENABLEMENT_PLAN.md` / `docs/mcp.qmd`.
+- Added two Claude Code skills (`.claude/skills/brdr-usage/SKILL.md`,
+  `.claude/skills/brdr-mcp-ops/SKILL.md`) that ship with this repo: the
+  first steers Claude toward the right loader/processor/operation/config and
+  the current (non-deprecated) export API when writing `brdr` code; the
+  second explains how to operate the `brdr-mcp` tools and when to fall back
+  to Python/the CLI instead.
+- Added a dedicated `docs/prediction-and-evaluation.qmd` guide explaining
+  `brdr`'s stability-detection mechanism behind `predict(...)`/`evaluate(...)`
+  (one of its core strengths, previously under-documented), with a verified
+  runnable example and `Evaluation`-label reference table; cross-linked
+  prominently from the homepage, Getting Started, How-to, the Parameter
+  Guide, README, and the `brdr-usage` skill.

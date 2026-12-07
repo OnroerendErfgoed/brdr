@@ -13,7 +13,10 @@ a Python library to assist in realigning geometries (OGC Simple Features) to ref
 Quick links:
 - [Documentation & API Reference](https://onroerenderfgoed.github.io/brdr/)
 - [Installation](#installation)
+- [Predict & evaluate stable alignments](https://onroerenderfgoed.github.io/brdr/prediction-and-evaluation.html)
 - [How-to recipes](https://onroerenderfgoed.github.io/brdr/how-to.html)
+- [Command-line interface](https://onroerenderfgoed.github.io/brdr/cli.html)
+- [MCP server](https://onroerenderfgoed.github.io/brdr/mcp.html)
 - [Development](#development)
 - [Issues, questions, comments and contributions](#comments-and-contributions)
 
@@ -57,6 +60,10 @@ In the animated gif below you can see the core of 'brdr' in action:
   * Y-as: Change (%) of the resulting geometry
 
 **brdr** will 'detect' stable situations that result in one or more predictions.
+This is one of `brdr`'s core strengths -- you don't need to hand-pick the right
+`relevant_distance`; `predict(...)`/`evaluate(...)` find it for you. See
+[Predict & Evaluate](https://onroerenderfgoed.github.io/brdr/prediction-and-evaluation.html)
+for a runnable example.
 ![](docs/figures/animation.gif)
 
 
@@ -97,6 +104,15 @@ You can install the latest release of `brdr` from
 pip install brdr
 ```
 
+An optional command-line interface is available via the `cli` extra
+(`pip install brdr[cli]`); see the
+[CLI documentation](https://onroerenderfgoed.github.io/brdr/cli.html).
+
+An optional [MCP](https://modelcontextprotocol.io) server (so Claude Desktop/Code
+or any other MCP client can align, predict and evaluate geometries directly)
+is available via the `mcp` extra (`pip install brdr[mcp]`); see the
+[MCP documentation](https://onroerenderfgoed.github.io/brdr/mcp.html).
+
 `rustworkx` is the default path-search backend for network processors:
 
 ```python
@@ -113,7 +129,6 @@ You can still override this explicitly, for example with
 
 ``` python
 from brdr.aligner import Aligner
-from brdr.enums import AlignerResultType
 from brdr.geometry_utils import geom_from_wkt
 from brdr.loader import DictLoader
 
@@ -122,51 +137,37 @@ REFERENCE_ID = "ref_id_1"
 
 aligner = Aligner(crs="EPSG:31370")
 
-# Load thematic geometry.
+# Load the thematic geometry you want to align.
 thematic_geometries = {THEME_ID: geom_from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")}
 aligner.load_thematic_data(DictLoader(thematic_geometries))
 
-# Load reference geometry.
+# Load the reference geometry to align to.
 reference_geometries = {
     REFERENCE_ID: geom_from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")
 }
 aligner.load_reference_data(DictLoader(reference_geometries))
 
-# Run alignment for a single relevant distance.
-aligner_result = aligner.predict()
-prediction_results = aligner_result.get_results(
-    aligner=aligner,
-    result_type=AlignerResultType.PREDICTIONS,
-)
+# Align at a single relevant distance (the maximum distance a vertex may move).
+aligner_result = aligner.process(relevant_distances=[1])
 
-
-# Print all predicted candidates and their differences in WKT.
-feature_predictions = prediction_results.get(THEME_ID, {})
-print(f"Number of PREDICTIONS: {len(feature_predictions)}")
-
-for prediction_number, (relevant_distance, result) in enumerate(
-    sorted(feature_predictions.items()), start=1
-):
-    prediction_score = result["properties"].get("brdr_prediction_score")
-    print(
-        f"\nPREDICTION {prediction_number} "
-        f"(relevant distance: {relevant_distance} m, score: {prediction_score})"
-    )
-    print(f"result: {result['result'].wkt}")
-    print(f"added area: {result['result_diff_plus'].wkt}")
-    print(f"removed area: {result['result_diff_min'].wkt}")
+# Export as a GeoDataFrame (or aligner_result.to_gpkg(...)/.to_geojson_file(...)
+# to write straight to disk) -- see the Export Guide in the full docs for more.
+gdf = aligner_result.to_gdf(aligner, profile="analysis")
+print(gdf[["relevant_distance", "result", "result_diff_plus", "result_diff_min"]])
 ```
 
-The resulting figure shows one of the predictions:
+The figure below shows an example result:
 
 * the reference polygon (yellow-black)
 * the original geometry (blue)
-* the resulting geometry (green line)
+* the resulting (aligned) geometry (green line)
 * the added zone (green squares)
 * the removed zone (red squares)
   <img src="docs/figures/basic_example.png" width="100%" />
 
-More examples can be found in [Examples](https://github.com/OnroerendErfgoed/brdr/tree/main/examples)
+More examples can be found in [Examples](https://github.com/OnroerendErfgoed/brdr/tree/main/examples),
+and a fully worked, copy-paste-ready walkthrough is in
+[Getting Started](https://onroerenderfgoed.github.io/brdr/getting-started.html).
 
 ## Workflow
 
@@ -227,33 +228,6 @@ RESULT:
 
 A new resulting output geometry, aligned to the reference-polygons
 
-## Development
-
-### pip-compile
-
-```sh
-PIP_COMPILE_ARGS="-v --strip-extras --no-header --resolver=backtracking --no-emit-options --no-emit-find-links"
-pip-compile $PIP_COMPILE_ARGS
-pip-compile $PIP_COMPILE_ARGS -o requirements-dev.txt --all-extras
-```
-
-### tests
-
-```python
-python - m
-pytest - -cov = brdr
-tests / --cov - report
-term - missing
-```
-
-### Docker
-
-As an example-usage (proof-of-concept), a Dockerfile is created to set up a demo - mapviewer with  a BRDR webservice that 'predicts' one
-or multiple actual geometries for a input-geometry 
-This webservice uses 'brdr' to do the calculations/predictions.
-
-This POC can be found at [brdr-webservice](<https://github.com/dieuska/brdr-webservice>).
-
 ## Motivation & citation
 
 A more in-depth description of the algorithm can be found in the following article (in dutch):
@@ -282,6 +256,23 @@ We try to keep the list of issues as clean as possible. If
 you're unsure whether something is a bug, or whether the bug is in `brdr`
 or `brdrQ`, we encourage you to go through the [discussions forum](https://github.com/OnroerendErfgoed/brdr/discussions)
 first.
+
+## Development
+
+Quick reference:
+
+```sh
+# Regenerate the pinned requirements files from pyproject.toml
+PIP_COMPILE_ARGS="-v --strip-extras --no-header --resolver=backtracking --no-emit-options --no-emit-find-links"
+pip-compile $PIP_COMPILE_ARGS
+pip-compile $PIP_COMPILE_ARGS -o requirements-dev.txt --all-extras
+
+# Run the test suite with coverage
+python -m pytest --cov=brdr tests --cov-report term-missing
+```
+
+A Docker-based proof-of-concept (demo mapviewer + `brdr`-webservice) is available at
+[brdr-webservice](https://github.com/dieuska/brdr-webservice).
 
 ## Acknowledgement
 

@@ -5,8 +5,13 @@ This page provides practical guidance for the most important `brdr` parameters.
 ## `relevant_distance`
 
 - Meaning: maximum spatial search/tolerance distance for alignment behavior.
-- Typical approach: evaluate a distance range, then use `predict(...)` or `evaluate(...)`.
-- Start small and increase gradually.
+- Typical approach: don't hand-pick one value -- sweep a distance range and
+  let `predict(...)`/`evaluate(...)` find where the result stabilizes. See
+  [Predict & Evaluate](prediction-and-evaluation.qmd) for the full picture
+  (this is `brdr`'s core strength, not a minor convenience).
+- Start small and increase gradually when you *do* hand-pick a value for
+  `process(...)` (e.g. after a `predict(...)` run already told you which
+  distance to use).
 
 ## `profile_performance`
 

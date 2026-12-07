@@ -72,7 +72,10 @@ If you do not know them yet, use `predict(...)` or `evaluate(...)`.
 ## How to discover relevant distances
 
 Alignment quality often depends on the distance range. Start with a range that
-matches the expected positional deviation in your data.
+matches the expected positional deviation in your data. See
+[Predict & Evaluate](prediction-and-evaluation.qmd) for *why* this works
+(stability/plateau detection across a distance sweep) with a runnable
+example -- this section only shows the production-script shape.
 
 ```python
 relevant_distances = [0.25, 0.5, 1, 2, 3, 5]

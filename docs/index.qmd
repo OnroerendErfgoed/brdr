@@ -8,11 +8,14 @@ A Python library for aligning thematic geometries (OGC Simple Features) to refer
 ## Quick links
 
 - [Getting started](getting-started.qmd)
+- [Predict & evaluate stable alignments](prediction-and-evaluation.qmd)
 - [How-to recipes](how-to.qmd)
+- [Command-line interface](cli.qmd)
+- [MCP server](mcp.qmd)
 - [Processor selection](processor-selection.qmd)
 - [Parameter cookbook](parameter-cookbook.qmd)
-- [Testing and CI](qa.qmd)
 - [Export guide](export-guide.qmd)
+- [Q&A](qa.qmd)
 - [Examples](examples.qmd)
 - [API reference](reference/index.qmd)
 
@@ -22,7 +25,9 @@ A Python library for aligning thematic geometries (OGC Simple Features) to refer
 
 1. Align thematic boundaries to a trusted reference layer.
 2. Evaluate geometric change over a range of relevant distances.
-3. Detect stable candidate outcomes (`predict` and `evaluate`).
+3. **[Predict stable candidate outcomes](prediction-and-evaluation.qmd)** instead of
+   guessing a `relevant_distance` -- this is `brdr`'s core strength: sweep a distance
+   range and let `predict(...)`/`evaluate(...)` tell you where the result stabilizes.
 4. Export results and metrics for QA and downstream workflows.
 
 ## Core workflow
@@ -60,7 +65,10 @@ The animation below illustrates how results evolve as `relevant_distance` increa
 - Left: thematic geometry, reference layer, and aligned result.
 - Right: change metric over distance.
 
-Stable zones in this curve are used for prediction logic.
+Stable zones in this curve are what `predict(...)`/`evaluate(...)` detect and
+return as candidate results -- see
+[Predict & Evaluate](prediction-and-evaluation.qmd) for a runnable,
+no-network example of exactly this.
 
 ![](figures/animation.gif)
 
@@ -72,27 +80,13 @@ Install from PyPI:
 pip install brdr
 ```
 
-## Development
+An optional command-line interface is available via the `cli` extra
+(`pip install brdr[cli]`); see the [CLI documentation](cli.qmd).
 
-### Dependency locking
-
-```bash
-PIP_COMPILE_ARGS="-v --strip-extras --no-header --resolver=backtracking --no-emit-options --no-emit-find-links"
-pip-compile $PIP_COMPILE_ARGS
-pip-compile $PIP_COMPILE_ARGS -o requirements-dev.txt --all-extras
-```
-
-### Run tests
-
-```bash
-pytest --cov=brdr tests --cov-report term-missing
-```
-
-### Docker proof of concept
-
-- [brdr-webservice (Docker POC) on GitHub](https://github.com/dieuska/brdr-webservice)
-The repository includes a Docker-based proof of concept for a demo mapviewer in combination with a BRDR-webservice.
-
+An optional [MCP](https://modelcontextprotocol.io) server (so Claude Desktop/Code
+or any other MCP client can align, predict and evaluate geometries directly)
+is available via the `mcp` extra (`pip install brdr[mcp]`); see the
+[MCP documentation](mcp.qmd).
 
 ## QGIS integration
 
@@ -108,6 +102,24 @@ The repository includes a Docker-based proof of concept for a demo mapviewer in 
 
 - Questions and usage discussions: <https://github.com/OnroerendErfgoed/brdr/discussions>
 - Bug reports and feature requests: <https://github.com/OnroerendErfgoed/brdr/issues>
+
+## Development
+
+Contributing or building from source:
+
+```bash
+# Regenerate the pinned requirements files from pyproject.toml
+PIP_COMPILE_ARGS="-v --strip-extras --no-header --resolver=backtracking --no-emit-options --no-emit-find-links"
+pip-compile $PIP_COMPILE_ARGS
+pip-compile $PIP_COMPILE_ARGS -o requirements-dev.txt --all-extras
+
+# Run the test suite with coverage
+pytest --cov=brdr tests --cov-report term-missing
+```
+
+A Docker-based proof of concept for a demo mapviewer combined with a
+`brdr`-webservice is available at
+[brdr-webservice](https://github.com/dieuska/brdr-webservice).
 
 ## Acknowledgement
 
