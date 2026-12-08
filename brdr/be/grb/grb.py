@@ -4,6 +4,7 @@ from typing import Dict, Optional, Any
 
 import numpy as np
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.aligner import Aligner
 from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.be.grb.enums import GRBType
@@ -13,7 +14,6 @@ from brdr.configs import AlignerConfig
 from brdr.constants import (
     LAST_VERSION_DATE,
     DATE_FORMAT,
-    DEFAULT_CRS,
     METADATA_FIELD_NAME,
     EVALUATION_FIELD_NAME,
 )
@@ -32,7 +32,7 @@ def update_featurecollection_to_actual_grb(
     full_reference_strategy: FullReferenceStrategy = FullReferenceStrategy.NO_FULL_REFERENCE,
     multi_to_best_prediction: bool = True,
     feedback: Any = None,
-    crs: str = DEFAULT_CRS,
+    crs: str = GRB_DEFAULT_CRS,
     attributes: bool = True,
     max_workers: Optional[int] = None,
 ) -> Dict[str, Any]:
@@ -67,8 +67,8 @@ def update_featurecollection_to_actual_grb(
         If False, the original geometry is returned when multiple predictions are found
     feedback : Any, optional
         Feedback object (e.g., QgsFeedback) for progress reporting and logging (in QGIS).
-    crs : str, default DEFAULT_CRS
-        The Coordinate Reference System for processing.
+    crs : str, default GRB_DEFAULT_CRS (EPSG:3812, Belgian Lambert 2008)
+        The CRS of the featurecollection. No reprojection is done.
     attributes : bool, default True
         Whether to include the original thematic attributes in the result.
     max_workers : int, optional

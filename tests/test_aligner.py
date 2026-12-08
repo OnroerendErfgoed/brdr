@@ -582,8 +582,7 @@ class TestAligner(unittest.TestCase):
         assert "t1" in result.results
 
 
-def test_default_crs_is_lambert_2008():
-    from brdr.constants import DEFAULT_CRS
-
-    assert DEFAULT_CRS == "EPSG:3812"
-    assert Aligner().crs.to_epsg() == 3812
+def test_aligner_requires_explicit_crs():
+    with pytest.raises(TypeError, match="crs"):
+        Aligner()
+    assert Aligner(crs="EPSG:3812").crs.to_epsg() == 3812

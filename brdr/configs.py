@@ -43,11 +43,11 @@ class ProcessorConfig:
         The primary strategy used for snapping geometry vertices to the reference. When alignment is done by 'SnapGeometryProcessor', This strategy will be applied
     snap_max_segment_length : int, default 2
         The maximum segment length allowed during the snapping process. When alignment is done by 'SnapGeometryProcessor', the input geometry (line, lineair ring,...) will be split up by default in parts of max X meter
-    angle_threshold_degrees : float, default 150.0
+    angle_threshold_degrees : float, default 120.0
         Angle threshold used by `SnapStrategy.PREFER_VERTICES_ENDS_AND_ANGLES`.
         Vertices with an interior angle smaller than or equal to this threshold
         are considered angle-priority vertices.
-    max_anchor_distance : float, default 10.0
+    max_anchor_distance : float, default 100.0
         Maximum spacing (meters) for periodic anchor points on long, mostly
         straight thematic lines in AnchorGeometryProcessor.
     network_use_directed_graph : bool, default False

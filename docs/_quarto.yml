@@ -14,6 +14,8 @@ website:
         icon: house-fill
       - text: Getting Started
         href: getting-started.qmd
+      - text: Data In & Out
+        href: data-guide.qmd
       - text: Predict & Evaluate
         href: prediction-and-evaluation.qmd
       - text: How-to

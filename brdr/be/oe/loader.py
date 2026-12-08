@@ -1,9 +1,10 @@
 import logging
 from datetime import datetime
 
+from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
 from brdr.be.oe.utils import get_collection_oe_objects
-from brdr.constants import DOWNLOAD_LIMIT, DEFAULT_CRS, DATE_FORMAT, VERSION_DATE
+from brdr.constants import DOWNLOAD_LIMIT, DATE_FORMAT, VERSION_DATE
 from brdr.geometry_utils import to_crs
 from brdr.loader import GeoJsonLoader
 
@@ -18,7 +19,7 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
         bbox=None,
         limit=DOWNLOAD_LIMIT,
         partition=-1,
-        crs=DEFAULT_CRS,
+        crs=BE_DEFAULT_CRS,
     ):
         if (objectids is None and bbox is None) or (
             objectids is not None and bbox is not None

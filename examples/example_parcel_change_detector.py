@@ -92,6 +92,7 @@ fcs = update_featurecollection_to_actual_grb(
     # base_aligner.name_thematic_id,
     base_metadata_field=OBSERVATION_FIELD_NAME,
     max_distance_for_actualisation=max_distance_for_actualisation,
+    crs="EPSG:31370",
 )
 
 write_featurecollection_to_geojson(

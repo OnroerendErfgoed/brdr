@@ -9,7 +9,7 @@ import numpy as np
 from shapely.geometry import Point, LineString
 from shapely.geometry.multilinestring import MultiLineString
 
-from brdr.constants import DEFAULT_CRS
+from brdr.geometry_utils import require_crs
 from brdr.typings import ProcessResult
 
 try:
@@ -509,7 +509,7 @@ def _processresult_to_dicts(process_results):
     )
 
 
-def export_to_geopackage(G, output_filename="graph_output.gpkg", crs=DEFAULT_CRS):
+def export_to_geopackage(G, output_filename="graph_output.gpkg", crs=None):
     """
     Export a graph-like object to a GeoPackage file with separate layers for nodes and edges.
 
@@ -542,6 +542,7 @@ def export_to_geopackage(G, output_filename="graph_output.gpkg", crs=DEFAULT_CRS
     """
 
     # 1. Export Nodes
+    crs = require_crs(crs)
     node_data = []
     for node, data in G.nodes(data=True):
         # We assume 'node' is a coordinate tuple (x, y)

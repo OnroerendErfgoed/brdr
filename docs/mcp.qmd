@@ -73,6 +73,13 @@ Both accept either:
 Call `list_reference_sources` if you (or the model) are unsure which prefix
 to use.
 
+### `crs`
+
+`align_geometry`, `predict_alignment` and `evaluate_alignment` require `crs`:
+the CRS of the input data, e.g. `"EPSG:3812"` (Belgian Lambert 2008) or
+`"EPSG:31370"` (Belgian Lambert72). There is no default and brdr does not
+reproject. `actualize_grb` is GRB-specific and defaults to `"EPSG:3812"`.
+
 ### Config overrides
 
 `align_geometry`/`predict_alignment`/`evaluate_alignment` accept optional
@@ -85,6 +92,7 @@ passed inline instead of as a file:
   "thematic": { "...": "..." },
   "reference": "grb:ADP",
   "relevant_distances": [1, 2],
+  "crs": "EPSG:3812",
   "processor_config": { "od_strategy": "EXCLUDE" }
 }
 ```

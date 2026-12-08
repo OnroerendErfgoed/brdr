@@ -28,6 +28,7 @@ brdr align \
   --thematic thematic.geojson \
   --reference geojson:reference.geojson \
   --relevant-distances 1,2,5 \
+  --crs EPSG:3812 \
   --output output/
 
 # Align against the live Flemish GRB reference (needs network access)
@@ -35,6 +36,7 @@ brdr align \
   --thematic thematic.geojson \
   --reference grb:ADP \
   --relevant-distances 1,2,5 \
+  --crs EPSG:3812 \
   --output output/
 ```
 
@@ -56,6 +58,7 @@ options:
 | `--thematic` | Thematic source: a GeoJSON file path or http(s) URL. |
 | `--reference` | Reference source, see `brdr sources` below. |
 | `--relevant-distances` | Comma-separated distances in meters, e.g. `1,2,5`. |
+| `--crs` | **Required.** CRS of the input data, e.g. `EPSG:3812` (Lambert 2008) or `EPSG:31370` (Lambert72). No reprojection is done. |
 | `--thematic-ids` | Comma-separated thematic ids to process (default: all). |
 | `--processor` | Processor class to use, see below (default `aligner`). |
 | `--config` | YAML file with `processor`/`aligner` sections (see `brdr config init`). |
@@ -69,14 +72,14 @@ Runs `Aligner.predict(...)` instead of `process(...)`: analyzes stability
 across a distance series and assigns a prediction score, rather than just
 aligning at the given distance(s). `--relevant-distances` is optional here;
 omitting it uses `Aligner.predict`'s own 0.0-3.0m/0.1m default range.
-Otherwise accepts the same `--thematic`/`--reference`/`--thematic-ids`/
+Otherwise accepts the same `--thematic`/`--reference`/`--crs`/`--thematic-ids`/
 `--processor`/`--config` options as `align`, and always exports
 `processresults`.
 
 ### `brdr evaluate`
 
 Runs `Aligner.evaluate(...)`, exporting `evaluated_predictions`. Accepts the
-same `--thematic`/`--reference`/`--thematic-ids`/`--processor`/`--config`
+same `--thematic`/`--reference`/`--crs`/`--thematic-ids`/`--processor`/`--config`
 options as `align`/`predict`, plus:
 
 | Option | Description |

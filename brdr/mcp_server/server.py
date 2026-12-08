@@ -42,11 +42,11 @@ from typing import List
 from typing import Optional
 from typing import Union
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.config_schema import aligner_config_from_dict
 from brdr.config_schema import describe_aligner_config
 from brdr.config_schema import describe_processor_config
 from brdr.config_schema import processor_config_from_dict
-from brdr.constants import DEFAULT_CRS
 from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
@@ -169,9 +169,9 @@ def align_geometry(
     thematic: GeoSource,
     reference: GeoSource,
     relevant_distances: List[float],
+    crs: str,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
     thematic_ids: Optional[List[str]] = None,
     processor: str = "aligner",
     processor_config: Optional[Dict[str, Any]] = None,
@@ -189,6 +189,9 @@ def align_geometry(
     object, or a string spec (file path/URL, or a prefixed form like
     `grb:ADP` -- see `list_reference_sources`). `processor` picks which
     geometric processor class to use (see `list_processors`).
+
+    `crs` is required: the CRS of the input data, e.g. "EPSG:3812" (Belgian
+    Lambert 2008) or "EPSG:31370" (Belgian Lambert72). No reprojection is done.
     """
 
     proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config)
@@ -217,10 +220,10 @@ def align_geometry(
 def predict_alignment(
     thematic: GeoSource,
     reference: GeoSource,
+    crs: str,
     relevant_distances: Optional[List[float]] = None,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
     thematic_ids: Optional[List[str]] = None,
     processor: str = "aligner",
     processor_config: Optional[Dict[str, Any]] = None,
@@ -235,6 +238,9 @@ def predict_alignment(
     distances. Use this when you don't yet know which relevant distance(s)
     to use. Omit `relevant_distances` to use `Aligner.predict`'s own
     0.0-3.0m/0.1m default range.
+
+    `crs` is required: the CRS of the input data, e.g. "EPSG:3812" (Belgian
+    Lambert 2008) or "EPSG:31370" (Belgian Lambert72). No reprojection is done.
     """
 
     proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config)
@@ -264,10 +270,10 @@ def predict_alignment(
 def evaluate_alignment(
     thematic: GeoSource,
     reference: GeoSource,
+    crs: str,
     relevant_distances: Optional[List[float]] = None,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
     thematic_ids: Optional[List[str]] = None,
     full_reference_strategy: str = "no_full_reference",
     prediction_strategy: str = "all",
@@ -285,6 +291,9 @@ def evaluate_alignment(
     top-scoring one), or `original` (keep the original geometry when
     multiple candidates are found). Omit `relevant_distances` to use
     `Aligner.evaluate`'s own 0.0-3.0m default range.
+
+    `crs` is required: the CRS of the input data, e.g. "EPSG:3812" (Belgian
+    Lambert 2008) or "EPSG:31370" (Belgian Lambert72). No reprojection is done.
     """
 
     from brdr.ops import prediction_strategy_to_params
@@ -327,7 +336,7 @@ def actualize_grb(
     max_distance: float = 2.0,
     prediction_strategy: str = "all",
     full_reference_strategy: str = "no_full_reference",
-    crs: str = DEFAULT_CRS,
+    crs: str = GRB_DEFAULT_CRS,
     attributes: bool = True,
     include: Optional[List[str]] = None,
     max_features: int = DEFAULT_MAX_FEATURES,
@@ -337,6 +346,9 @@ def actualize_grb(
     alignment observation in `metadata_field`) against the *current*
     Flemish GRB, to detect and realign features affected by reference
     updates since the last run. Needs network access to the GRB service.
+
+    `crs` is the CRS of the input data (default "EPSG:3812", Belgian Lambert
+    2008; use "EPSG:31370" for Lambert72). No reprojection is done.
     """
 
     result = run_grb_actualisation(

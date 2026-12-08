@@ -77,6 +77,7 @@ if __name__ == "__main__":
         id_theme_fieldname="ID",
         base_metadata_field=OBSERVATION_FIELD_NAME,
         max_distance_for_actualisation=3,
+        crs="EPSG:31370",
     )
     if len(featurecollection) == 0:
         print("empty featurecolection, no updates")
@@ -96,6 +97,7 @@ if __name__ == "__main__":
         id_theme_fieldname="ID",
         base_metadata_field=OBSERVATION_FIELD_NAME,
         max_distance_for_actualisation=0,
+        crs="EPSG:31370",
     )
     if len(featurecollection) == 0:
         print("empty featurecolection, no updates")
@@ -114,6 +116,7 @@ if __name__ == "__main__":
         featurecollection_base_result,
         id_theme_fieldname="ID",
         max_distance_for_actualisation=3,
+        crs="EPSG:31370",
     )
     if len(featurecollection) == 0:
         print("empty featurecolection, no updates")

@@ -33,8 +33,8 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import Polygon
 from urllib3.util.retry import Retry
 
+from brdr.geometry_utils import require_crs
 from brdr.constants import AREA_ATTRIBUTE
-from brdr.constants import DEFAULT_CRS
 from brdr.constants import DOWNLOAD_LIMIT
 from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
@@ -455,7 +455,9 @@ def write_featurecollection_to_geopackage(
 
     # 2. Set CRS
     if gdf.crs is None:
-        gdf.set_crs(DEFAULT_CRS, inplace=True)
+        LOGGER.warning(
+            "FeatureCollection has no 'crs' member: GeoPackage is written without CRS."
+        )
 
     # 3. serialize dicts and lists to string
     for col in gdf.columns:
@@ -1213,7 +1215,7 @@ def get_collection_by_partition(
     params,
     geometry,
     partition=1000,
-    crs=DEFAULT_CRS,
+    crs=None,
     max_workers=None,
     max_pages=math.inf,
     request_timeout=DEFAULT_REQUEST_TIMEOUT,
@@ -1238,7 +1240,7 @@ def get_collection_by_partition(
         The number of partitions to divide the geometry into. Default is 1000.
         If less than 1, no partitioning is performed.
     crs : str, optional
-        The coordinate reference system to use. Default is DEFAULT_CRS.
+        The coordinate reference system to use (required).
     max_workers : int, optional
         The maximum number of concurrent threads to use for parallel requests.
         Default is None.
@@ -1250,6 +1252,7 @@ def get_collection_by_partition(
         from all partitions.
     """
 
+    crs = require_crs(crs)
     crs = to_crs(crs)
     collection = {}
 

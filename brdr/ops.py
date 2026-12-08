@@ -34,12 +34,12 @@ from typing import Optional
 from typing import Tuple
 from typing import Type
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.aligner import Aligner
 from brdr.aligner import AlignerResult
 from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
-from brdr.constants import DEFAULT_CRS
 from brdr.constants import METADATA_FIELD_NAME
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import AlignerResultType
@@ -558,7 +558,7 @@ def run_alignment(
     *,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
+    crs: str,
     thematic_ids: Optional[List[InputId]] = None,
     processor_id: ProcessorID = ProcessorID.ALIGNER,
     processor_config: Optional[ProcessorConfig] = None,
@@ -585,8 +585,9 @@ def run_alignment(
     reference_id_property : str, default "id"
         Identifier property for a GeoJSON-based reference source. Ignored by
         loaders that define their own identifier (e.g. GRB).
-    crs : str, default brdr.constants.DEFAULT_CRS
-        Working CRS; both inputs are assumed to share this CRS.
+    crs : str
+        Required working CRS (e.g. "EPSG:3812" or "EPSG:31370"); both inputs
+        are assumed to be in this CRS. No reprojection is done.
     thematic_ids : list, optional
         Specific thematic IDs to process. If None, every loaded thematic
         feature is processed.
@@ -632,7 +633,7 @@ def run_prediction(
     *,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
+    crs: str,
     thematic_ids: Optional[List[InputId]] = None,
     diff_metric: Optional[DiffMetric] = None,
     processor_id: ProcessorID = ProcessorID.ALIGNER,
@@ -680,7 +681,7 @@ def run_evaluation(
     *,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
+    crs: str,
     thematic_ids: Optional[List[InputId]] = None,
     full_reference_strategy: FullReferenceStrategy = (
         FullReferenceStrategy.NO_FULL_REFERENCE
@@ -740,7 +741,7 @@ def run_grb_actualisation(
     full_reference_strategy: FullReferenceStrategy = (
         FullReferenceStrategy.NO_FULL_REFERENCE
     ),
-    crs: str = DEFAULT_CRS,
+    crs: str = GRB_DEFAULT_CRS,
     attributes: bool = True,
     max_workers: Optional[int] = None,
 ) -> Dict[str, Any]:
@@ -778,7 +779,8 @@ def run_grb_actualisation(
         `prediction_strategy_to_params`.
     full_reference_strategy : FullReferenceStrategy, default NO_FULL_REFERENCE
         Prefers predictions backed by full-reference geometries when set.
-    crs : str, default brdr.constants.DEFAULT_CRS
+    crs : str, default GRB_DEFAULT_CRS (EPSG:3812, Belgian Lambert 2008)
+        CRS of the thematic data. No reprojection is done.
     attributes : bool, default True
         Whether to include the original thematic attributes in the result.
     max_workers : int, optional

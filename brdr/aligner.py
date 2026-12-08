@@ -32,7 +32,6 @@ from brdr.constants import (
 )
 from brdr.constants import AREA_PERCENTAGE_CHANGE
 from brdr.constants import DATE_FORMAT
-from brdr.constants import DEFAULT_CRS
 from brdr.constants import EVALUATION_FIELD_NAME
 from brdr.constants import ID_THEME_FIELD_NAME
 from brdr.constants import LAST_VERSION_DATE
@@ -1044,7 +1043,7 @@ class Aligner:
         predictor: Optional[BasePredictor] = None,
         evaluator: Optional[BaseEvaluator] = None,
         descriptor: Optional[BaseDescriptor] = None,
-        crs: str = DEFAULT_CRS,
+        crs: str,
         config: Optional[AlignerConfig] = None,
         feedback: Any = None,
     ):
@@ -1061,10 +1060,11 @@ class Aligner:
             The evaluation strategy instance. If None, AlignerEvaluator is used.
         descriptor : BaseDescriptor, optional
             The descriptor strategy instance. If None, AlignerDescriptor is used.
-        crs : str, optional
-            Coordinate Reference System (CRS) of the data.
-            Expected to be a projected CRS with units in meters.
-            Defaults to DEFAULT_CRS (EPSG:3812, Belgian Lambert 2008).
+        crs : str
+            Coordinate Reference System of the data (required, no default), e.g.
+            "EPSG:3812" (Belgian Lambert 2008) or "EPSG:31370" (Belgian Lambert72).
+            Expected to be a projected CRS with units in meters. brdr does not
+            reproject: thematic and reference data must be in this CRS.
         config : AlignerConfig, optional
             Configuration object containing parameters like correction_distance,
             diff_metric, and max_workers.
@@ -1556,7 +1556,7 @@ class Aligner:
 
         Examples
         --------
-        >>> aligner = Aligner()
+        >>> aligner = Aligner(crs="EPSG:3812")
         >>> # Evaluate with a limit of 1 best prediction per feature
         >>> results = aligner.evaluate(thematic_ids=["id_01"],full_reference_strategy=FullReferenceStrategy.ONLY_FULL_REFERENCE,max_predictions=1)
         """

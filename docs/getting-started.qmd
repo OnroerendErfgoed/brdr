@@ -5,7 +5,9 @@ This page gets you from zero to a first aligned result in a few minutes.
 ## Prerequisites
 
 1. Use a projected CRS with meter units.
-2. Ensure thematic and reference data are in the same CRS.
+2. Always pass the CRS of your data to the `Aligner` (`Aligner(crs=...)`, there
+   is no default). Thematic and reference data must be in that CRS: brdr does
+   not reproject. See [Data In & Out](data-guide.qmd).
 3. Start with a small subset of features before scaling.
 
 ## A first complete example
@@ -144,7 +146,7 @@ class NoopDescriptor(BaseDescriptor):
         return None
 
 
-aligner = Aligner(descriptor=NoopDescriptor())
+aligner = Aligner(crs="EPSG:31370", descriptor=NoopDescriptor())
 ```
 
 ### Topology note

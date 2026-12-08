@@ -178,7 +178,7 @@ To use `brdr`, follow these steps:
     * od_strategy (enum, `ProcessorConfig`, default: `SNAP_ALL_SIDE`): Strategy to align geodata in open domain
       (not covered by reference polygons).
     * threshold_overlap_percentage (%)(0-100) (default 50)
-    * crs: The Coordinate Reference System (CRS) (default: EPSG:31370 - Belgian Lambert72)
+    * crs (required): the Coordinate Reference System of your data, e.g. EPSG:3812 (Belgian Lambert 2008) or EPSG:31370 (Belgian Lambert72). There is no default and brdr does not reproject.
 * Load thematic data
 * Load reference data
 * Process (align) the thematic data with `relevant_distance` values passed to `process(...)`, `predict(...)` or `evaluate(...)`

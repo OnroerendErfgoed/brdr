@@ -3,8 +3,7 @@
 
 DOWNLOAD_LIMIT: int = 10000
 
-# default CRS:
-DEFAULT_CRS = "EPSG:3812"  # Belgian Lambert 2008 (ETRS89 / Belgian Lambert 2008)
+# There is no default CRS: the CRS is always passed explicitly (Aligner(crs=...)).
 
 RELEVANT_DISTANCE_DECIMALS = 2
 

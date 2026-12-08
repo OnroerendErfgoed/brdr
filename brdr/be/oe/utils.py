@@ -2,8 +2,9 @@ import logging
 
 from shapely import box
 
+from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
-from brdr.constants import DOWNLOAD_LIMIT, DEFAULT_CRS
+from brdr.constants import DOWNLOAD_LIMIT
 from brdr.geometry_utils import to_crs, from_crs
 from brdr.utils import get_collection_by_partition
 
@@ -16,7 +17,7 @@ def get_collection_oe_objects(
     bbox=None,
     limit=DOWNLOAD_LIMIT,
     partition=-1,
-    crs=DEFAULT_CRS,
+    crs=BE_DEFAULT_CRS,
 ):
     """
     Fetches GeoJSON data for designated heritage objects (aanduidingsobjecten) within

@@ -41,7 +41,7 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {"ref_id": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")}
         # LOAD THEMATIC DICTIONARY
         processor = NetworkGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         # LOAD REFERENCE DICTIONARY
         aligner.load_reference_data(DictLoader(reference_dict))
@@ -134,7 +134,10 @@ class TestProcessor(unittest.TestCase):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         scope = from_wkt("POLYGON ((0 0, 0 6, 3 6, 3 0, 0 0))")
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -155,7 +158,10 @@ class TestProcessor(unittest.TestCase):
     def test_aligner_processor_empty_processing_area_matches_unscoped_processing(self):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -180,7 +186,10 @@ class TestProcessor(unittest.TestCase):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         scope = from_wkt("POLYGON ((0 0, 0 6, 3 6, 3 0, 0 0))")
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -195,7 +204,10 @@ class TestProcessor(unittest.TestCase):
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         # Non-polygon scope: generic scoped flow should handle this.
         scope = from_wkt("LINESTRING (0 0, 6 6)")
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -359,18 +371,20 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {"ref_id": reference_polygon}
 
         aligner_exclude = Aligner(
+            crs="EPSG:31370",
             processor=NetworkGeometryProcessor(
                 config=ProcessorConfig(od_strategy=OpenDomainStrategy.EXCLUDE)
-            )
+            ),
         )
         aligner_exclude.load_thematic_data(DictLoader(thematic_dict))
         aligner_exclude.load_reference_data(DictLoader(reference_dict))
         exclude_result = aligner_exclude.process([1]).results["theme_id"][1]["result"]
 
         aligner_as_is = Aligner(
+            crs="EPSG:31370",
             processor=NetworkGeometryProcessor(
                 config=ProcessorConfig(od_strategy=OpenDomainStrategy.AS_IS)
-            )
+            ),
         )
         aligner_as_is.load_thematic_data(DictLoader(thematic_dict))
         aligner_as_is.load_reference_data(DictLoader(reference_dict))
@@ -385,9 +399,10 @@ class TestProcessor(unittest.TestCase):
 
         for od_strategy in OpenDomainStrategy:
             aligner = Aligner(
+                crs="EPSG:31370",
                 processor=NetworkGeometryProcessor(
                     config=ProcessorConfig(od_strategy=od_strategy)
-                )
+                ),
             )
             aligner.load_thematic_data(DictLoader(thematic_dict))
             aligner.load_reference_data(DictLoader(reference_dict))
@@ -399,7 +414,7 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {"ref_id": from_wkt("LINESTRING (0 0, 10 0)")}
 
         processor = AnchorGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -665,7 +680,7 @@ class TestProcessor(unittest.TestCase):
             "far": from_wkt("LINESTRING (100 100, 110 100)"),
         }
         processor = DirectedAnchorGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -703,7 +718,7 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {
             "ref1": from_wkt("LINESTRING (0 0, 10 0)"),
         }
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader({"theme_id": thematic}))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -722,7 +737,7 @@ class TestProcessor(unittest.TestCase):
             "near": from_wkt("LINESTRING (0 0, 10 0)"),
             "far": from_wkt("LINESTRING (100 100, 110 100)"),
         }
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -808,7 +823,7 @@ class TestProcessor(unittest.TestCase):
             "top": from_wkt("LINESTRING (0 5, 10 5)"),
         }
         processor = AnchorGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 

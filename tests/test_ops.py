@@ -116,6 +116,7 @@ def test_run_alignment_returns_alignment_run(thematic_path, reference_path):
         thematic_path,
         f"geojson:{reference_path}",
         relevant_distances=[0.1, 1.0],
+        crs="EPSG:31370",
     )
     assert isinstance(run, AlignmentRun)
 
@@ -130,12 +131,20 @@ def test_run_alignment_returns_alignment_run(thematic_path, reference_path):
 
 def test_run_alignment_requires_at_least_one_distance(thematic_path, reference_path):
     with pytest.raises(ValueError):
-        run_alignment(thematic_path, f"geojson:{reference_path}", relevant_distances=[])
+        run_alignment(
+            thematic_path,
+            f"geojson:{reference_path}",
+            relevant_distances=[],
+            crs="EPSG:31370",
+        )
 
 
 def test_run_alignment_writes_output_files(thematic_path, reference_path, tmp_path):
     run = run_alignment(
-        thematic_path, f"geojson:{reference_path}", relevant_distances=[1.0]
+        thematic_path,
+        f"geojson:{reference_path}",
+        relevant_distances=[1.0],
+        crs="EPSG:31370",
     )
     out_dir = tmp_path / "out"
     run.save(str(out_dir))
@@ -158,7 +167,9 @@ def test_resolve_reference_loader_inline_dict():
 
 def test_run_alignment_with_inline_geojson_dicts():
     # Mirrors an MCP tool call: data arrives as dicts, not file paths/URLs.
-    run = run_alignment(THEMATIC_FC, REFERENCE_FC, relevant_distances=[1.0])
+    run = run_alignment(
+        THEMATIC_FC, REFERENCE_FC, relevant_distances=[1.0], crs="EPSG:31370"
+    )
     assert isinstance(run, AlignmentRun)
     assert run.summarize()["thematic_feature_count"] == 1
 
@@ -168,6 +179,7 @@ def test_run_evaluation_returns_alignment_run(thematic_path, reference_path):
         thematic_path,
         f"geojson:{reference_path}",
         relevant_distances=[0.0, 0.5, 1.0],
+        crs="EPSG:31370",
     )
     assert isinstance(run, AlignmentRun)
     geojson = run.to_geojson(result_type=AlignerResultType.EVALUATED_PREDICTIONS)
@@ -183,6 +195,7 @@ def test_run_evaluation_accepts_max_predictions_and_multi_to_best(
         relevant_distances=[0.0, 0.5, 1.0],
         max_predictions=1,
         multi_to_best_prediction=True,
+        crs="EPSG:31370",
     )
     assert isinstance(run, AlignmentRun)
 
@@ -192,6 +205,7 @@ def test_run_prediction_returns_alignment_run(thematic_path, reference_path):
         thematic_path,
         f"geojson:{reference_path}",
         relevant_distances=[0.1, 0.5, 1.0],
+        crs="EPSG:31370",
     )
     assert isinstance(run, AlignmentRun)
     geojson = run.to_geojson()
@@ -202,7 +216,7 @@ def test_run_prediction_returns_alignment_run(thematic_path, reference_path):
 
 def test_run_prediction_default_distances(thematic_path, reference_path):
     # Aligner.predict() falls back to its own 0.0-3.0m/0.1m range when None.
-    run = run_prediction(thematic_path, f"geojson:{reference_path}")
+    run = run_prediction(thematic_path, f"geojson:{reference_path}", crs="EPSG:31370")
     assert isinstance(run, AlignmentRun)
 
 
@@ -212,6 +226,7 @@ def test_run_alignment_with_processor_id(thematic_path, reference_path):
         f"geojson:{reference_path}",
         relevant_distances=[1.0],
         processor_id=ProcessorID.SNAP,
+        crs="EPSG:31370",
     )
     assert isinstance(run, AlignmentRun)
     assert isinstance(run.aligner.processor, SnapGeometryProcessor)
@@ -223,6 +238,7 @@ def test_run_alignment_with_thematic_ids(thematic_path, reference_path):
         f"geojson:{reference_path}",
         relevant_distances=[1.0],
         thematic_ids=["t1"],
+        crs="EPSG:31370",
     )
     assert isinstance(run, AlignmentRun)
 

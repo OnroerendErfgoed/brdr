@@ -1894,6 +1894,28 @@ def extract_points_lines_from_geometry(geometry: ShapelyGeometry) -> GeometryCol
     return GeometryCollection(extracted_geometries)
 
 
+def require_crs(crs):
+    """
+    Check that a CRS was given explicitly and return it unchanged.
+
+    brdr has no default CRS: the user always chooses the CRS of the data
+    (e.g. "EPSG:3812" for Belgian Lambert 2008 or "EPSG:31370" for Belgian
+    Lambert72). brdr never reprojects.
+
+    Raises
+    ------
+    ValueError
+        If `crs` is None or empty.
+    """
+    if crs is None or (isinstance(crs, str) and not crs.strip()):
+        raise ValueError(
+            "A CRS is required: pass the CRS of your data explicitly, e.g. "
+            "crs='EPSG:3812' (Belgian Lambert 2008) or crs='EPSG:31370' "
+            "(Belgian Lambert72). brdr does not reproject."
+        )
+    return crs
+
+
 def to_crs(crs_input):
     """
     Converts a CRS input in any common format to a pyproj CRS

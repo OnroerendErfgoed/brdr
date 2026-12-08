@@ -16,6 +16,7 @@ from typing import Optional
 
 import typer
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.cli.io import OutputFormat
 from brdr.cli.io import parse_id_list
 from brdr.cli.io import parse_relevant_distances
@@ -26,7 +27,6 @@ from brdr.config_schema import describe_aligner_config
 from brdr.config_schema import describe_processor_config
 from brdr.config_schema import generate_example_config_yaml
 from brdr.config_schema import processor_config_from_yaml_file
-from brdr.constants import DEFAULT_CRS
 from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
@@ -113,7 +113,11 @@ def align(
         help="Reference GeoJSON property used as the feature id (ignored by "
         "loaders with their own id, e.g. GRB).",
     ),
-    crs: str = typer.Option(DEFAULT_CRS, help="Working CRS, e.g. EPSG:31370."),
+    crs: str = typer.Option(
+        ...,
+        "--crs",
+        help="Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or EPSG:31370 (Lambert72). No reprojection is done.",
+    ),
     processor: ProcessorChoice = typer.Option(
         ProcessorChoice.aligner, "--processor", help=_PROCESSOR_HELP
     ),
@@ -190,7 +194,11 @@ def predict(
         help="Reference GeoJSON property used as the feature id (ignored by "
         "loaders with their own id, e.g. GRB).",
     ),
-    crs: str = typer.Option(DEFAULT_CRS, help="Working CRS, e.g. EPSG:31370."),
+    crs: str = typer.Option(
+        ...,
+        "--crs",
+        help="Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or EPSG:31370 (Lambert72). No reprojection is done.",
+    ),
     processor: ProcessorChoice = typer.Option(
         ProcessorChoice.aligner, "--processor", help=_PROCESSOR_HELP
     ),
@@ -275,7 +283,11 @@ def evaluate(
         help="Reference GeoJSON property used as the feature id (ignored by "
         "loaders with their own id, e.g. GRB).",
     ),
-    crs: str = typer.Option(DEFAULT_CRS, help="Working CRS, e.g. EPSG:31370."),
+    crs: str = typer.Option(
+        ...,
+        "--crs",
+        help="Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or EPSG:31370 (Lambert72). No reprojection is done.",
+    ),
     full_reference_strategy: FullReferenceStrategy = typer.Option(
         FullReferenceStrategy.NO_FULL_REFERENCE,
         help="How strongly full-reference matches are preferred.",
@@ -389,7 +401,11 @@ def actualize_grb(
         FullReferenceStrategy.NO_FULL_REFERENCE,
         help="How strongly full-reference matches are preferred.",
     ),
-    crs: str = typer.Option(DEFAULT_CRS, help="Working CRS, e.g. EPSG:31370."),
+    crs: str = typer.Option(
+        GRB_DEFAULT_CRS,
+        "--crs",
+        help="CRS of the input data (default EPSG:3812, Lambert 2008; use EPSG:31370 for Lambert72). No reprojection is done.",
+    ),
     attributes: bool = typer.Option(
         True, help="Whether to include the original thematic attributes in the result."
     ),

@@ -44,13 +44,13 @@ class TestGrb:
             ]
         )
 
-        out = get_last_version_date(geom)
+        out = get_last_version_date(geom, crs="EPSG:31370")
         assert isinstance(out, date)
 
     def test_is_grb_changed(self, callback_grb_response):
         # Check if the result of the _buffer_neg_pos gives an equal geometry
         geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
-        out = is_grb_changed(geom)
+        out = is_grb_changed(geom, crs="EPSG:31370")
         assert out is None
         geom = Polygon(
             [
@@ -68,9 +68,13 @@ class TestGrb:
                 [171778.79554631, 171796.04172135],
             ]
         )
-        out = is_grb_changed(geom, grb_type=GRBType.ADP, date_start=date(2024, 7, 16))
+        out = is_grb_changed(
+            geom, grb_type=GRBType.ADP, date_start=date(2024, 7, 16), crs="EPSG:31370"
+        )
         assert not out
-        out = is_grb_changed(geom, grb_type=GRBType.ADP, date_start=date(2021, 7, 16))
+        out = is_grb_changed(
+            geom, grb_type=GRBType.ADP, date_start=date(2021, 7, 16), crs="EPSG:31370"
+        )
         assert out
 
     def test_is_grb_changed_outerborder(self, callback_grb_response):
@@ -95,6 +99,7 @@ class TestGrb:
             border_distance=0,
             grb_type=GRBType.ADP,
             date_start=date(2021, 7, 1),
+            crs="EPSG:31370",
         )
         assert out
         out = is_grb_changed(
@@ -102,6 +107,7 @@ class TestGrb:
             border_distance=10,
             grb_type=GRBType.ADP,
             date_start=date(2021, 7, 1),
+            crs="EPSG:31370",
         )
         assert out
 
@@ -120,6 +126,7 @@ class TestGrb:
             date_end=date.today(),
             one_by_one=False,
             border_distance=0,
+            crs="EPSG:31370",
         )
         affected_1 = len(affected)
         assert affected_1 > 0
@@ -131,6 +138,7 @@ class TestGrb:
             date_end=date.today(),
             one_by_one=False,
             border_distance=10,
+            crs="EPSG:31370",
         )
         affected_2 = len(affected)
         assert affected_2 == affected_1
@@ -154,6 +162,7 @@ class TestGrb:
             date_start=date.today() - timedelta(days=1),
             date_end=date.today(),
             one_by_one=True,
+            crs="EPSG:31370",
         )
         assert len(affected) == 0
 
@@ -163,6 +172,7 @@ class TestGrb:
             date_start=date.today() - timedelta(days=1000),
             date_end=date.today(),
             one_by_one=True,
+            crs="EPSG:31370",
         )
         assert len(affected) == 0
 
@@ -185,6 +195,7 @@ class TestGrb:
             date_start=date.today() - timedelta(days=1000),
             date_end=date.today(),
             one_by_one=True,
+            crs="EPSG:31370",
         )
         assert len(affected) > 0
 
@@ -207,6 +218,7 @@ class TestGrb:
             date_start=date.today() - timedelta(days=1),
             date_end=date.today(),
             one_by_one=False,
+            crs="EPSG:31370",
         )
         assert len(affected) == 0
 
@@ -217,6 +229,7 @@ class TestGrb:
             date_start=date.today() - timedelta(days=1000),
             date_end=date.today(),
             one_by_one=False,
+            crs="EPSG:31370",
         )
         assert len(affected) > 0
 
@@ -303,6 +316,7 @@ class TestGrb:
             featurecollection_base_result,
             name_thematic_id,
             base_metadata_field="brdr_base_formula",
+            crs="EPSG:31370",
         )
 
         # # Print results

@@ -61,6 +61,7 @@ if __name__ == "__main__":
         date_end=date.today(),
         one_by_one=False,
         border_distance=relevant_distance,
+        crs="EPSG:31370",
     )
     if len(affected) == 0:
         print("No affected dicts")

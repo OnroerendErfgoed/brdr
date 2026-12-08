@@ -102,6 +102,7 @@ def test_align_geometry_with_inline_geojson():
     payload, _ = call_tool(
         "align_geometry",
         {
+            "crs": "EPSG:31370",
             "thematic": THEMATIC_FC,
             "reference": REFERENCE_FC,
             "relevant_distances": [0.1, 1.0],
@@ -117,6 +118,7 @@ def test_align_geometry_accepts_processor_and_thematic_ids():
     payload, _ = call_tool(
         "align_geometry",
         {
+            "crs": "EPSG:31370",
             "thematic": THEMATIC_FC,
             "reference": REFERENCE_FC,
             "relevant_distances": [1.0],
@@ -131,6 +133,7 @@ def test_align_geometry_accepts_processor_config_override():
     payload, _ = call_tool(
         "align_geometry",
         {
+            "crs": "EPSG:31370",
             "thematic": THEMATIC_FC,
             "reference": REFERENCE_FC,
             "relevant_distances": [1.0],
@@ -144,6 +147,7 @@ def test_align_geometry_truncates_large_feature_collections():
     payload, _ = call_tool(
         "align_geometry",
         {
+            "crs": "EPSG:31370",
             "thematic": THEMATIC_FC,
             "reference": REFERENCE_FC,
             "relevant_distances": [1.0],
@@ -160,6 +164,7 @@ def test_align_geometry_unknown_reference_raises_tool_error_with_message():
             mcp.call_tool(
                 "align_geometry",
                 {
+                    "crs": "EPSG:31370",
                     "thematic": THEMATIC_FC,
                     "reference": "wfs:http://example.com",
                     "relevant_distances": [1.0],
@@ -172,6 +177,7 @@ def test_predict_alignment_with_inline_geojson():
     payload, _ = call_tool(
         "predict_alignment",
         {
+            "crs": "EPSG:31370",
             "thematic": THEMATIC_FC,
             "reference": REFERENCE_FC,
             "relevant_distances": [0.1, 0.5, 1.0],
@@ -184,7 +190,7 @@ def test_predict_alignment_with_inline_geojson():
 def test_predict_alignment_default_distances():
     payload, _ = call_tool(
         "predict_alignment",
-        {"thematic": THEMATIC_FC, "reference": REFERENCE_FC},
+        {"thematic": THEMATIC_FC, "reference": REFERENCE_FC, "crs": "EPSG:31370"},
     )
     assert payload["summary"]["thematic_feature_count"] == 1
 
@@ -193,6 +199,7 @@ def test_evaluate_alignment_with_prediction_strategy():
     payload, _ = call_tool(
         "evaluate_alignment",
         {
+            "crs": "EPSG:31370",
             "thematic": THEMATIC_FC,
             "reference": REFERENCE_FC,
             "relevant_distances": [0, 0.5, 1.0],
@@ -209,6 +216,7 @@ def test_evaluate_alignment_unknown_prediction_strategy_raises():
             mcp.call_tool(
                 "evaluate_alignment",
                 {
+                    "crs": "EPSG:31370",
                     "thematic": THEMATIC_FC,
                     "reference": REFERENCE_FC,
                     "prediction_strategy": "bogus",

@@ -103,6 +103,8 @@ def test_align_command_writes_geojson_and_prints_summary(
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -123,6 +125,8 @@ def test_align_command_unknown_reference_fails_cleanly(runner, thematic_path, tm
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -145,6 +149,8 @@ def test_evaluate_command_writes_geojson(
         app,
         [
             "evaluate",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -167,6 +173,8 @@ def test_evaluate_command_accepts_prediction_strategy(
         app,
         [
             "evaluate",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -191,6 +199,8 @@ def test_align_command_accepts_processor_and_thematic_ids(
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -216,6 +226,8 @@ def test_align_command_unknown_processor_fails_cleanly(
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -240,6 +252,8 @@ def test_predict_command_writes_geojson_and_prints_summary(
         app,
         [
             "predict",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -264,6 +278,8 @@ def test_predict_command_default_distances(
         app,
         [
             "predict",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",

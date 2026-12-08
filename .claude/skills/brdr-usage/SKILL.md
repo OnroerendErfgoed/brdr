@@ -17,7 +17,9 @@ here.
 ## The non-negotiable basics
 
 1. **CRS must be projected, meter units**, and thematic + reference data
-   must share the same CRS (default `EPSG:3812`, Belgian Lambert 2008; pass `crs="EPSG:31370"` explicitly for Lambert72 data -- brdr does not reproject).
+   must share the same CRS. `Aligner(crs=...)` is **required** (no default), e.g.
+   `"EPSG:3812"` (Belgian Lambert 2008) or `"EPSG:31370"` (Lambert72); brdr does
+   not reproject. GRB/Belgian helpers default to `EPSG:3812`.
    `relevant_distance` is expressed in CRS units -- a degree-based CRS makes
    it meaningless.
 2. Every thematic feature needs a **stable unique id** (the loader's

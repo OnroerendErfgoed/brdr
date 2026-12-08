@@ -313,12 +313,23 @@
 
 # 0.18.0
 
-- ! Default CRS changed: `DEFAULT_CRS` is now `EPSG:3812` (Belgian Lambert 2008)
-  instead of `EPSG:31370` (Belgian Lambert72), as Lambert 2008 becomes the
-  standard in Flanders. This applies to `Aligner()`, the CLI/MCP `crs` option and
-  loaders with their own `crs` argument (e.g. `OnroerendErfgoedLoader`). No
-  reprojection happens: data in Lambert72 must now be loaded with an explicit
-  `Aligner(crs="EPSG:31370")` (and `crs="EPSG:31370"` on such loaders).
+- ! No default CRS anymore: `Aligner(crs=...)` is required, so the CRS is always a
+  conscious choice (e.g. `"EPSG:3812"` Belgian Lambert 2008 or `"EPSG:31370"`
+  Belgian Lambert72). The same holds for the generic entry points:
+  `brdr.ops.run_alignment/run_prediction/run_evaluation`, the CLI `--crs`
+  option of `align`/`predict`/`evaluate`, the MCP tools
+  `align_geometry`/`predict_alignment`/`evaluate_alignment`,
+  `brdr.utils.get_collection_by_partition` and `brdr.viz.export_to_geopackage`.
+  `brdr.constants.DEFAULT_CRS` is removed. brdr never reprojects.
+- GRB/Belgium-specific code keeps a default, now `EPSG:3812` (Belgian Lambert
+  2008, the upcoming standard in Flanders) instead of `EPSG:31370`:
+  `GRB_DEFAULT_CRS` (`brdr.be.grb.constants`, used by the GRB helpers,
+  `update_featurecollection_to_actual_grb`, `run_grb_actualisation`, CLI
+  `actualize-grb`, MCP `actualize_grb`) and `BE_DEFAULT_CRS`
+  (`brdr.be.constants`, used by `OnroerendErfgoedLoader`). Pass
+  `crs="EPSG:31370"` there for Lambert72 data.
+- Fixed `ProcessorConfig` docstring defaults for `angle_threshold_degrees`
+  (120.0) and `max_anchor_distance` (100.0).
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by
