@@ -1,6 +1,6 @@
 [project]
 name = "brdr"
-version = "0.17.5"
+version = "0.18.0"
 description = "BRDR - a Python library to assist in realigning geometries (OGC Simple Features) to reference borders "
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }
@@ -31,7 +31,9 @@ dependencies = [
     "shapely~=2.1",
     "topojson~=1.10",
     "networkx~=3.6",
-    "rustworkx~=0.18",
+    # Optional speed-up for graph path searches; brdr falls back to networkx
+    # where no rustworkx build exists (WebAssembly/Pyodide).
+    "rustworkx~=0.18; sys_platform != 'emscripten'",
     "pyproj~=3.7",
     "osmnx~=2.0",
     "geopandas~=1.1, >=1.1.2",

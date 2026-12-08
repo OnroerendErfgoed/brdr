@@ -35,6 +35,27 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: pytest -m "not native and not network and not slow"
 
+  without-rustworkx:
+    # rustworkx is optional (e.g. absent in WebAssembly/Pyodide): make sure the
+    # networkx fallback keeps working.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies without rustworkx
+        run: |
+          pip install --upgrade pip
+          pip install pip-tools
+          pip-sync requirements-dev.txt
+          pip uninstall -y rustworkx
+      - name: Test with pytest (fast lane, networkx fallback)
+        env:
+          PYTHONFAULTHANDLER: "1"
+        run: pytest -m "not native and not network and not slow"
+
   light-observability:
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'

@@ -311,7 +311,7 @@
 
 - Fixed mock-test
 
-# 0.17.5
+# 0.18.0
 
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
@@ -356,3 +356,23 @@
   pyogrio/pandas versions: GeoDataFrame-to-GeoJSON conversion now goes
   through `geometry_utils.geodataframe_to_geojson`, which writes ISO 8601
   strings.
+- Graph backend (`brdr.graph_backend`): `rustworkx` is now optional.
+  - New default `network_graph_backend="auto"`: uses `rustworkx` when it is
+    installed and falls back to `networkx` otherwise (e.g. WebAssembly/Pyodide,
+    where the dependency is skipped via `sys_platform != 'emscripten'`). An
+    explicit `"rustworkx"` that is not installed falls back with one warning
+    instead of raising `ImportError`. The never-implemented `"igraph"` option
+    was removed.
+  - Both backends now return the same results (NetworkX semantics): fixed
+    `source == target` (rustworkx raised `NoPath`), missing source node in
+    `single_source_dijkstra_path_length`, the off-by-one `cutoff` of
+    `all_simple_paths` (now always the lazy NetworkX generator, avoiding an
+    eager, exponential enumeration with `cutoff=1000`), weight functions
+    returning `None`, and the direction of travel passed to weight functions on
+    undirected graphs. `has_path` returns `False` for missing nodes on both.
+  - `shortest_path_length` on rustworkx stops at the target instead of
+    computing distances to the whole graph (local queries were up to ~200x
+    slower than NetworkX).
+  - Subgraph views no longer answer from a stale rustworkx cache after their
+    base graph changed; graphs can be pickled/deep-copied again.
+  - CI job `without-rustworkx` runs the tests with the fallback.

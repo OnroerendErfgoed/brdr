@@ -113,17 +113,16 @@ or any other MCP client can align, predict and evaluate geometries directly)
 is available via the `mcp` extra (`pip install brdr[mcp]`); see the
 [MCP documentation](https://onroerenderfgoed.github.io/brdr/mcp.html).
 
-`rustworkx` is the default path-search backend for network processors:
+Network processors use `rustworkx` to speed up path searches when it is
+installed, and fall back to `networkx` when it is not (for example in
+WebAssembly/Pyodide, where `rustworkx` is not installed). Both give the same
+results. The default backend is `"auto"`; you can also choose one explicitly:
 
 ```python
 from brdr.configs import ProcessorConfig
 
-config = ProcessorConfig()
-assert config.network_graph_backend == "rustworkx"
+config = ProcessorConfig(network_graph_backend="networkx")  # or "auto" / "rustworkx"
 ```
-
-You can still override this explicitly, for example with
-`ProcessorConfig(network_graph_backend="networkx")`.
 
 ## Basic example
 

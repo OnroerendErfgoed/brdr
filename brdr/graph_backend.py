@@ -1,32 +1,43 @@
-"""Graph backend facade and backend-carrying graph wrapper.
+"""Graph backend facade: NetworkX graphs, optionally accelerated by rustworkx.
 
-The backend preference is carried explicitly through graph construction and
-processor config so path-search code can default to `rustworkx` while keeping
-the NetworkX-compatible graph API used across the codebase.
+All graphs are stored as NetworkX graphs, so the full NetworkX graph API keeps
+working everywhere in brdr. When the ``rustworkx`` backend is active, the
+path-search functions in this module (``has_path``, ``shortest_path``,
+``shortest_path_length``, ``single_source_dijkstra_path_length`` and
+``astar_path``) run on a cached rustworkx copy of the graph instead.
+
+``rustworkx`` is optional. With the default backend ``"auto"`` brdr uses it when
+it can be imported and silently falls back to NetworkX otherwise (for example
+in WebAssembly/Pyodide, where no rustworkx build exists). Asking for
+``"rustworkx"`` explicitly while it is not installed logs a single warning and
+falls back to NetworkX as well.
+
+Both backends return the same results, following NetworkX semantics, with one
+exception: when several paths have exactly the same cost, the two backends may
+pick a different (equally short) one.
 """
 
 from __future__ import annotations
 
-from importlib.util import find_spec
 from typing import Any
 
 import networkx as nx
 
+from brdr.logger import LOGGER
+
 try:
     import rustworkx as rx
-except ImportError:  # pragma: no cover - optional dependency
+except ImportError:  # pragma: no cover - depends on the environment
     rx = None
 
 NoPath = nx.NetworkXNoPath
 NodeNotFound = nx.NodeNotFound
 GraphError = nx.NetworkXError
 
-DEFAULT_BACKEND = "rustworkx"
-SUPPORTED_BACKENDS = frozenset({"networkx", "rustworkx", "igraph"})
-OPTIONAL_BACKEND_MODULES = {
-    "rustworkx": "rustworkx",
-    "igraph": "igraph",
-}
+AUTO_BACKEND = "auto"
+DEFAULT_BACKEND = AUTO_BACKEND
+SUPPORTED_BACKENDS = frozenset({AUTO_BACKEND, "networkx", "rustworkx"})
+
 _MUTATING_GRAPH_METHODS = frozenset(
     {
         "add_edge",
@@ -43,6 +54,12 @@ _MUTATING_GRAPH_METHODS = frozenset(
         "update",
     }
 )
+_warned_fallbacks: set[str] = set()
+
+
+# --------------------------------------------------------------------------
+# Backend selection
+# --------------------------------------------------------------------------
 
 
 def normalize_backend_name(backend: str | None) -> str:
@@ -56,57 +73,93 @@ def normalize_backend_name(backend: str | None) -> str:
 
 
 def is_backend_available(backend: str | None) -> bool:
-    backend_name = normalize_backend_name(backend)
-    module_name = OPTIONAL_BACKEND_MODULES.get(backend_name)
-    if module_name is None:
-        return True
-    return find_spec(module_name) is not None
+    """Return True if ``backend`` can run natively in this environment."""
+    if normalize_backend_name(backend) == "rustworkx":
+        return rx is not None
+    return True
 
 
-def require_backend_available(backend: str | None) -> str:
+def resolve_backend(backend: str | None = None) -> str:
+    """Resolve a backend preference to the backend that will actually run.
+
+    Returns ``"rustworkx"`` or ``"networkx"``. ``"auto"`` (the default) picks
+    rustworkx when it is installed. An explicit ``"rustworkx"`` that is not
+    installed falls back to NetworkX with a one-time warning.
+    """
     backend_name = normalize_backend_name(backend)
-    if is_backend_available(backend_name):
-        return backend_name
-    module_name = OPTIONAL_BACKEND_MODULES[backend_name]
-    raise ImportError(
-        f"Graph backend '{backend_name}' requires optional dependency '{module_name}', "
-        "but it is not installed in the active environment."
-    )
+    if backend_name == AUTO_BACKEND:
+        return "rustworkx" if rx is not None else "networkx"
+    if backend_name == "rustworkx" and rx is None:
+        if backend_name not in _warned_fallbacks:
+            _warned_fallbacks.add(backend_name)
+            LOGGER.warning(
+                "Graph backend 'rustworkx' was requested but is not installed; "
+                "falling back to 'networkx' (results are the same, only slower)."
+            )
+        return "networkx"
+    return backend_name
+
+
+# --------------------------------------------------------------------------
+# Graph wrapper
+# --------------------------------------------------------------------------
 
 
 class BackendGraph:
-    """Thin wrapper around an underlying graph object.
+    """A NetworkX graph that remembers which backend runs its path searches.
 
-    The wrapper preserves a backend preference across graph-producing methods
-    such as ``copy()``, ``subgraph()`` and ``to_undirected()`` while delegating
-    the full graph API to the wrapped object.
+    All attributes and methods of the wrapped NetworkX graph are available.
+    Mutations through the wrapper (``add_edge``, ``remove_node``, ...)
+    invalidate the cached rustworkx copy. Subgraph views share the version
+    counter of the graph they view, so a view never answers from a stale copy
+    after its base graph changed. Edge attribute values are read live, so
+    ``G[u][v]["length"] = x`` needs no invalidation. Mutating the result of
+    ``unwrap()`` directly bypasses the invalidation and should be avoided.
     """
 
     def __init__(
         self,
         *,
         directed: bool = False,
-        backend: str = DEFAULT_BACKEND,
+        backend: str | None = DEFAULT_BACKEND,
         graph=None,
+        _root: BackendGraph | None = None,
     ):
-        self.backend = require_backend_available(backend)
-        self.directed = bool(directed)
+        self.backend = resolve_backend(backend)
         self._graph = graph if graph is not None else _new_networkx_graph(directed)
-        self._rx_cached_graph = None
-        self._rx_cached_node_to_index = None
-        self._rx_cached_index_to_node = None
+        self.directed = self._graph.is_directed()
+        self._root = _root if _root is not None else self
+        self._version = 0
+        self._rx_cache = None
 
     def __getattr__(self, name: str):
+        # Only called for attributes not found on the wrapper itself. Guard
+        # against recursion while the object is being unpickled/copied, when
+        # ``_graph`` does not exist yet.
+        if name.startswith("__") or "_graph" not in self.__dict__:
+            raise AttributeError(name)
         attr = getattr(self._graph, name)
-        if not callable(attr) or name not in _MUTATING_GRAPH_METHODS:
+        if name not in _MUTATING_GRAPH_METHODS or not callable(attr):
             return attr
 
         def wrapped(*args, **kwargs):
             result = attr(*args, **kwargs)
-            self._invalidate_backend_caches()
+            self._mark_mutated()
             return result
 
         return wrapped
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state["_rx_cache"] = None
+        if state.get("_root") is self:
+            state["_root"] = None
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        if self._root is None:
+            self._root = self
 
     def __contains__(self, item) -> bool:
         return item in self._graph
@@ -120,51 +173,51 @@ class BackendGraph:
     def __getitem__(self, key):
         return self._graph[key]
 
-    def copy(self):
-        return self.__class__(
-            backend=self.backend,
-            graph=self._graph.copy(),
+    def _wrap(self, graph, *, view: bool):
+        cls = DiGraph if graph.is_directed() else Graph
+        return cls(
+            backend=self.backend, graph=graph, _root=self._root if view else None
         )
+
+    def copy(self):
+        return self._wrap(self._graph.copy(), view=False)
 
     def to_undirected(self):
-        return Graph(
-            backend=self.backend,
-            graph=self._graph.to_undirected(),
-        )
+        return self._wrap(self._graph.to_undirected(), view=False)
 
     def subgraph(self, nodes):
-        return self.__class__(
-            backend=self.backend,
-            graph=self._graph.subgraph(nodes),
-        )
+        return self._wrap(self._graph.subgraph(nodes), view=True)
 
     def edge_subgraph(self, edges):
-        return self.__class__(
-            backend=self.backend,
-            graph=self._graph.edge_subgraph(edges),
-        )
+        return self._wrap(self._graph.edge_subgraph(edges), view=True)
 
-    def _invalidate_backend_caches(self):
-        self._rx_cached_graph = None
-        self._rx_cached_node_to_index = None
-        self._rx_cached_index_to_node = None
+    def _mark_mutated(self):
+        self._root._version += 1
 
     def unwrap(self):
         return self._graph
 
 
 class Graph(BackendGraph):
-    def __init__(self, *, backend: str = DEFAULT_BACKEND, graph=None):
-        super().__init__(directed=False, backend=backend, graph=graph)
+    def __init__(
+        self, *, backend: str | None = DEFAULT_BACKEND, graph=None, _root=None
+    ):
+        super().__init__(directed=False, backend=backend, graph=graph, _root=_root)
 
 
 class DiGraph(BackendGraph):
-    def __init__(self, *, backend: str = DEFAULT_BACKEND, graph=None):
-        super().__init__(directed=True, backend=backend, graph=graph)
+    def __init__(
+        self, *, backend: str | None = DEFAULT_BACKEND, graph=None, _root=None
+    ):
+        super().__init__(directed=True, backend=backend, graph=graph, _root=_root)
 
 
 def _new_networkx_graph(directed: bool):
     return nx.DiGraph() if directed else nx.Graph()
+
+
+def new_graph(*, directed: bool = False, backend: str | None = DEFAULT_BACKEND):
+    return DiGraph(backend=backend) if directed else Graph(backend=backend)
 
 
 def unwrap_graph(graph):
@@ -172,67 +225,112 @@ def unwrap_graph(graph):
 
 
 def backend_name(graph) -> str:
+    """The backend that runs path searches on ``graph``.
+
+    Plain NetworkX graphs (not created through this module) always use
+    NetworkX: they have no place to cache a rustworkx copy, and converting
+    the whole graph for every query would cost more than it saves.
+    """
     if isinstance(graph, BackendGraph):
         return graph.backend
-    return DEFAULT_BACKEND
+    return "networkx"
 
 
-def _use_rustworkx_backend(graph) -> bool:
+# --------------------------------------------------------------------------
+# rustworkx adapter
+# --------------------------------------------------------------------------
+
+
+def _use_rustworkx(graph) -> bool:
     return backend_name(graph) == "rustworkx" and rx is not None
 
 
 def _materialize_rustworkx_graph(base_graph):
-    rx_graph = rx.PyDiGraph() if base_graph.is_directed() else rx.PyGraph()
-    node_to_index = {}
-    index_to_node = {}
+    """Copy a NetworkX graph into a rustworkx ``PyDiGraph``.
 
-    for node in base_graph.nodes:
-        idx = rx_graph.add_node(node)
-        node_to_index[node] = idx
-        index_to_node[idx] = node
+    Undirected graphs get an edge in both directions, so the weight function
+    sees ``(u, v)`` in the direction of travel, exactly like NetworkX. Edge
+    payloads are ``(u, v, attrs)``, where ``attrs`` is the NetworkX attribute
+    dict itself, not a copy.
+    """
+    rx_graph = rx.PyDiGraph(multigraph=False)
+    nodes = list(base_graph.nodes)
+    indices = rx_graph.add_nodes_from(nodes)
+    node_to_index = dict(zip(nodes, indices))
+    index_to_node = dict(zip(indices, nodes))
 
+    directed = base_graph.is_directed()
+    edges = []
     for u, v, attrs in base_graph.edges(data=True):
-        rx_graph.add_edge(
-            node_to_index[u],
-            node_to_index[v],
-            {"u": u, "v": v, "attrs": attrs},
-        )
+        iu, iv = node_to_index[u], node_to_index[v]
+        edges.append((iu, iv, (u, v, attrs)))
+        if not directed and iu != iv:
+            edges.append((iv, iu, (v, u, attrs)))
+    rx_graph.add_edges_from(edges)
     return rx_graph, node_to_index, index_to_node
 
 
-def _build_rustworkx_graph(graph):
-    if isinstance(graph, BackendGraph):
-        if graph._rx_cached_graph is None:
-            (
-                graph._rx_cached_graph,
-                graph._rx_cached_node_to_index,
-                graph._rx_cached_index_to_node,
-            ) = _materialize_rustworkx_graph(graph.unwrap())
-        return (
-            graph._rx_cached_graph,
-            graph._rx_cached_node_to_index,
-            graph._rx_cached_index_to_node,
-        )
-    return _materialize_rustworkx_graph(unwrap_graph(graph))
+def _rustworkx_view(graph):
+    version = graph._root._version
+    cache = graph._rx_cache
+    if cache is None or cache[0] != version:
+        cache = (version, *_materialize_rustworkx_graph(graph.unwrap()))
+        graph._rx_cache = cache
+    return cache[1], cache[2], cache[3]
 
 
-def _rustworkx_weight_fn(weight):
+class _HiddenEdge(Exception):
+    """A weight function returned None: NetworkX treats that edge as absent."""
+
+
+def _rustworkx_cost_fn(weight):
     if callable(weight):
-        return lambda payload: weight(payload["u"], payload["v"], payload["attrs"])
+
+        def cost(payload):
+            value = weight(payload[0], payload[1], payload[2])
+            if value is None:
+                raise _HiddenEdge
+            return float(value)
+
+        return cost
     if weight is None:
         return lambda _payload: 1.0
     if isinstance(weight, str):
-        return lambda payload: float(payload["attrs"].get(weight, 1.0))
-    return lambda _payload: float(weight)
+        return lambda payload: float(payload[2].get(weight, 1))
+    constant = float(weight)
+    return lambda _payload: constant
 
 
-def _rustworkx_path_to_nodes(path, index_to_node):
-    return [index_to_node[int(idx)] for idx in path]
+def _call_rustworkx(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except BaseException as exc:
+        # rustworkx re-raises callback errors, sometimes wrapped; look for ours.
+        cause = exc
+        while cause is not None:
+            if isinstance(cause, _HiddenEdge):
+                raise _HiddenEdge from exc
+            cause = cause.__cause__ or cause.__context__
+        raise
 
 
-def new_graph(*, directed: bool = False, backend: str = DEFAULT_BACKEND):
-    backend_name = require_backend_available(backend)
-    return DiGraph(backend=backend_name) if directed else Graph(backend=backend_name)
+def _can_use_rustworkx(graph, *nodes) -> bool:
+    """Use rustworkx only for the plain case; NetworkX handles edge cases.
+
+    Missing nodes and ``source == target`` are delegated to NetworkX so both
+    backends raise and return exactly the same thing there.
+    """
+    if not _use_rustworkx(graph):
+        return False
+    base = graph.unwrap()
+    if any(node not in base for node in nodes):
+        return False
+    return len(nodes) < 2 or nodes[0] != nodes[1]
+
+
+# --------------------------------------------------------------------------
+# Graph algorithms (NetworkX semantics on both backends)
+# --------------------------------------------------------------------------
 
 
 def connected_components(graph):
@@ -247,10 +345,15 @@ def is_forest(graph) -> bool:
     return nx.is_forest(unwrap_graph(graph))
 
 
-def relabel_nodes(graph, mapping: dict[Any, Any], *, copy: bool = False) -> None:
-    nx.relabel_nodes(unwrap_graph(graph), mapping, copy=copy)
-    if isinstance(graph, BackendGraph) and not copy:
-        graph._invalidate_backend_caches()
+def relabel_nodes(graph, mapping: dict[Any, Any], *, copy: bool = False):
+    """Relabel nodes in place (``copy=False``) or return a relabelled copy."""
+    result = nx.relabel_nodes(unwrap_graph(graph), mapping, copy=copy)
+    if not isinstance(graph, BackendGraph):
+        return result if copy else None
+    if copy:
+        return graph._wrap(result, view=False)
+    graph._mark_mutated()
+    return None
 
 
 def selfloop_edges(graph):
@@ -258,113 +361,124 @@ def selfloop_edges(graph):
 
 
 def has_path(graph, source, target) -> bool:
-    if _use_rustworkx_backend(graph):
-        rx_graph, node_to_index, _ = _build_rustworkx_graph(graph)
-        if source not in node_to_index or target not in node_to_index:
-            return False
-        return bool(rx.has_path(rx_graph, node_to_index[source], node_to_index[target]))
-    return nx.has_path(unwrap_graph(graph), source, target)
+    """True if a path exists; False (not an error) if either node is missing."""
+    base = unwrap_graph(graph)
+    if source not in base or target not in base:
+        return False
+    if not _can_use_rustworkx(graph, source, target):
+        return nx.has_path(base, source, target)
+    rx_graph, node_to_index, _ = _rustworkx_view(graph)
+    return bool(rx.has_path(rx_graph, node_to_index[source], node_to_index[target]))
 
 
 def shortest_path(graph, source, target, weight=None):
-    if _use_rustworkx_backend(graph):
-        rx_graph, node_to_index, index_to_node = _build_rustworkx_graph(graph)
-        if source not in node_to_index or target not in node_to_index:
-            raise NodeNotFound("Source or target node not found")
+    if _can_use_rustworkx(graph, source, target):
+        rx_graph, node_to_index, index_to_node = _rustworkx_view(graph)
+        target_index = node_to_index[target]
         try:
-            path_mapping = rx.dijkstra_shortest_paths(
+            paths = _call_rustworkx(
+                rx.dijkstra_shortest_paths,
                 rx_graph,
                 node_to_index[source],
-                node_to_index[target],
-                weight_fn=_rustworkx_weight_fn(weight),
+                target_index,
+                _rustworkx_cost_fn(weight),
             )
-            path = path_mapping[node_to_index[target]]
-        except (KeyError, IndexError, rx.NoPathFound) as exc:
-            raise NoPath(str(exc)) from exc
-        return _rustworkx_path_to_nodes(path, index_to_node)
+        except _HiddenEdge:
+            pass  # rare: let NetworkX handle hidden edges
+        else:
+            if target_index not in paths:
+                raise NoPath(f"Node {target} not reachable from {source}")
+            return [index_to_node[idx] for idx in paths[target_index]]
     return nx.shortest_path(
         unwrap_graph(graph), source=source, target=target, weight=weight
     )
 
 
 def shortest_path_length(graph, source, target, weight=None):
-    if _use_rustworkx_backend(graph):
-        rx_graph, node_to_index, _ = _build_rustworkx_graph(graph)
-        if source not in node_to_index or target not in node_to_index:
-            raise NodeNotFound("Source or target node not found")
-        lengths = rx.dijkstra_shortest_path_lengths(
-            rx_graph,
-            node_to_index[source],
-            edge_cost_fn=_rustworkx_weight_fn(weight),
-        )
+    if _can_use_rustworkx(graph, source, target):
+        rx_graph, node_to_index, _ = _rustworkx_view(graph)
+        target_index = node_to_index[target]
         try:
-            return lengths[node_to_index[target]]
-        except (KeyError, IndexError) as exc:
-            raise NoPath(str(exc)) from exc
+            # goal: stop as soon as the target is settled instead of
+            # computing the distance to every node.
+            lengths = _call_rustworkx(
+                rx.dijkstra_shortest_path_lengths,
+                rx_graph,
+                node_to_index[source],
+                _rustworkx_cost_fn(weight),
+                goal=target_index,
+            )
+        except _HiddenEdge:
+            pass
+        else:
+            if target_index not in lengths:
+                raise NoPath(f"Node {target} not reachable from {source}")
+            length = lengths[target_index]
+            return int(length) if weight is None else length
     return nx.shortest_path_length(
         unwrap_graph(graph), source=source, target=target, weight=weight
     )
 
 
 def single_source_dijkstra_path_length(graph, source, weight=None):
-    if _use_rustworkx_backend(graph):
-        rx_graph, node_to_index, index_to_node = _build_rustworkx_graph(graph)
-        if source not in node_to_index:
-            raise NodeNotFound("Source node not found")
-        lengths = rx.dijkstra_shortest_path_lengths(
-            rx_graph,
-            node_to_index[source],
-            edge_cost_fn=_rustworkx_weight_fn(weight),
-        )
-        return {index_to_node[int(idx)]: dist for idx, dist in lengths.items()}
+    """Distances from ``source`` (included, at 0), nearest first."""
+    if _can_use_rustworkx(graph, source):
+        rx_graph, node_to_index, index_to_node = _rustworkx_view(graph)
+        try:
+            lengths = _call_rustworkx(
+                rx.dijkstra_shortest_path_lengths,
+                rx_graph,
+                node_to_index[source],
+                _rustworkx_cost_fn(weight),
+            )
+        except _HiddenEdge:
+            pass
+        else:
+            result = {source: 0}
+            for idx, dist in sorted(lengths.items(), key=lambda item: item[1]):
+                result[index_to_node[idx]] = dist
+            return result
     return nx.single_source_dijkstra_path_length(
         unwrap_graph(graph), source, weight=weight
     )
 
 
 def shortest_simple_paths(graph, source, target, weight=None):
-    return nx.shortest_simple_paths(
-        unwrap_graph(graph), source, target, weight=weight
-    )
+    return nx.shortest_simple_paths(unwrap_graph(graph), source, target, weight=weight)
 
 
 def all_simple_paths(graph, source, target, cutoff=None):
-    if _use_rustworkx_backend(graph):
-        rx_graph, node_to_index, index_to_node = _build_rustworkx_graph(graph)
-        if source not in node_to_index or target not in node_to_index:
-            return iter(())
-        paths = rx.all_simple_paths(
-            rx_graph,
-            node_to_index[source],
-            node_to_index[target],
-            cutoff=cutoff,
-        )
-        return (_rustworkx_path_to_nodes(path, index_to_node) for path in paths)
+    """Always NetworkX: it yields paths lazily, in depth-first order.
+
+    Callers stop after a limited number of paths. ``rx.all_simple_paths``
+    builds the complete list first, which grows exponentially with ``cutoff``
+    on meshed networks, and counts ``cutoff`` in nodes instead of edges.
+    """
     return nx.all_simple_paths(unwrap_graph(graph), source, target, cutoff=cutoff)
 
 
 def astar_path(graph, source, target, heuristic=None, weight=None):
-    if _use_rustworkx_backend(graph):
-        rx_graph, node_to_index, index_to_node = _build_rustworkx_graph(graph)
-        if source not in node_to_index or target not in node_to_index:
-            raise NodeNotFound("Source or target node not found")
-        goal_fn = lambda node_weight: node_weight == target
-        estimate_cost_fn = (
-            (lambda node_weight: float(heuristic(node_weight, target)))
-            if heuristic is not None
-            else (lambda _node_weight: 0.0)
-        )
+    if _can_use_rustworkx(graph, source, target):
+        rx_graph, node_to_index, index_to_node = _rustworkx_view(graph)
+        if heuristic is None:
+            estimate = lambda _node: 0.0  # noqa: E731
+        else:
+            estimate = lambda node: float(heuristic(node, target))  # noqa: E731
         try:
-            path = rx.astar_shortest_path(
+            path = _call_rustworkx(
+                rx.astar_shortest_path,
                 rx_graph,
                 node_to_index[source],
-                goal_fn,
-                _rustworkx_weight_fn(weight),
-                estimate_cost_fn,
+                lambda node: node == target,
+                _rustworkx_cost_fn(weight),
+                estimate,
             )
+        except _HiddenEdge:
+            pass
         except rx.NoPathFound as exc:
-            raise NoPath(str(exc)) from exc
-        return _rustworkx_path_to_nodes(path, index_to_node)
+            raise NoPath(f"Node {target} not reachable from {source}") from exc
+        else:
+            return [index_to_node[idx] for idx in path]
     return nx.astar_path(
         unwrap_graph(graph),
         source,
@@ -372,3 +486,34 @@ def astar_path(graph, source, target, heuristic=None, weight=None):
         heuristic=heuristic,
         weight=weight,
     )
+
+
+__all__ = [
+    "AUTO_BACKEND",
+    "DEFAULT_BACKEND",
+    "SUPPORTED_BACKENDS",
+    "BackendGraph",
+    "DiGraph",
+    "Graph",
+    "GraphError",
+    "NoPath",
+    "NodeNotFound",
+    "all_simple_paths",
+    "astar_path",
+    "backend_name",
+    "connected_components",
+    "has_path",
+    "is_backend_available",
+    "is_forest",
+    "new_graph",
+    "normalize_backend_name",
+    "relabel_nodes",
+    "resolve_backend",
+    "selfloop_edges",
+    "shortest_path",
+    "shortest_path_length",
+    "shortest_simple_paths",
+    "single_source_dijkstra_path_length",
+    "unwrap_graph",
+    "weakly_connected_components",
+]
