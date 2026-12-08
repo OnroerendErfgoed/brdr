@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -6,7 +7,26 @@ typer_testing = pytest.importorskip("typer.testing")
 
 from brdr.cli.app import app  # noqa: E402  (import after importorskip)
 
-CliRunner = typer_testing.CliRunner
+_ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
+
+
+class CliRunner(typer_testing.CliRunner):
+    """CliRunner whose results contain plain text.
+
+    Typer/rich force colored output when e.g. GITHUB_ACTIONS or FORCE_COLOR is
+    set (decided at import time), which puts escape codes in the middle of
+    words like ``--crs``. Strip them so the assertions do not depend on the
+    environment the tests run in.
+    """
+
+    def invoke(self, *args, **kwargs):
+        result = super().invoke(*args, **kwargs)
+        for attr in ("stdout_bytes", "stderr_bytes", "output_bytes"):
+            value = getattr(result, attr, None)
+            if value:
+                setattr(result, attr, _ANSI_ESCAPE.sub(b"", value))
+        return result
+
 
 THEMATIC_FC = {
     "type": "FeatureCollection",
