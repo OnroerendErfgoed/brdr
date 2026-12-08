@@ -14,8 +14,6 @@ attrs==26.1.0
     #   referencing
 black==26.12.0
     # via brdr (pyproject.toml)
-brdr @ file:///C:/Users/KarelDieussaert/OneDrive%20-%20Geo%20Square/Documenten/GitHub/brdr
-    # via brdr (pyproject.toml)
 build==1.2.1
     # via pip-tools
 certifi==2026.11.20
@@ -215,7 +213,7 @@ pytokens==0.4.0
     # via black
 pytz==2024.1
     # via pandas
-pywin32==312
+pywin32==312 ; sys_platform == "win32"
     # via mcp
 pyyaml==6.0.1
     # via

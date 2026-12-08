@@ -128,7 +128,9 @@ class TestProcessor(unittest.TestCase):
         assert safe_difference(outside, expected_outside).is_empty
         assert safe_difference(expected_outside, outside).is_empty
 
-    def test_aligner_processor_with_processing_area_keeps_polygon_processor_choice(self):
+    def test_aligner_processor_with_processing_area_keeps_polygon_processor_choice(
+        self,
+    ):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         scope = from_wkt("POLYGON ((0 0, 0 6, 3 6, 3 0, 0 0))")

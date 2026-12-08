@@ -177,7 +177,9 @@ def prune_graph_for_input_geometry(
             data = pruned.get_edge_data(node, nb) or {}
             edge_geom = _edge_geometry_for_path_search(node, nb, data)
             edge_dist = float(edge_geom.distance(input_geometry))
-            end_dist = min(Point(nb).distance(start_point), Point(nb).distance(end_point))
+            end_dist = min(
+                Point(nb).distance(start_point), Point(nb).distance(end_point)
+            )
 
             turn_penalty = 0.0
             edge_coords = list(edge_geom.coords)
@@ -194,9 +196,7 @@ def prune_graph_for_input_geometry(
                 and np.linalg.norm(edge_vec) > 0
                 and np.linalg.norm(ref_vec) > 0
             ):
-                turn_penalty = (
-                    _angle_between_vectors_degrees(edge_vec, ref_vec) / 180.0
-                )
+                turn_penalty = _angle_between_vectors_degrees(edge_vec, ref_vec) / 180.0
 
             ranked.append(
                 (
@@ -575,15 +575,9 @@ def add_pseudonodes_to_ref_line(
                         tag_point="pseudo_ref_vertex_2",
                         tag_line="ref_lines",
                     )
-            elif (
-                dist_to_u <= snap_dist
-                and G.nodes[u]["tag"] == "pseudo_ref_vertex"
-            ):
+            elif dist_to_u <= snap_dist and G.nodes[u]["tag"] == "pseudo_ref_vertex":
                 G.nodes[u]["tag"] = "pseudo_ref_vertex_3"
-            elif (
-                dist_to_v <= snap_dist
-                and G.nodes[v]["tag"] == "pseudo_ref_vertex"
-            ):
+            elif dist_to_v <= snap_dist and G.nodes[v]["tag"] == "pseudo_ref_vertex":
                 G.nodes[v]["tag"] = "pseudo_ref_vertex_3"
     return G
 
@@ -1424,9 +1418,7 @@ def longest_linestring_from_multilinestring(multilinestring):
                 continue
             sub = graph.subgraph(component_nodes)
             start = next(iter(component_nodes))
-            dist_start = single_source_dijkstra_path_length(
-                sub, start, weight="length"
-            )
+            dist_start = single_source_dijkstra_path_length(sub, start, weight="length")
             far_a = max(dist_start, key=dist_start.get)
             dist_a = single_source_dijkstra_path_length(sub, far_a, weight="length")
             far_b = max(dist_a, key=dist_a.get)
@@ -1477,9 +1469,7 @@ def find_best_path_in_network(
     if search_state is None:
         return None
     if search_state["is_closed"]:
-        return find_best_circle_path(
-            search_state["circle_graph"], geom_to_process
-        )
+        return find_best_circle_path(search_state["circle_graph"], geom_to_process)
 
     graph = search_state["graph"]
     start_node = search_state["start_node"]
@@ -1573,9 +1563,7 @@ def find_best_path_in_network_k(
                     continue
                 try:
                     path_len = float(
-                        shortest_path_length(
-                            graph, source=s, target=e, weight="length"
-                        )
+                        shortest_path_length(graph, source=s, target=e, weight="length")
                     )
                 except (
                     NoPath,
@@ -1793,9 +1781,7 @@ def _prepare_network_path_search(
                     continue
                 try:
                     path_len = float(
-                        shortest_path_length(
-                            graph, source=s, target=e, weight="length"
-                        )
+                        shortest_path_length(graph, source=s, target=e, weight="length")
                     )
                 except (
                     NoPath,
@@ -1937,9 +1923,7 @@ def find_best_path_in_network_weighted(
     if search_state is None:
         return None
     if search_state["is_closed"]:
-        return find_best_circle_path(
-            search_state["circle_graph"], geom_to_process
-        )
+        return find_best_circle_path(search_state["circle_graph"], geom_to_process)
 
     graph = search_state["graph"]
     start_node = search_state["start_node"]
@@ -1991,7 +1975,9 @@ def find_best_path_in_network_weighted(
             )
             ref_vec = _nearest_segment_vector(edge_geom)
             if np.linalg.norm(edge_vec) > 0 and np.linalg.norm(ref_vec) > 0:
-                angle_penalty = _angle_between_vectors_degrees(edge_vec, ref_vec) / 180.0
+                angle_penalty = (
+                    _angle_between_vectors_degrees(edge_vec, ref_vec) / 180.0
+                )
 
         total_cost = (
             float(length_weight) * base_length
@@ -2043,10 +2029,10 @@ def find_best_path_in_network_branch_and_bound(
     length_prune_factor=1.25,
 ):
     """
-        - heuristisch: buurselectie met top-N
-        - heuristisch: pruning op partiële matchscore
-        - heuristisch: pruning op geschatte lengte
-        - niet heuristisch: cutoff
+    - heuristisch: buurselectie met top-N
+    - heuristisch: pruning op partiële matchscore
+    - heuristisch: pruning op geschatte lengte
+    - niet heuristisch: cutoff
     """
     search_state = _prepare_network_path_search(
         geom_to_process,
@@ -2058,9 +2044,7 @@ def find_best_path_in_network_branch_and_bound(
     if search_state is None:
         return None
     if search_state["is_closed"]:
-        return find_best_circle_path(
-            search_state["circle_graph"], geom_to_process
-        )
+        return find_best_circle_path(search_state["circle_graph"], geom_to_process)
 
     graph = search_state["graph"]
     start_node = search_state["start_node"]
@@ -2074,7 +2058,9 @@ def find_best_path_in_network_branch_and_bound(
         if len(path) < 2:
             return 0.0
         try:
-            return total_vertex_distance(LineString(path), geom_to_process, bidirectional=False)
+            return total_vertex_distance(
+                LineString(path), geom_to_process, bidirectional=False
+            )
         except (ValueError, TypeError):
             return inf
 
@@ -2126,7 +2112,10 @@ def find_best_path_in_network_branch_and_bound(
 
         if best_line is not None:
             optimistic_remaining = Point(current).distance(end_point)
-            if length_so_far + optimistic_remaining > best_line.length * length_prune_factor:
+            if (
+                length_so_far + optimistic_remaining
+                > best_line.length * length_prune_factor
+            ):
                 return
             partial_score = _partial_line_score(path)
             if partial_score > best_score * partial_score_factor:

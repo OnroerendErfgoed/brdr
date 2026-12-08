@@ -58,7 +58,6 @@ from brdr.geometry_utils import to_crs
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
 
-
 DEFAULT_REQUEST_TIMEOUT = 60
 _HTTP_SESSION: Session | None = None
 
@@ -1160,6 +1159,31 @@ def geojson_to_dicts(collection, id_property=None):
     return data_dict, data_dict_properties
 
 
+def _is_wfs_request(params: dict) -> bool:
+    return any(
+        str(key).lower() == "service" and str(value).upper() == "WFS"
+        for key, value in params.items()
+    )
+
+
+def _with_bbox_filter(params: dict, geometry, crs) -> dict:
+    """Return a copy of ``params`` filtered on the bounding box of ``geometry``.
+
+    WFS 2.0 (KVP) expects the CRS as fifth value of ``BBOX`` and ignores the
+    OGC API Features parameter ``bbox-crs``; without it the server reads the
+    coordinates in its default CRS and returns no (or the wrong) features.
+    """
+    local_params = params.copy()
+    bbox = get_bbox(geometry)
+    crs_uri = from_crs(crs)
+    if _is_wfs_request(local_params):
+        local_params["BBOX"] = f"{bbox},{crs_uri}"
+    else:
+        local_params["bbox"] = bbox
+        local_params["bbox-crs"] = crs_uri
+    return local_params
+
+
 def get_collection_by_partition(
     url,
     params,
@@ -1216,9 +1240,7 @@ def get_collection_by_partition(
         )
 
     if partition < 1:
-        local_params = params.copy()
-        local_params["bbox"] = get_bbox(geometry)
-        local_params["bbox-crs"] = from_crs(crs)
+        local_params = _with_bbox_filter(params, geometry, crs)
         return get_collection(
             url=url,
             params=local_params,
@@ -1238,9 +1260,7 @@ def get_collection_by_partition(
 
         for g in geoms:
             # Create a shallow copy of params to avoid race conditions
-            thread_params = params.copy()
-            thread_params["bbox"] = get_bbox(g)
-            thread_params["bbox-crs"] = from_crs(crs)
+            thread_params = _with_bbox_filter(params, g, crs)
 
             # Submit the request to the thread pool
             future = executor.submit(
@@ -1448,7 +1468,3 @@ def get_relevant_polygons_from_geom(
 
 def urn_from_geom(geom: BaseGeometry):
     return uuid.UUID(hex=hashlib.sha256(geom.wkb).hexdigest()[::2]).urn
-    if session is None:
-        session = get_http_session()
-    if session is None:
-        session = get_http_session()

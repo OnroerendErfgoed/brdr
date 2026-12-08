@@ -24,6 +24,7 @@ jobs:
           pip install --upgrade pip
           pip install pip-tools
           pip-sync requirements-dev.txt
+          pip install -e . --no-deps
       - name: Black code style check
         run: black --check .
       - name: Lint with flake8
@@ -50,6 +51,7 @@ jobs:
           pip install --upgrade pip
           pip install pip-tools
           pip-sync requirements-dev.txt
+          pip install -e . --no-deps
           pip uninstall -y rustworkx
       - name: Test with pytest (fast lane, networkx fallback)
         env:
@@ -74,6 +76,7 @@ jobs:
           pip install --upgrade pip
           pip install pip-tools
           pip-sync requirements-dev.txt
+          pip install -e . --no-deps
       - name: Type check core modules (non-blocking)
         continue-on-error: true
         run: |
@@ -104,10 +107,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
+        # Not the lockfile: its pins (generated on Python 3.12) have no wheels
+        # for every Python version in the matrix. Install the newest versions
+        # compatible with each Python version instead.
         run: |
           pip install --upgrade pip
-          pip install pip-tools
-          pip-sync requirements-dev.txt
+          pip install -e ".[test,cli,mcp,viz]"
       - name: Test with pytest (full suite)
         env:
           PYTHONFAULTHANDLER: "1"

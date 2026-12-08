@@ -225,11 +225,9 @@ class BaseProcessor(ABC):
         mitre_limit: float,
     ) -> BaseGeometry:
         try:
-            context_distance = (
-                max(0.0, float(relevant_distance))
-                * float(self.config.buffer_multiplication_factor)
-                + max(0.0, float(correction_distance))
-            )
+            context_distance = max(0.0, float(relevant_distance)) * float(
+                self.config.buffer_multiplication_factor
+            ) + max(0.0, float(correction_distance))
         except (TypeError, ValueError):
             context_distance = 0.0
         if context_distance <= 0:
@@ -398,7 +396,9 @@ class BaseProcessor(ABC):
         _smooth_cache: dict[tuple[int, float, float], BaseGeometry] = {}
         _denoise_cache: dict[tuple[int, float, float], BaseGeometry] = {}
 
-        def _geom_cache_key(geom: BaseGeometry, dist: float) -> tuple[bytes, float, float]:
+        def _geom_cache_key(
+            geom: BaseGeometry, dist: float
+        ) -> tuple[bytes, float, float]:
             # Use geometry content (WKB) instead of object identity to avoid
             # accidental cache hits when Python reuses object ids.
             return (geom.wkb, float(dist), float(mitre_limit))
@@ -2615,9 +2615,7 @@ class AnchorGeometryProcessor(BaseProcessor):
                 route_coords.extend(path_nodes[1:])
                 continue
             try:
-                path_nodes = shortest_path(
-                    graph, start_node, end_node, weight="length"
-                )
+                path_nodes = shortest_path(graph, start_node, end_node, weight="length")
             except (NoPath, NodeNotFound):
                 if self.config.network_use_directed_graph:
                     # Do not introduce synthetic straight jumps between nodes when
