@@ -24,7 +24,12 @@ from brdr.constants import (
     VERSION_DATE,
 )
 from brdr.feature_data import AlignerFeature, AlignerFeatureCollection
-from brdr.geometry_utils import buffer_pos, from_crs, normalize_geometry, to_crs
+from brdr.geometry_utils import (
+    buffer_pos,
+    from_crs,
+    normalize_geometries,
+    to_crs,
+)
 from brdr.typings import FeatureCollection, InputId
 from brdr.utils import (
     DEFAULT_REQUEST_TIMEOUT,
@@ -102,14 +107,17 @@ class Loader(ABC):
         2. **Metadata Enrichment**: Parses version dates if `versiondate_info` is set.
         3. **Feature Creation**: Generates unique UUIDs and wraps features.
         """
-        normalized_data = {}
-        for feature_id, source_geometry in self.data_dict.items():
-            normalized_data[feature_id] = normalize_geometry(
-                source_geometry,
-                feature_id=feature_id,
-                context="loading",
+        feature_ids = list(self.data_dict.keys())
+        self.data_dict = dict(
+            zip(
+                feature_ids,
+                normalize_geometries(
+                    list(self.data_dict.values()),
+                    feature_ids=feature_ids,
+                    context="loading",
+                ),
             )
-        self.data_dict = normalized_data
+        )
         if self.versiondate_info is not None:
             for key in self.data_dict_properties.keys():
                 try:

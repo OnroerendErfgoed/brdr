@@ -343,6 +343,58 @@
   the id field name.
 - `GeoDataFrameLoader` and `GeoJsonLoader` take their input as `data=`; `_input=`
   still works but is deprecated (DeprecationWarning).
+- Performance: the Dieussaert/Aligner processor now works with a *local*
+  reference union (only the reference features near each thematic geometry)
+  instead of the union of the complete reference layer, computed once per
+  feature and reused for all relevant distances. The reference preselection
+  runs in the worker threads, and linear reference elements are only
+  preselected (from the candidates) for processors that use them. On the
+  Leuven test set (200 parcels, 48k reference parcels) `process` is 11-21x and
+  `predict` 6x faster, with identical results (SNAP_PREFER_VERTICES can differ
+  marginally through vertex-order tie-breaking).
+- Performance: the Snap and Network processors (and line alignment via the
+  Aligner processor) use the same local (polygonal) reference union, and the
+  Network processor builds its reference network from the nearby reference
+  features instead of from the complete reference layer. Network/line
+  alignment is 3.6-5.6x faster, Snap ~1.25x (dominated by the snapping itself).
+  New helpers on `BaseProcessor`: `local_reference_union`,
+  `local_polygonal_reference_union`, `reference_elements_for_ids`,
+  `uses_reference_elements` and `preselect_reference_union`;
+  `AlignerFeatureCollection.has_polygons`.
+- Performance: geometry validity is no longer re-checked and repaired over and
+  over. `brdr.geometry_utils` keeps a per-object validity cache
+  (`is_valid_cached`), marks GEOS overlay results and `make_valid` output as
+  valid, and replaces the unconditional `make_valid` calls by `ensure_valid`
+  (repair only when invalid). Invalid intermediate geometries are still
+  repaired before every overlay (with the existing buffer fallback on a
+  `GEOSException`), and every output geometry gets a real, uncached validity
+  check (`ensure_valid_output`), so results are always valid.
+- The lazily built structures of `AlignerFeatureCollection` (`union`, `tree`,
+  `items`, `elements`, `reference_lookup`, `has_polygons`) are now thread-safe:
+  when worker threads hit them simultaneously they are built once instead of
+  once per thread (double-checked locking, one lock per structure). The
+  collection stays picklable/copyable.
+- Performance (loading): `Loader.load_data` validates/repairs geometries in
+  batch (`brdr.geometry_utils.normalize_geometries`): valid 2D geometries are
+  checked with a few vectorized calls, only the others go through the
+  per-feature repair (same results, warnings and errors).
+  `AlignerFeatureCollection.from_geodataframe` (GeoDataFrameLoader) no longer
+  uses `iterrows()`; property values are now plain Python values.
+- Performance (large thematic features, Dieussaert/Aligner processor):
+  - the local reference union is built only from the reference features near
+    the outer band of the geometry (the inner part is kept as is); EXCLUDE,
+    which also uses the inside, keeps the full local union;
+  - the parts of a MultiPolygon (`multi_as_single_modus`) each get their own
+    reference candidates and local union instead of those of the whole
+    geometry;
+  - reference features are intersected with the local piece of the outer and
+    inner geometry (`brdr.geometry_utils.LocalClipper`, identical result)
+    instead of the whole geometry, which kept this loop quadratic in the
+    geometry size.
+- Open-domain snapping (SNAP_PREFER_* / SNAP_NO_PREFERENCE / SNAP_ONLY_VERTICES)
+  normalizes the snap reference first, so equidistant snap candidates are
+  chosen deterministically (independent of how the reference union was built).
+  In such tie cases results can differ marginally from earlier versions.
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by

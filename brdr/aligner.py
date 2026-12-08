@@ -18,7 +18,7 @@ from typing import Union
 
 import geopandas as gpd
 import numpy as np
-from shapely import make_valid, GeometryCollection
+from shapely import GeometryCollection
 from shapely import to_geojson
 from shapely.geometry.base import BaseGeometry
 from shapely.prepared import prep
@@ -56,6 +56,8 @@ from brdr.evaluator import BaseEvaluator
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import buffer_pos
+from brdr.geometry_utils import ensure_valid
+from brdr.geometry_utils import ensure_valid_output
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import safe_unary_union
@@ -1277,7 +1279,7 @@ class Aligner:
 
         processing_area_valid = None
         if processing_area is not None:
-            processing_area_valid = make_valid(processing_area)
+            processing_area_valid = ensure_valid(processing_area)
             if processing_area_valid is None or processing_area_valid.is_empty:
                 processing_area_valid = None
 
@@ -1291,6 +1293,7 @@ class Aligner:
             aligner=self,
             reference_candidates=None,
             reference_elements_candidates=None,
+            reference_union_candidates=None,
         ):
             t0 = time.perf_counter()
             result = aligner.processor.process(
@@ -1303,9 +1306,16 @@ class Aligner:
                 thematic_data=aligner.thematic_data,
                 reference_candidates=reference_candidates,
                 reference_elements_candidates=reference_elements_candidates,
+                reference_union_candidates=reference_union_candidates,
                 processing_area=processing_area_valid,
                 perf_collector=perf_collector,
             )
+            # Final guard with a real (uncached) validity check: whatever path a
+            # processor took, every output geometry is valid.
+            if result is not None:
+                for key, value in result.items():
+                    if isinstance(value, BaseGeometry):
+                        result[key] = ensure_valid_output(value)
             if perf_collector is not None:
                 perf_collector.add(
                     "aligner.process.single_rd_total", time.perf_counter() - t0
@@ -1318,49 +1328,92 @@ class Aligner:
                 process_result=result,
             )
 
+        def preselect(thematic_id):
+            """Reference preselection for one thematic feature, reused for all
+            relevant distances. Runs in the worker threads when available."""
+            geom = self.thematic_data.features.get(thematic_id).geometry
+            reference_candidates = None
+            reference_elements_candidates = None
+            reference_union_candidates = None
+            if len(relevant_distances) > 1:
+                t_pre = time.perf_counter()
+                try:
+                    factor = self.processor.config.buffer_multiplication_factor
+                    outer_buffer = self.processor.config.max_outer_buffer
+                except AttributeError:
+                    factor = 1.01
+                    outer_buffer = 0
+                max_rd = max(relevant_distances)
+                preselect_geom = geom
+                if processing_area_valid is not None:
+                    preselect_geom = ensure_valid(
+                        safe_intersection(geom, processing_area_valid)
+                    )
+                if preselect_geom is not None and not preselect_geom.is_empty:
+                    search_geom = buffer_pos(
+                        preselect_geom,
+                        max_rd * factor + outer_buffer,
+                        self.mitre_limit,
+                    )
+                    reference_candidates = self.reference_data.items.take(
+                        self.reference_data.tree.query(search_geom)
+                    ).tolist()
+                    # Preselect linear/point reference elements once per thematic
+                    # geometry and reuse across all relevant distances; only
+                    # when the processor uses them, and only from the
+                    # candidates instead of the complete reference layer.
+                    if self.processor.uses_reference_elements(geom):
+                        reference_elements_candidates = safe_unary_union(
+                            safe_intersection(
+                                self.processor.reference_elements_for_ids(
+                                    self.reference_data, reference_candidates
+                                ),
+                                search_geom,
+                            )
+                        )
+                    # Same for the local reference union.
+                    if processing_area_valid is None:
+                        reference_union_candidates = (
+                            self.processor.preselect_reference_union(
+                                self.reference_data,
+                                geom,
+                                max_rd,
+                                self.correction_distance,
+                            )
+                        )
+                if perf_collector is not None:
+                    perf_collector.add(
+                        "aligner.process.reference_preselection",
+                        time.perf_counter() - t_pre,
+                    )
+            return (
+                reference_candidates,
+                reference_elements_candidates,
+                reference_union_candidates,
+            )
+
         def run_process(executor: ThreadPoolExecutor = None):
-            for thematic_id in thematic_ids:
+            ids = list(thematic_ids)
+            preselections = {}
+            if len(relevant_distances) > 1:
+                # Build the lazy spatial index once, before threads use it.
+                _ = self.reference_data.tree, self.reference_data.items
+                if executor:
+                    preselections = dict(zip(ids, executor.map(preselect, ids)))
+                else:
+                    preselections = {i: preselect(i) for i in ids}
+            for thematic_id in ids:
                 geom = self.thematic_data.features.get(thematic_id).geometry
                 self.logger.feedback_debug(
                     f"thematic id {str(thematic_id)} processed with "
                     f"relevant distances (m) [{str(relevant_distances)}]"
                 )
                 process_results[thematic_id] = {rd: None for rd in relevant_distances}
-                reference_candidates = None
-                reference_elements_candidates = None
-                if len(relevant_distances) > 1:
-                    t_pre = time.perf_counter()
-                    try:
-                        factor = self.processor.config.buffer_multiplication_factor
-                        outer_buffer = self.processor.config.max_outer_buffer
-                    except AttributeError:
-                        factor = 1.01
-                        outer_buffer = 0
-                    max_rd = max(relevant_distances)
-                    preselect_geom = geom
-                    if processing_area_valid is not None:
-                        preselect_geom = make_valid(
-                            safe_intersection(geom, processing_area_valid)
-                        )
-                    if preselect_geom is not None and not preselect_geom.is_empty:
-                        search_geom = buffer_pos(
-                            preselect_geom,
-                            max_rd * factor + outer_buffer,
-                            self.mitre_limit,
-                        )
-                        reference_candidates = self.reference_data.items.take(
-                            self.reference_data.tree.query(search_geom)
-                        ).tolist()
-                        # Preselect linear/point reference elements once per thematic
-                        # geometry and reuse across all relevant distances.
-                        reference_elements_candidates = safe_unary_union(
-                            safe_intersection(self.reference_data.elements, search_geom)
-                        )
-                    if perf_collector is not None:
-                        perf_collector.add(
-                            "aligner.process.reference_preselection",
-                            time.perf_counter() - t_pre,
-                        )
+                (
+                    reference_candidates,
+                    reference_elements_candidates,
+                    reference_union_candidates,
+                ) = preselections.get(thematic_id, (None, None, None))
                 for rd in relevant_distances:
                     try:
                         fn = process_geom_for_rd
@@ -1373,6 +1426,7 @@ class Aligner:
                                 self,
                                 reference_candidates,
                                 reference_elements_candidates,
+                                reference_union_candidates,
                             )
                         else:
                             process_results[thematic_id][rd] = fn(
@@ -1382,6 +1436,7 @@ class Aligner:
                                 self,
                                 reference_candidates,
                                 reference_elements_candidates,
+                                reference_union_candidates,
                             )
                     except ValueError as e:
                         self.logger.feedback_warning(
@@ -1786,7 +1841,9 @@ class Aligner:
             geom_reference = self.reference_data[key_ref].geometry
             if not prepared_geometry.intersects(geom_reference):
                 continue
-            geom_intersection = make_valid(safe_intersection(geometry, geom_reference))
+            geom_intersection = ensure_valid(
+                safe_intersection(geometry, geom_reference)
+            )
             if geom_intersection.is_empty or geom_intersection is None:
                 continue
             intersected.append(geom_intersection)

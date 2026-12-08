@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import tempfile
+import weakref
 from io import BytesIO
 from math import pi
 from typing import Union, List, Tuple
@@ -10,6 +11,7 @@ from urllib.parse import urlencode
 import geopandas as gpd
 import numpy as np
 import pyproj
+import shapely
 import requests
 from shapely import GEOSException, get_coordinates
 from shapely import STRtree
@@ -39,6 +41,7 @@ from shapely.geometry import (
     MultiPolygon,
     GeometryCollection,
     base,
+    box,
 )
 from shapely.geometry.base import BaseGeometry
 from shapely.lib import line_merge
@@ -49,6 +52,78 @@ from shapely.prepared import prep
 
 from brdr.enums import SnapStrategy
 from brdr.logger import LOGGER
+
+# ---------------------------------------------------------------------------
+# Validity cache
+# ---------------------------------------------------------------------------
+# Shapely geometries are immutable, so the validity of one geometry object never
+# changes. `is_valid` is O(n log n) and brdr checks the same objects many times
+# (e.g. the input geometry before every overlay), so the outcome is remembered
+# per object. Entries disappear together with the geometry (weak reference).
+# Results of GEOS overlay operations and of `make_valid` on valid input are valid
+# by construction and are registered as valid without a check. Final outputs
+# are always checked for real (see `ensure_valid_output`).
+_VALIDITY_CACHE: dict = {}
+
+
+def _forget_validity(key, ref):
+    entry = _VALIDITY_CACHE.get(key)
+    if entry is not None and entry[0] is ref:
+        _VALIDITY_CACHE.pop(key, None)
+
+
+def _remember_validity(geometry: BaseGeometry, valid: bool) -> None:
+    key = id(geometry)
+    try:
+        ref = weakref.ref(geometry, lambda r, key=key: _forget_validity(key, r))
+    except TypeError:
+        return
+    _VALIDITY_CACHE[key] = (ref, valid)
+
+
+def is_valid_cached(geometry: BaseGeometry) -> bool:
+    """`geometry.is_valid`, computed at most once per geometry object."""
+    entry = _VALIDITY_CACHE.get(id(geometry))
+    if entry is not None and entry[0]() is geometry:
+        return entry[1]
+    valid = geometry.is_valid
+    _remember_validity(geometry, valid)
+    return valid
+
+
+def _valid_result(geometry):
+    """Register the result of an operation on valid input as valid."""
+    if geometry is not None:
+        _remember_validity(geometry, True)
+    return geometry
+
+
+def ensure_valid(geometry: BaseGeometry) -> BaseGeometry:
+    """
+    Return `geometry` when it is valid, otherwise a repaired copy (make_valid).
+
+    Cheap replacement for an unconditional ``make_valid(geometry)``, which costs
+    a full validity check plus a copy even for valid input.
+    """
+    if geometry is None or geometry.is_empty or is_valid_cached(geometry):
+        return geometry
+    return _valid_result(make_valid(geometry))
+
+
+def ensure_valid_output(geometry: BaseGeometry) -> BaseGeometry:
+    """
+    Guarantee a valid geometry for final output with a real (uncached) check.
+
+    The cache trusts GEOS for intermediate results; this check makes sure an
+    output geometry is valid even if that trust was ever misplaced.
+    """
+    if geometry is None or geometry.is_empty:
+        return geometry
+    if geometry.is_valid:
+        _remember_validity(geometry, True)
+        return geometry
+    return _valid_result(make_valid(geometry))
+
 
 ShapelyGeometry = Union[
     Point,
@@ -220,7 +295,100 @@ def normalize_geometry(
             normalized.geom_type,
             discarded_types or "none",
         )
+    _remember_validity(normalized, True)  # checked above
     return normalized
+
+
+class LocalClipper:
+    """
+    Local pieces of a large geometry, for cheap overlays with small geometries.
+
+    An overlay of a large geometry with a small one costs time proportional to
+    the size of the large geometry. Doing that for every reference feature
+    along the boundary of a large thematic geometry makes processing it
+    quadratic in its size. This class cuts the large geometry (lazily) into
+    pieces per grid cell, each piece clipped to its cell expanded by a margin.
+
+    `local(other)` returns a piece that is identical to the large geometry
+    within the bounding box of `other` (the box lies strictly inside the
+    expanded cell), so ``intersection(local(other), other)`` equals
+    ``intersection(geometry, other)``. For small geometries, or when `other`
+    does not fit in one expanded cell, the geometry itself is returned.
+    """
+
+    def __init__(
+        self,
+        geometry: BaseGeometry,
+        min_vertices: int = 2000,
+        vertices_per_cell: int = 150,
+        min_cell_size: float = 100.0,
+    ):
+        self.geometry = geometry
+        self._pieces: dict = {}
+        n = 0 if geometry is None else int(shapely.get_num_coordinates(geometry))
+        self.enabled = n >= min_vertices and not geometry.is_empty
+        if not self.enabled:
+            return
+        minx, miny, _, _ = geometry.bounds
+        # Vertices lie along the boundary: size the cells so that a cell holds
+        # about `vertices_per_cell` boundary vertices.
+        self._cell = max(min_cell_size, vertices_per_cell * geometry.length / n)
+        self._margin = self._cell
+        self._origin = (minx, miny)
+
+    def local(self, other: BaseGeometry) -> BaseGeometry:
+        if not self.enabled or other is None or other.is_empty:
+            return self.geometry
+        minx, miny, maxx, maxy = other.bounds
+        # `other` fits strictly inside the expanded cell of its centre when
+        # its half-size is (well) below the margin.
+        if maxx - minx >= self._margin or maxy - miny >= self._margin:
+            return self.geometry
+        i = int(np.floor(((minx + maxx) / 2 - self._origin[0]) / self._cell))
+        j = int(np.floor(((miny + maxy) / 2 - self._origin[1]) / self._cell))
+        piece = self._pieces.get((i, j))
+        if piece is None:
+            x0 = self._origin[0] + i * self._cell - self._margin
+            y0 = self._origin[1] + j * self._cell - self._margin
+            x1 = self._origin[0] + (i + 1) * self._cell + self._margin
+            y1 = self._origin[1] + (j + 1) * self._cell + self._margin
+            piece = safe_intersection(self.geometry, box(x0, y0, x1, y1))
+            self._pieces[(i, j)] = piece
+        return piece
+
+
+# shapely type ids of the single-family geometry types: Point, LineString,
+# Polygon, MultiPoint, MultiLineString, MultiPolygon.
+_SINGLE_FAMILY_TYPE_IDS = (0, 1, 3, 4, 5, 6)
+
+
+def normalize_geometries(
+    geometries,
+    *,
+    feature_ids,
+    context: str = "geometry processing",
+) -> list:
+    """
+    Batch version of :func:`normalize_geometry`, with the same result per feature.
+
+    Valid 2D geometries of a single family (the bulk of real data) are checked
+    with a few vectorized calls and returned unchanged; only the others
+    (invalid, 3D, GeometryCollection, missing) go through the per-feature
+    repair of :func:`normalize_geometry`, including its warnings and errors.
+    """
+    array = np.empty(len(geometries), dtype=object)
+    array[:] = list(geometries)
+    feature_ids = list(feature_ids)
+    fast = np.isin(shapely.get_type_id(array), _SINGLE_FAMILY_TYPE_IDS)
+    fast &= ~shapely.has_z(array)
+    fast[fast] = shapely.is_valid(array[fast])
+    for geometry in array[fast]:
+        _remember_validity(geometry, True)
+    for i in np.flatnonzero(~fast):
+        array[i] = normalize_geometry(
+            array[i], feature_id=feature_ids[i], context=context
+        )
+    return array.tolist()
 
 
 def buffer_neg_pos(geometry, buffer_value, mitre_limit=5):
@@ -465,12 +633,7 @@ def safe_intersection(geom_a: BaseGeometry, geom_b: BaseGeometry) -> BaseGeometr
     if geom_a.is_empty or geom_b.is_empty:
         return GeometryCollection()
     try:
-        if geom_a.is_valid and geom_b.is_valid:
-            return intersection(geom_a, geom_b)
-        geom = intersection(
-            make_valid(geom_a) if not geom_a.is_valid else geom_a,
-            make_valid(geom_b) if not geom_b.is_valid else geom_b,
-        )
+        return _valid_result(intersection(ensure_valid(geom_a), ensure_valid(geom_b)))
     except GEOSException:
         try:
             logging.warning(
@@ -496,13 +659,7 @@ def safe_intersects(geom_a: BaseGeometry, geom_b: BaseGeometry) -> bool:
     if geom_a.is_empty or geom_b.is_empty:
         return False
     try:
-        if geom_a.is_valid and geom_b.is_valid:
-            return bool(geom_a.intersects(geom_b))
-        return bool(
-            (make_valid(geom_a) if not geom_a.is_valid else geom_a).intersects(
-                make_valid(geom_b) if not geom_b.is_valid else geom_b
-            )
-        )
+        return bool(ensure_valid(geom_a).intersects(ensure_valid(geom_b)))
     except GEOSException:
         try:
             return bool(buffer(geom_a, 0.0000001).intersects(buffer(geom_b, 0.0000001)))
@@ -514,11 +671,7 @@ def safe_unary_union(geometries):
     if geometries is None:
         return GeometryCollection()
     if isinstance(geometries, BaseGeometry):
-        if geometries.is_empty:
-            return geometries
-        if geometries.is_valid:
-            return geometries
-        return make_valid(geometries)
+        return ensure_valid(geometries)
     if not isinstance(geometries, (list, tuple)):
         geometries = list(geometries)
     if len(geometries) == 0:
@@ -527,34 +680,21 @@ def safe_unary_union(geometries):
         geom = geometries[0]
         if geom is None:
             return GeometryCollection()
-        if geom.is_empty:
-            return geom
-        if geom.is_valid:
-            return geom
-        return make_valid(geom)
+        return ensure_valid(geom)
     try:
         unioned_geom = unary_union(geometries)
         if unioned_geom is None:
             return GeometryCollection()
-        if unioned_geom.is_empty or unioned_geom.is_valid:
-            return unioned_geom
-        unioned_geom = make_valid(unioned_geom)
+        # The union of invalid parts can be invalid (or raise): check it.
+        unioned_geom = ensure_valid(unioned_geom)
     except Exception:
-        cleaned_geometries = []
-        for g in geometries:
-            if g is None:
-                continue
-            if g.is_empty or g.is_valid:
-                cleaned_geometries.append(g)
-            else:
-                cleaned_geometries.append(make_valid(g))
+        cleaned_geometries = [ensure_valid(g) for g in geometries if g is not None]
         if len(cleaned_geometries) == 0:
             return GeometryCollection()
         unioned_geom = unary_union(cleaned_geometries)
         if unioned_geom is None:
             return GeometryCollection()
-        if not (unioned_geom.is_empty or unioned_geom.is_valid):
-            unioned_geom = make_valid(unioned_geom)
+        unioned_geom = ensure_valid(unioned_geom)
 
     return unioned_geom
 
@@ -596,12 +736,7 @@ def safe_difference(geom_a, geom_b):
     if geom_b is None or geom_b.is_empty:
         return geom_a
     try:
-        if geom_a.is_valid and geom_b.is_valid:
-            return difference(geom_a, geom_b)
-        geom = difference(
-            make_valid(geom_a) if not geom_a.is_valid else geom_a,
-            make_valid(geom_b) if not geom_b.is_valid else geom_b,
-        )
+        return _valid_result(difference(ensure_valid(geom_a), ensure_valid(geom_b)))
     except GEOSException:
         logging.debug("difference_error")
         try:

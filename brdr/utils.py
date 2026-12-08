@@ -54,7 +54,7 @@ from brdr.geometry_utils import get_partitions
 from brdr.geometry_utils import get_shape_index
 from brdr.geometry_utils import normalize_geometry
 from brdr.geometry_utils import safe_intersection
-from brdr.geometry_utils import safe_unary_union
+from brdr.geometry_utils import ensure_valid_output, safe_unary_union
 from brdr.geometry_utils import to_crs
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
@@ -1470,7 +1470,8 @@ def union_process_result(process_result: ProcessResult) -> ProcessResult:
             continue
         value = process_result.get(key, GeometryCollection())  # noqa
         if isinstance(value, BaseGeometry):
-            value = safe_unary_union(value)
+            # Real (uncached) validity check: outputs are always valid.
+            value = ensure_valid_output(safe_unary_union(value))
         process_result[key] = value  # noqa
 
     return process_result
