@@ -46,7 +46,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-6eefc548810d3712badbd1796ad7f1a0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -106,6 +106,22 @@ ul.task-list li input[type="checkbox"] {
   <li class="nav-item">
     <a class="nav-link" href="./getting-started.html"> 
 <span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./processor-selection.html"> 
@@ -178,8 +194,8 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="relevant_distance"><code>relevant_distance</code></h2>
 <ul>
 <li>Meaning: maximum spatial search/tolerance distance for alignment behavior.</li>
-<li>Typical approach: evaluate a distance range, then use <code>predict(...)</code> or <code>evaluate(...)</code>.</li>
-<li>Start small and increase gradually.</li>
+<li>Typical approach: don’t hand-pick one value – sweep a distance range and let <code>predict(...)</code>/<code>evaluate(...)</code> find where the result stabilizes. See <a href="./prediction-and-evaluation.html">Predict &amp; Evaluate</a> for the full picture (this is <code>brdr</code>’s core strength, not a minor convenience).</li>
+<li>Start small and increase gradually when you <em>do</em> hand-pick a value for <code>process(...)</code> (e.g.&nbsp;after a <code>predict(...)</code> run already told you which distance to use).</li>
 </ul>
 </section>
 <section id="profile_performance" class="level2">
@@ -236,10 +252,10 @@ ul.task-list li input[type="checkbox"] {
 <li>Default: <code>None</code> (no scope limitation; existing behavior).</li>
 <li>Behavior:
 <ul>
-<li>inside scope: normal processing/prediction/evaluation</li>
-<li>outside scope: unchanged and reattached to output geometry</li>
+<li>inside scope: processed/aligned result is committed</li>
+<li>outside scope: original geometry is reattached unchanged</li>
 </ul></li>
-<li>Practical note: reference candidate preselection is buffered around the scoped geometry part, so reference boundaries just outside the scope can still affect the aligned result inside the scope.</li>
+<li>Practical note: reference candidate preselection is buffered around the scoped geometry part, so reference boundaries just outside the scope can still affect the aligned result inside the scope. The committed result is clipped back to <code>processing_area</code>, so those nearby boundaries do not introduce out-of-scope geometry changes.</li>
 </ul>
 </section>
 <section id="directed-network-parameters" class="level2">
@@ -273,7 +289,7 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="performance-notes">Performance notes</h2>
 <ul>
 <li><code>brdr</code> reuses reference candidates per thematic geometry across multiple relevant distances.</li>
-<li>When <code>processing_area</code> is used, preselection runs around the scoped geometry part (plus distance buffer), reducing unnecessary reference checks for out-of-scope regions.</li>
+<li>When <code>processing_area</code> is used, preselection runs around the scoped geometry part (plus distance buffer), reducing unnecessary reference checks for out-of-scope regions while preserving the original geometry outside the scope.</li>
 <li><code>evaluate(...)</code> includes caching for repeated observation comparisons on identical predicted geometries.</li>
 <li>These optimizations are transparent; no extra configuration is needed besides optional profiling.</li>
 </ul>

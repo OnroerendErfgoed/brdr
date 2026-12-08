@@ -81,7 +81,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-6eefc548810d3712badbd1796ad7f1a0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -146,6 +146,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./processor-selection.html"> 
 <span class="menu-text">Processor Guide</span></a>
   </li>  
@@ -191,17 +207,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#quick-links" id="toc-quick-links" class="nav-link" data-scroll-target="#quick-links">Quick links</a></li>
   <li><a href="#what-brdr-does" id="toc-what-brdr-does" class="nav-link" data-scroll-target="#what-brdr-does">What <code>brdr</code> does</a></li>
   <li><a href="#core-workflow" id="toc-core-workflow" class="nav-link" data-scroll-target="#core-workflow">Core workflow</a></li>
+  <li><a href="#start-from-a-use-case" id="toc-start-from-a-use-case" class="nav-link" data-scroll-target="#start-from-a-use-case">Start from a use case</a></li>
   <li><a href="#visual-intuition" id="toc-visual-intuition" class="nav-link" data-scroll-target="#visual-intuition">Visual intuition</a></li>
   <li><a href="#installation" id="toc-installation" class="nav-link" data-scroll-target="#installation">Installation</a></li>
-  <li><a href="#development" id="toc-development" class="nav-link" data-scroll-target="#development">Development</a>
-  <ul class="collapse">
-  <li><a href="#dependency-locking" id="toc-dependency-locking" class="nav-link" data-scroll-target="#dependency-locking">Dependency locking</a></li>
-  <li><a href="#run-tests" id="toc-run-tests" class="nav-link" data-scroll-target="#run-tests">Run tests</a></li>
-  <li><a href="#docker-proof-of-concept" id="toc-docker-proof-of-concept" class="nav-link" data-scroll-target="#docker-proof-of-concept">Docker proof of concept</a></li>
-  </ul></li>
   <li><a href="#qgis-integration" id="toc-qgis-integration" class="nav-link" data-scroll-target="#qgis-integration">QGIS integration</a></li>
   <li><a href="#citation" id="toc-citation" class="nav-link" data-scroll-target="#citation">Citation</a></li>
   <li><a href="#feedback-and-contributions" id="toc-feedback-and-contributions" class="nav-link" data-scroll-target="#feedback-and-contributions">Feedback and contributions</a></li>
+  <li><a href="#development" id="toc-development" class="nav-link" data-scroll-target="#development">Development</a></li>
   <li><a href="#acknowledgement" id="toc-acknowledgement" class="nav-link" data-scroll-target="#acknowledgement">Acknowledgement</a></li>
   </ul></li>
   </ul>
@@ -221,10 +233,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="quick-links">Quick links</h2>
 <ul>
 <li><a href="./getting-started.html">Getting started</a></li>
+<li><a href="./prediction-and-evaluation.html">Predict &amp; evaluate stable alignments</a></li>
+<li><a href="./how-to.html">How-to recipes</a></li>
+<li><a href="./cli.html">Command-line interface</a></li>
+<li><a href="./mcp.html">MCP server</a></li>
 <li><a href="./processor-selection.html">Processor selection</a></li>
 <li><a href="./parameter-cookbook.html">Parameter cookbook</a></li>
-<li><a href="./qa.html">Testing and CI</a></li>
 <li><a href="./export-guide.html">Export guide</a></li>
+<li><a href="./qa.html">Q&amp;A</a></li>
 <li><a href="./examples.html">Examples</a></li>
 <li><a href="./reference/index.html">API reference</a></li>
 </ul>
@@ -235,7 +251,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ol type="1">
 <li>Align thematic boundaries to a trusted reference layer.</li>
 <li>Evaluate geometric change over a range of relevant distances.</li>
-<li>Detect stable candidate outcomes (<code>predict</code> and <code>evaluate</code>).</li>
+<li><strong><a href="./prediction-and-evaluation.html">Predict stable candidate outcomes</a></strong> instead of guessing a <code>relevant_distance</code> – this is <code>brdr</code>’s core strength: sweep a distance range and let <code>predict(...)</code>/<code>evaluate(...)</code> tell you where the result stabilizes.</li>
 <li>Export results and metrics for QA and downstream workflows.</li>
 </ol>
 </section>
@@ -268,6 +284,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </section>
+<section id="start-from-a-use-case" class="level2">
+<h2 class="anchored" data-anchor-id="start-from-a-use-case">Start from a use case</h2>
+<p>If you already know your task, start with <a href="./how-to.html">How-to Recipes</a>. It maps common questions such as “align two GeoPandas layers”, “find useful distances”, “process only one project area”, and “export to GIS” to the right loader, processor, and example.</p>
+</section>
 <section id="visual-intuition" class="level2">
 <h2 class="anchored" data-anchor-id="visual-intuition">Visual intuition</h2>
 <p>The animation below illustrates how results evolve as <code>relevant_distance</code> increases.</p>
@@ -275,32 +295,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Left: thematic geometry, reference layer, and aligned result.</li>
 <li>Right: change metric over distance.</li>
 </ul>
-<p>Stable zones in this curve are used for prediction logic.</p>
+<p>Stable zones in this curve are what <code>predict(...)</code>/<code>evaluate(...)</code> detect and return as candidate results – see <a href="./prediction-and-evaluation.html">Predict &amp; Evaluate</a> for a runnable, no-network example of exactly this.</p>
 <p><img src="figures/animation.gif" class="img-fluid"></p>
 </section>
 <section id="installation" class="level2">
 <h2 class="anchored" data-anchor-id="installation">Installation</h2>
 <p>Install from PyPI:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install brdr</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="development" class="level2">
-<h2 class="anchored" data-anchor-id="development">Development</h2>
-<section id="dependency-locking" class="level3">
-<h3 class="anchored" data-anchor-id="dependency-locking">Dependency locking</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">PIP_COMPILE_ARGS</span><span class="op">=</span><span class="st">"-v --strip-extras --no-header --resolver=backtracking --no-emit-options --no-emit-find-links"</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip-compile</span> <span class="va">$PIP_COMPILE_ARGS</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip-compile</span> <span class="va">$PIP_COMPILE_ARGS</span> <span class="at">-o</span> requirements-dev.txt <span class="at">--all-extras</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="run-tests" class="level3">
-<h3 class="anchored" data-anchor-id="run-tests">Run tests</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pytest</span> <span class="at">--cov</span><span class="op">=</span>brdr tests <span class="at">--cov-report</span> term-missing</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="docker-proof-of-concept" class="level3">
-<h3 class="anchored" data-anchor-id="docker-proof-of-concept">Docker proof of concept</h3>
-<ul>
-<li><a href="https://github.com/dieuska/brdr-webservice">brdr-webservice (Docker POC) on GitHub</a> The repository includes a Docker-based proof of concept for a demo mapviewer in combination with a BRDR-webservice.</li>
-</ul>
-</section>
+<p>An optional command-line interface is available via the <code>cli</code> extra (<code>pip install brdr[cli]</code>); see the <a href="./cli.html">CLI documentation</a>.</p>
+<p>An optional <a href="https://modelcontextprotocol.io">MCP</a> server (so Claude Desktop/Code or any other MCP client can align, predict and evaluate geometries directly) is available via the <code>mcp</code> extra (<code>pip install brdr[mcp]</code>); see the <a href="./mcp.html">MCP documentation</a>.</p>
 </section>
 <section id="qgis-integration" class="level2">
 <h2 class="anchored" data-anchor-id="qgis-integration">QGIS integration</h2>
@@ -321,6 +324,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Questions and usage discussions: <a href="https://github.com/OnroerendErfgoed/brdr/discussions" class="uri">https://github.com/OnroerendErfgoed/brdr/discussions</a></li>
 <li>Bug reports and feature requests: <a href="https://github.com/OnroerendErfgoed/brdr/issues" class="uri">https://github.com/OnroerendErfgoed/brdr/issues</a></li>
 </ul>
+</section>
+<section id="development" class="level2">
+<h2 class="anchored" data-anchor-id="development">Development</h2>
+<p>Contributing or building from source:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Regenerate the pinned requirements files from pyproject.toml</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">PIP_COMPILE_ARGS</span><span class="op">=</span><span class="st">"-v --strip-extras --no-header --resolver=backtracking --no-emit-options --no-emit-find-links"</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip-compile</span> <span class="va">$PIP_COMPILE_ARGS</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pip-compile</span> <span class="va">$PIP_COMPILE_ARGS</span> <span class="at">-o</span> requirements-dev.txt <span class="at">--all-extras</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the test suite with coverage</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">pytest</span> <span class="at">--cov</span><span class="op">=</span>brdr tests <span class="at">--cov-report</span> term-missing</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>A Docker-based proof of concept for a demo mapviewer combined with a <code>brdr</code>-webservice is available at <a href="https://github.com/dieuska/brdr-webservice">brdr-webservice</a>.</p>
 </section>
 <section id="acknowledgement" class="level2">
 <h2 class="anchored" data-anchor-id="acknowledgement">Acknowledgement</h2>

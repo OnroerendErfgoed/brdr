@@ -81,7 +81,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-6eefc548810d3712badbd1796ad7f1a0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -143,6 +143,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./processor-selection.html"> 
 <span class="menu-text">Processor Guide</span></a>
   </li>  
@@ -186,15 +202,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#getting-started" id="toc-getting-started" class="nav-link active" data-scroll-target="#getting-started">Getting Started</a>
   <ul class="collapse">
   <li><a href="#prerequisites" id="toc-prerequisites" class="nav-link" data-scroll-target="#prerequisites">Prerequisites</a></li>
-  <li><a href="#step-by-step" id="toc-step-by-step" class="nav-link" data-scroll-target="#step-by-step">Step-by-step</a></li>
+  <li><a href="#a-first-complete-example" id="toc-a-first-complete-example" class="nav-link" data-scroll-target="#a-first-complete-example">A first complete example</a></li>
+  <li><a href="#where-to-go-next" id="toc-where-to-go-next" class="nav-link" data-scroll-target="#where-to-go-next">Where to go next</a></li>
   <li><a href="#scoped-processing-processing_area" id="toc-scoped-processing-processing_area" class="nav-link" data-scroll-target="#scoped-processing-processing_area">Scoped processing (<code>processing_area</code>)</a></li>
-  <li><a href="#strategy-components" id="toc-strategy-components" class="nav-link" data-scroll-target="#strategy-components">Strategy components</a>
+  <li><a href="#going-further-customizing-aligners-strategy-components" id="toc-going-further-customizing-aligners-strategy-components" class="nav-link" data-scroll-target="#going-further-customizing-aligners-strategy-components">Going further: customizing Aligner’s strategy components</a>
   <ul class="collapse">
   <li><a href="#descriptorevaluator-contract" id="toc-descriptorevaluator-contract" class="nav-link" data-scroll-target="#descriptorevaluator-contract">Descriptor/evaluator contract</a></li>
-  <li><a href="#custom-descriptor-short-example" id="toc-custom-descriptor-short-example" class="nav-link" data-scroll-target="#custom-descriptor-short-example">Custom descriptor (short example)</a></li>
-  </ul></li>
   <li><a href="#topology-note" id="toc-topology-note" class="nav-link" data-scroll-target="#topology-note">Topology note</a></li>
-  <li><a href="#minimal-code-shape" id="toc-minimal-code-shape" class="nav-link" data-scroll-target="#minimal-code-shape">Minimal code shape</a></li>
+  </ul></li>
   <li><a href="#next-pages" id="toc-next-pages" class="nav-link" data-scroll-target="#next-pages">Next pages</a></li>
   </ul></li>
   </ul>
@@ -208,7 +223,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="getting-started" class="level1">
 <h1>Getting Started</h1>
-<p>This page shows the recommended onboarding path for new <code>brdr</code> users.</p>
+<p>This page gets you from zero to a first aligned result in a few minutes.</p>
 <section id="prerequisites" class="level2">
 <h2 class="anchored" data-anchor-id="prerequisites">Prerequisites</h2>
 <ol type="1">
@@ -217,51 +232,100 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Start with a small subset of features before scaling.</li>
 </ol>
 </section>
-<section id="step-by-step" class="level2">
-<h2 class="anchored" data-anchor-id="step-by-step">Step-by-step</h2>
-<ol type="1">
-<li>Create an <code>Aligner</code>.</li>
-<li>Load thematic data (<code>DictLoader</code>, <code>GeoJsonLoader</code>, <code>GeoDataFrameLoader</code>, …).</li>
-<li>Load reference data (local or on-the-fly loaders).</li>
-<li>Run:
+<section id="a-first-complete-example" class="level2">
+<h2 class="anchored" data-anchor-id="a-first-complete-example">A first complete example</h2>
+<p>This is the full workflow — load two geometries, align the thematic one to the reference one, and export the result. No step is left out; copy, paste, run.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.geometry_utils <span class="im">import</span> geom_from_wkt</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.loader <span class="im">import</span> DictLoader</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>THEME_ID <span class="op">=</span> <span class="st">"theme_id_1"</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>REFERENCE_ID <span class="op">=</span> <span class="st">"ref_id_1"</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Create an Aligner for your working CRS (must be projected, meter units).</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(crs<span class="op">=</span><span class="st">"EPSG:31370"</span>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Load the thematic geometry you want to align.</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>thematic_geometries <span class="op">=</span> {THEME_ID: geom_from_wkt(<span class="st">"POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))"</span>)}</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>aligner.load_thematic_data(DictLoader(thematic_geometries))</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Load the reference geometry to align to.</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>reference_geometries <span class="op">=</span> {REFERENCE_ID: geom_from_wkt(<span class="st">"POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))"</span>)}</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>aligner.load_reference_data(DictLoader(reference_geometries))</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Run the alignment at one or more relevant distances (the maximum</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">#    distance a vertex is allowed to move).</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>aligner_result <span class="op">=</span> aligner.process(relevant_distances<span class="op">=</span>[<span class="dv">1</span>])</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co"># 5. Export the result as a GeoDataFrame (or straight to disk, see below).</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>gdf <span class="op">=</span> aligner_result.to_gdf(aligner, profile<span class="op">=</span><span class="st">"analysis"</span>)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(gdf[[<span class="st">"relevant_distance"</span>, <span class="st">"result"</span>, <span class="st">"result_diff_plus"</span>, <span class="st">"result_diff_min"</span>]])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>What this gives you, per thematic feature and relevant distance:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>result</code></td>
+<td>The aligned geometry</td>
+</tr>
+<tr class="even">
+<td><code>result_diff_plus</code></td>
+<td>The part added to the original geometry</td>
+</tr>
+<tr class="odd">
+<td><code>result_diff_min</code></td>
+<td>The part removed from the original geometry</td>
+</tr>
+</tbody>
+</table>
+<p>To write the result straight to a file instead of inspecting a GeoDataFrame:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>aligner_result.to_gpkg(aligner, <span class="st">"output/aligned.gpkg"</span>, layer<span class="op">=</span><span class="st">"aligned"</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># or: aligner_result.to_geojson_file(aligner, "output/aligned.geojson")</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>See the <a href="./export-guide.html">Export Guide</a> for every export option (formats, profiles, field selection) — <code>to_gdf</code>/<code>to_gpkg</code>/<code>to_geojson_file</code> are shortcuts around one unified <code>aligner_result.export(...)</code> entry point.</p>
+</section>
+<section id="where-to-go-next" class="level2">
+<h2 class="anchored" data-anchor-id="where-to-go-next">Where to go next</h2>
 <ul>
-<li><code>process(...)</code> for full distance series output</li>
-<li><code>predict(...)</code> for candidate distances</li>
-<li><code>evaluate(...)</code> for scored/classified predictions</li>
-</ul></li>
-<li>Export with <code>get_results_as_geojson(...)</code> or <code>save_results(...)</code>.</li>
-</ol>
+<li><strong>Don’t know which relevant distance(s) to use yet?</strong> Don’t guess – that’s what <code>predict(...)</code>/<code>evaluate(...)</code> are for, and it’s <code>brdr</code>’s core strength. Read <a href="./prediction-and-evaluation.html">Predict &amp; Evaluate</a> next, before anything else below.</li>
+<li>Starting from a real use case (“align two GeoPandas layers”, “process only one project area”, …)? Use <a href="./how-to.html">How-to Recipes</a> — it maps each task to the right loader and example directly.</li>
+<li>Loading real data? See the loader examples in <a href="./examples.html">Examples</a> (<code>GeoJsonLoader</code>, <code>GeoDataFrameLoader</code>, on-the-fly reference loaders, …).</li>
+<li>Tuning processor behavior (<code>od_strategy</code>, <code>snap_strategy</code>, <code>correction_distance</code>, …)? See the <a href="./parameter-cookbook.html">Parameter Guide</a> and <a href="./processor-selection.html">Processor Guide</a>.</li>
+</ul>
 </section>
 <section id="scoped-processing-processing_area" class="level2">
 <h2 class="anchored" data-anchor-id="scoped-processing-processing_area">Scoped processing (<code>processing_area</code>)</h2>
-<p><code>process(...)</code>, <code>predict(...)</code>, and <code>evaluate(...)</code> accept an optional <code>processing_area</code> geometry.</p>
+<p><code>process(...)</code>, <code>predict(...)</code>, and <code>evaluate(...)</code> accept an optional <code>processing_area</code> geometry, useful when only part of a dataset (e.g.&nbsp;one project area) should be touched.</p>
 <ul>
-<li>Default: <code>None</code> (fully backward compatible).</li>
-<li>When set: only the intersecting part of each thematic geometry is processed.</li>
-<li>The non-intersecting part is kept unchanged and merged back into the final result.</li>
-<li>Reference preselection still uses a buffered search area around the scoped part, so nearby boundaries just outside the scope can still influence snapping/alignment.</li>
+<li>Default: <code>None</code> (fully backward compatible, the whole geometry is processed).</li>
+<li>When set: only the intersecting part of each thematic geometry is processed; the rest is kept unchanged and merged back into the final result.</li>
+<li>Reference preselection still uses a buffered search area around the scoped part, so nearby boundaries just outside the scope can still influence snapping/alignment inside the scope without changing geometry outside it.</li>
 </ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> shapely.geometry <span class="im">import</span> box</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Example scope in working CRS coordinates</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>scope <span class="op">=</span> box(<span class="dv">100000</span>, <span class="dv">200000</span>, <span class="dv">101000</span>, <span class="dv">201000</span>)</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Process only inside scope; outside stays untouched</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.process(</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    relevant_distances<span class="op">=</span>[<span class="fl">0.5</span>, <span class="fl">1.0</span>],</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    processing_area<span class="op">=</span>scope,</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> shapely.geometry <span class="im">import</span> box</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Example scope in working CRS coordinates</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>scope <span class="op">=</span> box(<span class="dv">100000</span>, <span class="dv">200000</span>, <span class="dv">101000</span>, <span class="dv">201000</span>)</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Process only inside scope; outside stays untouched</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.process(</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    relevant_distances<span class="op">=</span>[<span class="fl">0.5</span>, <span class="fl">1.0</span>],</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    processing_area<span class="op">=</span>scope,</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="strategy-components" class="level2">
-<h2 class="anchored" data-anchor-id="strategy-components">Strategy components</h2>
-<p><code>Aligner</code> uses four interchangeable strategy components:</p>
+<section id="going-further-customizing-aligners-strategy-components" class="level2">
+<h2 class="anchored" data-anchor-id="going-further-customizing-aligners-strategy-components">Going further: customizing Aligner’s strategy components</h2>
+<p>Everything above uses <code>Aligner</code>’s defaults. You only need this section once you need to change <em>how</em> alignment, prediction, evaluation or metadata generation behave internally — most users never do.</p>
+<p><code>Aligner</code> is built from four interchangeable strategy components:</p>
 <ol type="1">
-<li><code>processor</code>: geometric alignment</li>
+<li><code>processor</code>: geometric alignment (see the <a href="./processor-selection.html">Processor Guide</a>)</li>
 <li><code>predictor</code>: selection of interesting distances</li>
 <li><code>evaluator</code>: evaluation/classification of predictions</li>
 <li><code>descriptor</code>: construction of observations and metadata on <code>ProcessResult</code></li>
 </ol>
-<p>By default, <code>Aligner</code> uses the default implementation for each component.</p>
 <section id="descriptorevaluator-contract" class="level3">
 <h3 class="anchored" data-anchor-id="descriptorevaluator-contract">Descriptor/evaluator contract</h3>
 <p>If you provide a custom descriptor, keep this internal contract in mind:</p>
@@ -271,50 +335,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>evaluate(...)</code> uses these observations for comparison/scoring.</li>
 </ol>
 <p>If either side returns <code>None</code>, evaluation falls back to conservative <code>TO_CHECK_*</code> classifications.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.descriptor <span class="im">import</span> BaseDescriptor</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> NoopDescriptor(BaseDescriptor):</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> describe(<span class="va">self</span>, <span class="op">*</span>, aligner, thematic_id, geometry, relevant_distance, process_result):</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Pass ProcessResult through unchanged</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> process_result</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> get_base_observation(<span class="va">self</span>, <span class="op">*</span>, feature_properties, metadata_field, cache_key<span class="op">=</span><span class="va">None</span>):</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Evaluator contract: return BRDR observation dict or None</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> get_actual_observation(<span class="va">self</span>, <span class="op">*</span>, aligner, process_result, cache_key<span class="op">=</span><span class="va">None</span>):</span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Evaluator contract: return BRDR observation dict or None</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(descriptor<span class="op">=</span>NoopDescriptor())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="custom-descriptor-short-example" class="level3">
-<h3 class="anchored" data-anchor-id="custom-descriptor-short-example">Custom descriptor (short example)</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.descriptor <span class="im">import</span> BaseDescriptor</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> NoopDescriptor(BaseDescriptor):</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> describe(<span class="va">self</span>, <span class="op">*</span>, aligner, thematic_id, geometry, relevant_distance, process_result):</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Pass ProcessResult through unchanged</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> process_result</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> get_base_observation(<span class="va">self</span>, <span class="op">*</span>, feature_properties, metadata_field, cache_key<span class="op">=</span><span class="va">None</span>):</span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Evaluator contract: return BRDR observation dict or None</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> get_actual_observation(<span class="va">self</span>, <span class="op">*</span>, aligner, process_result, cache_key<span class="op">=</span><span class="va">None</span>):</span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Evaluator contract: return BRDR observation dict or None</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(descriptor<span class="op">=</span>NoopDescriptor())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-</section>
-<section id="topology-note" class="level2">
-<h2 class="anchored" data-anchor-id="topology-note">Topology note</h2>
+<section id="topology-note" class="level3">
+<h3 class="anchored" data-anchor-id="topology-note">Topology note</h3>
 <p><code>TopologyProcessor</code> relies on explicit thematic IDs passed by <code>Aligner</code>. This avoids ambiguity when multiple thematic features share identical geometry.</p>
 </section>
-<section id="minimal-code-shape" class="level2">
-<h2 class="anchored" data-anchor-id="minimal-code-shape">Minimal code shape</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(crs<span class="op">=</span><span class="st">"EPSG:31370"</span>)</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>aligner.load_thematic_data(...)</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>aligner.load_reference_data(...)</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>aligner_result <span class="op">=</span> aligner.process(relevant_distances<span class="op">=</span>[<span class="fl">0.5</span>, <span class="fl">1.0</span>, <span class="fl">1.5</span>])</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>results <span class="op">=</span> aligner_result.get_results(aligner<span class="op">=</span>aligner)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="next-pages" class="level2">
 <h2 class="anchored" data-anchor-id="next-pages">Next pages</h2>
 <ul>
+<li><a href="./prediction-and-evaluation.html">Predict &amp; Evaluate</a></li>
+<li><a href="./how-to.html">How-to Recipes</a></li>
 <li><a href="./processor-selection.html">Processor Guide</a></li>
 <li><a href="./parameter-cookbook.html">Parameter Guide</a></li>
+<li><a href="./export-guide.html">Export Guide</a></li>
+<li><a href="./cli.html">Command-line interface</a></li>
+<li><a href="./mcp.html">MCP server</a></li>
 <li><a href="./examples.html">Examples</a></li>
 <li><a href="./reference/index.html">API reference</a></li>
 </ul>

@@ -81,7 +81,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-6eefc548810d3712badbd1796ad7f1a0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -170,6 +170,22 @@ window.Quarto = {
   <li class="nav-item">
     <a class="nav-link" href="../getting-started.html"> 
 <span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="../processor-selection.html"> 
@@ -705,16 +721,17 @@ window.Quarto = {
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    angle_threshold_degrees<span class="op">=</span><span class="fl">120.0</span>,</span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    max_anchor_distance<span class="op">=</span><span class="fl">100.0</span>,</span>
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    network_use_directed_graph<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    network_oneway_field<span class="op">=</span><span class="st">'oneway'</span>,</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    network_oneway_forward_values<span class="op">=</span>(<span class="st">'yes'</span>, <span class="st">'1'</span>, <span class="st">'true'</span>, <span class="st">'forward'</span>),</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    network_oneway_reverse_values<span class="op">=</span>(<span class="st">'-1'</span>, <span class="st">'reverse'</span>, <span class="st">'backward'</span>),</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    network_allow_connector_edges_when_directed<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    network_directed_connector_penalty_factor<span class="op">=</span><span class="fl">10.0</span>,</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    partial_snapping<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    partial_snap_strategy<span class="op">=</span>SnapStrategy.PREFER_VERTICES,</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    partial_snap_max_segment_length<span class="op">=</span><span class="dv">2</span>,</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    area_limit<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    network_graph_backend<span class="op">=</span><span class="st">'auto'</span>,</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    network_oneway_field<span class="op">=</span><span class="st">'oneway'</span>,</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    network_oneway_forward_values<span class="op">=</span>(<span class="st">'yes'</span>, <span class="st">'1'</span>, <span class="st">'true'</span>, <span class="st">'forward'</span>),</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    network_oneway_reverse_values<span class="op">=</span>(<span class="st">'-1'</span>, <span class="st">'reverse'</span>, <span class="st">'backward'</span>),</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    network_allow_connector_edges_when_directed<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    network_directed_connector_penalty_factor<span class="op">=</span><span class="fl">10.0</span>,</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    partial_snapping<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    partial_snap_strategy<span class="op">=</span>SnapStrategy.PREFER_VERTICES,</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    partial_snap_max_segment_length<span class="op">=</span><span class="dv">2</span>,</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    area_limit<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Configuration for the geometric preprocessing of polygons in the brdr pipeline.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
 <h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
@@ -813,54 +830,60 @@ window.Quarto = {
 <td><code>False</code></td>
 </tr>
 <tr class="odd">
+<td>network_graph_backend</td>
+<td><code>str</code></td>
+<td>Graph backend for path searches in network-style processing: “auto”, “rustworkx” or “networkx”. “auto” uses <code>rustworkx</code> when it is installed and falls back to <code>networkx</code> otherwise (e.g.&nbsp;in WebAssembly/Pyodide). An explicit “rustworkx” that is not installed also falls back to <code>networkx</code>, with a warning. Both backends give the same results.</td>
+<td><code>"auto"</code></td>
+</tr>
+<tr class="even">
 <td>network_oneway_field</td>
 <td><code>str</code></td>
 <td>Attribute name used on reference features to indicate one-way behavior.</td>
 <td><code>"oneway"</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>network_oneway_forward_values</td>
 <td><code>tuple</code>[<code>str</code>, …]</td>
 <td>Case-insensitive values interpreted as one-way in feature line direction.</td>
 <td><code>("yes", "1", "true", "forward")</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>network_oneway_reverse_values</td>
 <td><code>tuple</code>[<code>str</code>, …]</td>
 <td>Case-insensitive values interpreted as one-way against feature line direction.</td>
 <td><code>("-1", "reverse", "backward")</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>network_allow_connector_edges_when_directed</td>
 <td><code>bool</code></td>
 <td>If True, synthetic connector edges remain enabled in directed mode.</td>
 <td><code>True</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>network_directed_connector_penalty_factor</td>
 <td><code>float</code></td>
 <td>Multiplier applied to connector edge lengths in directed mode.</td>
 <td><code>10.0</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>partial_snapping</td>
 <td><code>bool</code></td>
 <td>Whether to allow snapping of individual segments rather than the entire geometry.</td>
 <td><code>False</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>partial_snap_strategy</td>
 <td><a href="../reference/SnapStrategy.html#brdr.enums.SnapStrategy">SnapStrategy</a></td>
 <td>The strategy used specifically for partial snapping operations. When snapping of partial geometries (geom_x) is executed, This strategy will be applied.</td>
 <td><code>SnapStrategy.PREFER_VERTICES</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>partial_snap_max_segment_length</td>
 <td><code>int</code></td>
 <td>The maximum segment length allowed during partial snapping. When real snapping of vertices is used, the input geometry will be split up by default in parts of max X meter</td>
 <td><code>2</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>area_limit</td>
 <td><code>int</code></td>
 <td>Maximum area for processing. If a polygon exceeds this limit, it may be skipped or simplified.</td>
