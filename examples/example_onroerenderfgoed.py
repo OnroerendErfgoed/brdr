@@ -12,11 +12,12 @@ if __name__ == "__main__":
     # EXAMPLE for a thematic Polygon from Onroerend Erfgoed (https://inventaris.onroerenderfgoed.be/aanduidingsobjecten/131635)
 
     # Initiate brdr
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.log_metadata = True
     aligner.add_observations = True
     # Load thematic data from Onroerend Erfgoed
     loader = OnroerendErfgoedLoader(
+        crs="EPSG:31370",
         objectids=[
             #'https://id.erfgoed.net/aanduidingsobjecten/5914',
             "https://id.erfgoed.net/aanduidingsobjecten/163287"
@@ -32,8 +33,11 @@ if __name__ == "__main__":
     aligner_result = aligner.process(relevant_distances=[2])
 
     # GET/SHOW results
-    aligner_result.save_results(
-        aligner=aligner, path="output/", add_original_attributes=True, add_metadata=True
+    aligner_result.to_geojson_file(
+        aligner,
+        "output/processresults_result.geojson",
+        add_original_attributes=True,
+        include_metadata=True,
     )
     print_observation_of_aligner_results(
         aligner_result.get_results(aligner=aligner), aligner
@@ -50,9 +54,9 @@ if __name__ == "__main__":
     aligner_result = aligner.evaluate()
 
     # SHOW results of the predictions
-    fcs = aligner_result.get_results_as_geojson(
+    fcs = aligner_result.to_geojson(
         result_type=AlignerResultType.EVALUATED_PREDICTIONS,
         aligner=aligner,
-        add_metadata=True,
+        include_metadata=True,
     )
-    print(fcs["result"]["features"][0]["properties"]["brdr_metadata"])
+    print(fcs["features"][0]["properties"]["brdr_metadata"])

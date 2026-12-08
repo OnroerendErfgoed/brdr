@@ -24,6 +24,7 @@ workflow) so the CLI/MCP surface does not lag behind a real-world consumer of
 from __future__ import annotations
 
 import dataclasses
+import os
 from enum import Enum
 from typing import Any
 from typing import Dict
@@ -35,6 +36,7 @@ from typing import Type
 
 from brdr.aligner import Aligner
 from brdr.aligner import AlignerResult
+from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
 from brdr.constants import DEFAULT_CRS
@@ -442,9 +444,9 @@ class AlignmentRun:
     """
     Bundles an `Aligner` with its `AlignerResult`.
 
-    `AlignerResult.get_results_as_geojson`/`save_results` both need the
-    originating `Aligner` instance for CRS/thematic-data context, so CLI and
-    MCP code would otherwise have to thread both objects around separately.
+    The `AlignerResult` export methods need the originating `Aligner`
+    instance for CRS/thematic-data context, so CLI and MCP code would
+    otherwise have to thread both objects around separately.
     """
 
     aligner: Aligner
@@ -456,12 +458,18 @@ class AlignmentRun:
         add_metadata: bool = False,
         add_original_attributes: bool = False,
     ) -> Dict[str, Any]:
-        return self.result.get_results_as_geojson(
-            aligner=self.aligner,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
+        """One GeoJSON FeatureCollection per result geometry (`result`,
+        `result_diff`, ...), keyed by its name."""
+        return {
+            name: self.result.to_geojson(
+                self.aligner,
+                result_type=result_type,
+                geometry=name,
+                include_metadata=add_metadata,
+                add_original_attributes=add_original_attributes,
+            )
+            for name in RESULT_GEOMETRY_NAMES
+        }
 
     def save(
         self,
@@ -470,13 +478,17 @@ class AlignmentRun:
         add_metadata: bool = False,
         add_original_attributes: bool = False,
     ) -> None:
-        self.result.save_results(
-            aligner=self.aligner,
-            path=path,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
+        """Writes one ``{result_type}_{geometry}.geojson`` file per result
+        geometry into the directory `path`."""
+        for name in RESULT_GEOMETRY_NAMES:
+            self.result.to_geojson_file(
+                self.aligner,
+                os.path.join(path, f"{result_type.value}_{name}.geojson"),
+                result_type=result_type,
+                geometry=name,
+                include_metadata=add_metadata,
+                add_original_attributes=add_original_attributes,
+            )
 
     def summarize(
         self, result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS

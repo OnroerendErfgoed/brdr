@@ -44,7 +44,7 @@ for prediction_number, (relevant_distance, result) in enumerate(
 
 # OPTIONAL - export results to GeoDataFrame
 
-# results_gdf = aligner_result.get_results_as_geodataframe(
+# results_gdf = aligner_result.to_gdf(
 #     aligner=aligner,
 #     add_metadata=True,
 #     add_original_attributes=True,

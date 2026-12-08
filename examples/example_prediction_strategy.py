@@ -87,7 +87,7 @@ thematic_json = {
 # 4001 will give a result, 4002 &4009 should also give the original geometry
 
 
-aligner = Aligner()
+aligner = Aligner(crs="EPSG:31370")
 
 loader = GeoJsonLoader(_input=thematic_json, id_property="fid")
 aligner.load_thematic_data(loader)

@@ -5,6 +5,7 @@ import math
 import os.path
 import tempfile
 import uuid
+import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, date
 from decimal import Decimal
@@ -225,6 +226,12 @@ def get_geojsons_from_process_results(
                     )
                 features_list_dict[results_type].append(feature)
 
+    if crs is None:
+        # No CRS known: write plain FeatureCollections without a crs member.
+        return {
+            result_type: FeatureCollection(features)
+            for result_type, features in features_list_dict.items()
+        }
     crs_geojson = {"type": "name", "properties": {"name": from_crs(crs)}}
     geojsons = {
         result_type: FeatureCollection(features, crs=crs_geojson)
@@ -1157,6 +1164,23 @@ def geojson_to_dicts(collection, id_property=None):
         data_dict[key] = geom
         data_dict_properties[key] = f["properties"]
     return data_dict, data_dict_properties
+
+
+def _warn_deprecated(old: str, new: str) -> None:
+    warnings.warn(
+        f"{old} is deprecated and will be removed in a future release; use {new} instead.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+
+
+def _require_pyarrow() -> None:
+    try:
+        import pyarrow  # noqa: F401
+    except ImportError as exc:
+        raise ImportError(
+            "Parquet export requires 'pyarrow'. Install it with: pip install brdr[parquet]"
+        ) from exc
 
 
 def _is_wfs_request(params: dict) -> bool:

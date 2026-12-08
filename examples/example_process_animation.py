@@ -8,7 +8,7 @@ from brdr.viz import animated_map
 
 if __name__ == "__main__":
     # Example: process a range of relevant distances and export animation.
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
 
     geometry = {  # noqa: F841 - kept for docs: alternative geometry candidate
         "coordinates": [

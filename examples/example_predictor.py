@@ -41,7 +41,7 @@ if __name__ == "__main__":
         ],
     }
 
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         GeoJsonLoader(_input=input_geojson, id_property="theme_id")
     )
@@ -55,9 +55,7 @@ if __name__ == "__main__":
         aligner=aligner, result_type=AlignerResultType.PREDICTIONS
     )
 
-    geojson_results = aligner_result.get_results_as_geojson(
-        add_metadata=False, aligner=aligner
-    )
+    geojson_results = aligner_result.to_geojson(include_metadata=False, aligner=aligner)
     diffs_dict = aligner.get_difference_metrics_for_thematic_data(
         dict_processresults=aligner_result.results, thematic_data=aligner.thematic_data
     )
@@ -65,10 +63,10 @@ if __name__ == "__main__":
         key: feat.geometry for key, feat in aligner.reference_data.features.items()
     }
 
-    if geojson_results is None or "result" not in geojson_results:
+    if not geojson_results["features"]:
         print("empty predictions")
     else:
-        print(geojson_results["result"])
+        print(geojson_results)
         for key in predictions:
             plot_difference_by_relevant_distance({key: diffs_dict[key]})
             show_map(

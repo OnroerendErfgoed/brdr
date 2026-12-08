@@ -4,7 +4,7 @@
 DOWNLOAD_LIMIT: int = 10000
 
 # default CRS:
-DEFAULT_CRS = "EPSG:31370"  # BelgianLambert72
+DEFAULT_CRS = "EPSG:3812"  # Belgian Lambert 2008 (ETRS89 / Belgian Lambert 2008)
 
 RELEVANT_DISTANCE_DECIMALS = 2
 

@@ -114,13 +114,13 @@ if __name__ == "__main__":
         processing_area=processing_area,
         full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
     )
-    fc = evaluated.get_results_as_geojson(
+    fc = evaluated.to_geojson(
         result_type=AlignerResultType.EVALUATED_PREDICTIONS,
-        add_metadata=True,
+        include_metadata=True,
         add_original_attributes=True,
         aligner=aligner,
     )
-    feat = fc["result"]["features"][0]
+    feat = fc["features"][0]
     props = feat["properties"]
     print("evaluation:", props.get(EVALUATION_FIELD_NAME))
     print("prediction_score:", props.get(PREDICTION_SCORE))

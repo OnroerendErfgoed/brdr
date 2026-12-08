@@ -24,7 +24,7 @@ def main():
     processor_config.od_strategy = od_strategy
     processor = AlignerGeometryProcessor(config=processor_config)
     # Initiate brdr
-    aligner = Aligner(processor=processor)
+    aligner = Aligner(crs="EPSG:31370", processor=processor)
     relevant_distance = 3
     grb_loader = True
     # Load local thematic data and reference data
@@ -59,7 +59,7 @@ def main():
 
         # Example how to use the Aligner
         aligner.process(relevant_distances=[relevant_distance])
-        # fcs = aligner.get_results_as_geojson(observation=True)
+        # fc = aligner_result.to_geojson(aligner, include_metadata=True)
         endtime = datetime.now()
         seconds = (endtime - starttime).total_seconds()
         times.append(seconds)

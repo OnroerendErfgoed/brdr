@@ -22,6 +22,7 @@ if __name__ == "__main__":
     print("start loading OE-objects")
     aligner72.load_thematic_data(
         OnroerendErfgoedLoader(
+            crs="EPSG:31370",
             objectids=["https://id.erfgoed.net/aanduidingsobjecten/121125"],
             oetype=OEType.AO,
         )

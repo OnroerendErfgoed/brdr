@@ -36,7 +36,7 @@ def _sample_feature_collection(fid_name: str = "OIDN", fid_value: str = "ref1"):
 
 
 def test_evaluate_marks_non_selected_thematic_ids_as_not_evaluated():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader(
             {
@@ -65,18 +65,20 @@ def test_snap_processor_od_polygon_reference_changes_result_by_strategy():
     }
 
     aligner_exclude = Aligner(
+        crs="EPSG:31370",
         processor=SnapGeometryProcessor(
             config=ProcessorConfig(od_strategy=OpenDomainStrategy.EXCLUDE)
-        )
+        ),
     )
     aligner_exclude.load_thematic_data(DictLoader(thematic))
     aligner_exclude.load_reference_data(DictLoader(reference))
     result_exclude = aligner_exclude.process([0.5]).results["theme_id"][0.5]["result"]
 
     aligner_as_is = Aligner(
+        crs="EPSG:31370",
         processor=SnapGeometryProcessor(
             config=ProcessorConfig(od_strategy=OpenDomainStrategy.AS_IS)
-        )
+        ),
     )
     aligner_as_is.load_thematic_data(DictLoader(thematic))
     aligner_as_is.load_reference_data(DictLoader(reference))
@@ -90,18 +92,20 @@ def test_snap_processor_od_ignores_non_polygon_reference():
     reference = {"ref_id": from_wkt("LINESTRING (2 0,8 0)")}
 
     aligner_exclude = Aligner(
+        crs="EPSG:31370",
         processor=SnapGeometryProcessor(
             config=ProcessorConfig(od_strategy=OpenDomainStrategy.EXCLUDE)
-        )
+        ),
     )
     aligner_exclude.load_thematic_data(DictLoader(thematic))
     aligner_exclude.load_reference_data(DictLoader(reference))
     result_exclude = aligner_exclude.process([0.5]).results["theme_id"][0.5]["result"]
 
     aligner_as_is = Aligner(
+        crs="EPSG:31370",
         processor=SnapGeometryProcessor(
             config=ProcessorConfig(od_strategy=OpenDomainStrategy.AS_IS)
-        )
+        ),
     )
     aligner_as_is.load_thematic_data(DictLoader(thematic))
     aligner_as_is.load_reference_data(DictLoader(reference))
@@ -129,7 +133,7 @@ def test_geodataframe_loader_missing_id_property_raises():
 
 
 def test_ogc_feature_api_loader_happy_path(monkeypatch, requests_mock):
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id": from_wkt("POLYGON ((0 0,0 2,2 2,2 0,0 0))")})
     )
@@ -165,7 +169,7 @@ def test_ogc_feature_api_loader_happy_path(monkeypatch, requests_mock):
 
 
 def test_wfs_loader_happy_path(monkeypatch, requests_mock):
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id": from_wkt("POLYGON ((0 0,0 2,2 2,2 0,0 0))")})
     )
@@ -202,7 +206,7 @@ def test_wfs_loader_happy_path(monkeypatch, requests_mock):
 
 
 def test_wfs_loader_missing_typename_raises(requests_mock):
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id": from_wkt("POLYGON ((0 0,0 2,2 2,2 0,0 0))")})
     )
@@ -321,7 +325,7 @@ def _valid_brdr_obs(
 
 def test_evaluator_comparison_properties_support_metric_fallbacks():
     evaluator = AlignerEvaluator()
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     process_result = {
         "result": from_wkt("LINESTRING (0 0, 2 0)"),
         "observations": _valid_brdr_obs(
@@ -352,7 +356,7 @@ def test_evaluator_comparison_properties_support_metric_fallbacks():
 
 def test_evaluator_comparison_properties_with_zero_od_marks_full_equality():
     evaluator = AlignerEvaluator()
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     process_result = {
         "result": from_wkt("POLYGON ((0 0,0 2,2 2,2 0,0 0))"),
         "observations": _valid_brdr_obs(

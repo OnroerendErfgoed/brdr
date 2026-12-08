@@ -8,7 +8,7 @@ if __name__ == "__main__":
     """
 
     # Initiate brdr
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     # Load thematic data
     thematic_json = {
         "type": "FeatureCollection",
@@ -60,7 +60,7 @@ if __name__ == "__main__":
     aligner_result = aligner.process(relevant_distances=[3])
 
     # show results
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
 
     print_observation_of_aligner_results(
         aligner_result.get_results(aligner=aligner), aligner

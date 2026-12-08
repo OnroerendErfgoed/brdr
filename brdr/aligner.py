@@ -57,7 +57,6 @@ from brdr.evaluator import BaseEvaluator
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import buffer_pos
-from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import safe_unary_union
@@ -81,6 +80,8 @@ from brdr.utils import get_geojsons_from_process_results
 from brdr.utils import get_geometry_difference_metrics_from_processresult
 from brdr.utils import get_geometry_difference_metrics_from_processresults
 from brdr.utils import write_featurecollection_to_geojson
+from brdr.utils import _require_pyarrow
+from brdr.utils import _warn_deprecated
 
 ###################
 
@@ -117,6 +118,36 @@ class _PerfCollector:
             }
 
 
+def _geometry_columns_as_geoseries(gdf: "gpd.GeoDataFrame") -> "gpd.GeoDataFrame":
+    """Turn extra shapely-object columns (result_diff, ...) into GeoSeries.
+
+    Formats like GeoParquet can store several geometry columns, but only when
+    they have a geometry dtype; plain object columns make pyarrow fail.
+    """
+    active = getattr(getattr(gdf, "geometry", None), "name", None)
+    converted = None
+    for column in gdf.columns:
+        if column == active or gdf[column].dtype != object:
+            continue
+        values = gdf[column].dropna()
+        if len(values) and all(isinstance(v, BaseGeometry) for v in values):
+            if converted is None:
+                converted = gdf.copy()
+            converted[column] = gpd.GeoSeries(gdf[column], crs=gdf.crs)
+    return gdf if converted is None else converted
+
+
+# Result geometries of a ProcessResult, selectable with ``to_geojson(geometry=...)``.
+RESULT_GEOMETRY_NAMES = (
+    "result",
+    "result_diff",
+    "result_diff_plus",
+    "result_diff_min",
+    "result_relevant_intersection",
+    "result_relevant_diff",
+)
+
+
 class AlignerResult:
     """
     Stores and processes the results from the alignment operation.
@@ -142,15 +173,15 @@ class AlignerResult:
     graph TD
         Raw[Raw Process Results] --> AR[AlignerResult]
         AR --> |get_results| Enriched[Enriched with Area/Length Metrics]
-        Enriched --> |get_results_as_geojson| GeoJSON[GeoJSON FeatureCollection]
-        GeoJSON --> |save_results| Disk[Local .geojson files]
+        Enriched --> |to_gdf / to_geojson| Export[GeoDataFrame / GeoJSON FeatureCollection]
+        Export --> |to_geojson_file / to_gpkg / to_parquet| Disk[Files]
     ```
 
     Examples
     --------
-    >>> # Initializing and saving results
-    >>> result_obj = AlignerResult(raw_results)
-    >>> result_obj.save_results(aligner, path="./output_folder")
+    >>> result = aligner.process(relevant_distances=[1.0])
+    >>> gdf = result.to_gdf(aligner)
+    >>> result.to_geojson_file(aligner, "output/result.geojson")
     """
 
     metadata: Optional[Any] = None
@@ -297,7 +328,32 @@ class AlignerResult:
         add_original_attributes: bool = False,
     ) -> Dict[str, Any]:
         """
-        Converts the results into a GeoJSON FeatureCollection format.
+        Deprecated: use ``to_geojson(aligner, geometry=...)``.
+
+        Returns a dict with one GeoJSON FeatureCollection per result geometry
+        (``result``, ``result_diff``, ...). ``to_geojson`` returns one
+        FeatureCollection; pick the geometry with its ``geometry`` argument.
+        """
+        _warn_deprecated(
+            "AlignerResult.get_results_as_geojson()",
+            "AlignerResult.to_geojson(aligner, geometry=...)",
+        )
+        return self._geojson_collections(
+            aligner=aligner,
+            result_type=result_type,
+            add_metadata=add_metadata,
+            add_original_attributes=add_original_attributes,
+        )
+
+    def _geojson_collections(
+        self,
+        aligner: "Aligner",
+        result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
+        add_metadata: bool = False,
+        add_original_attributes: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        One GeoJSON FeatureCollection per result geometry, keyed by its name.
 
         Parameters
         ----------
@@ -367,6 +423,27 @@ class AlignerResult:
         return output
 
     def get_results_as_geodataframe(
+        self,
+        aligner: "Aligner",
+        result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
+        add_metadata: bool = False,
+        add_original_attributes: bool = False,
+    ):
+        """
+        Deprecated: use ``to_gdf(aligner, ...)``.
+        """
+        _warn_deprecated(
+            "AlignerResult.get_results_as_geodataframe()",
+            "AlignerResult.to_gdf(aligner, ...)",
+        )
+        return self._results_geodataframe(
+            aligner=aligner,
+            result_type=result_type,
+            add_metadata=add_metadata,
+            add_original_attributes=add_original_attributes,
+        )
+
+    def _results_geodataframe(
         self,
         aligner: "Aligner",
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
@@ -479,7 +556,7 @@ class AlignerResult:
         add_original_attributes : bool, optional
             Include original thematic properties.
         """
-        gdf = self.get_results_as_geodataframe(
+        gdf = self._results_geodataframe(
             aligner=aligner,
             result_type=result_type,
             add_metadata=add_metadata,
@@ -509,6 +586,7 @@ class AlignerResult:
         aligner: "Aligner",
         *,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
+        geometry: str = "result",
         profile: str = "full",
         fields: list[str] | None = None,
         include_geometry: bool = True,
@@ -516,27 +594,84 @@ class AlignerResult:
         add_original_attributes: bool = False,
     ) -> dict[str, Any]:
         """
-        Export processed results as GeoJSON (dictionary payload).
+        Export processed results as one GeoJSON FeatureCollection (a dict).
+
+        Parameters
+        ----------
+        aligner : Aligner
+            Aligner instance used to resolve thematic id field and CRS.
+        result_type : AlignerResultType, optional
+            Result subset to export.
+        geometry : str, optional
+            Which result geometry becomes the feature geometry: ``result``
+            (default), ``result_diff``, ``result_diff_plus``,
+            ``result_diff_min``, ``result_relevant_intersection`` or
+            ``result_relevant_diff``.
+        profile : str, optional
+            ``full``/``analysis``: all properties; ``minimal``: only the
+            thematic id and ``relevant_distance``.
+        fields : list[str], optional
+            Whitelist of properties to keep (the thematic id and
+            ``relevant_distance`` are always kept).
+        include_geometry : bool, optional
+            If False, features are written with a ``null`` geometry.
+        include_metadata : bool, optional
+            Include the BRDR metadata property when available.
+        add_original_attributes : bool, optional
+            Include the original thematic properties.
         """
-        if profile == "full" and fields is None and include_geometry:
-            return self.get_results_as_geojson(
-                aligner=aligner,
-                result_type=result_type,
-                add_metadata=include_metadata,
-                add_original_attributes=add_original_attributes,
+        profile = (profile or "full").lower()
+        if profile not in {"full", "minimal", "analysis"}:
+            raise ValueError(
+                f"Unknown profile '{profile}'. Expected one of: minimal, full, analysis."
             )
-        gdf = self.to_gdf(
+        collections = self._geojson_collections(
             aligner=aligner,
             result_type=result_type,
-            profile=profile,
-            fields=fields,
-            include_geometry=include_geometry,
             add_metadata=include_metadata,
             add_original_attributes=add_original_attributes,
         )
-        if include_geometry and gdf.geometry.name in gdf.columns:
-            return geodataframe_to_geojson(gdf)
-        return {"type": "FeatureCollection", "features": gdf.to_dict(orient="records")}
+        if geometry not in collections:
+            if not collections or geometry in RESULT_GEOMETRY_NAMES:
+                return {"type": "FeatureCollection", "features": []}
+            available = ", ".join(RESULT_GEOMETRY_NAMES)
+            raise ValueError(
+                f"Unknown result geometry '{geometry}'. Available: {available}."
+            )
+        collection = collections[geometry]
+
+        id_field = aligner.thematic_data.id_fieldname
+        if profile == "minimal":
+            keep = {id_field, "relevant_distance"}
+        elif fields is not None:
+            # Also accept the flattened column names used by to_gdf().
+            keep = {f.removeprefix("properties__") for f in fields}
+            keep |= {id_field, "relevant_distance", RELEVANT_DISTANCE_FIELD_NAME}
+        else:
+            keep = None
+        if keep is None and include_geometry:
+            return collection
+
+        features = []
+        for feature in collection.get("features", []):
+            properties = dict(feature.get("properties") or {})
+            if "relevant_distance" not in properties:
+                properties["relevant_distance"] = properties.get(
+                    RELEVANT_DISTANCE_FIELD_NAME
+                )
+            if keep is not None:
+                properties = {k: v for k, v in properties.items() if k in keep}
+            new_feature = {
+                "type": "Feature",
+                "properties": properties,
+                "geometry": feature.get("geometry") if include_geometry else None,
+            }
+            if "id" in feature:
+                new_feature["id"] = feature["id"]
+            features.append(new_feature)
+        output = {key: value for key, value in collection.items() if key != "features"}
+        output["features"] = features
+        return output
 
     def to_geojson_file(
         self,
@@ -544,6 +679,7 @@ class AlignerResult:
         path: str,
         *,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
+        geometry: str = "result",
         profile: str = "full",
         fields: list[str] | None = None,
         include_geometry: bool = True,
@@ -551,11 +687,15 @@ class AlignerResult:
         add_original_attributes: bool = False,
     ) -> dict:
         """
-        Write processed results to a GeoJSON file.
+        Write processed results to a GeoJSON file (one FeatureCollection).
+
+        See ``to_geojson`` for the parameters; ``geometry`` selects which
+        result geometry is written.
         """
         payload = self.to_geojson(
             aligner=aligner,
             result_type=result_type,
+            geometry=geometry,
             profile=profile,
             fields=fields,
             include_geometry=include_geometry,
@@ -580,8 +720,11 @@ class AlignerResult:
         add_original_attributes: bool = False,
     ) -> dict:
         """
-        Write processed results to a Parquet file.
+        Write processed results to a (Geo)Parquet file.
+
+        Requires ``pyarrow`` (``pip install brdr[parquet]``).
         """
+        _require_pyarrow()
         gdf = self.to_gdf(
             aligner=aligner,
             result_type=result_type,
@@ -592,7 +735,7 @@ class AlignerResult:
             add_original_attributes=add_original_attributes,
         )
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        gdf.to_parquet(path)
+        _geometry_columns_as_geoseries(gdf).to_parquet(path)
         return {"path": path, "format": "parquet", "feature_count": len(gdf)}
 
     def to_gpkg(
@@ -640,6 +783,7 @@ class AlignerResult:
         *,
         layer: str | None = None,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
+        geometry: str = "result",
         profile: str = "full",
         crs: str | int | None = None,
         fields: list[str] | None = None,
@@ -651,6 +795,8 @@ class AlignerResult:
         Unified export entry point for processed alignment results.
 
         Supported formats: ``gdf``, ``geojson``, ``json``, ``parquet``, ``gpkg``.
+        ``geometry`` selects the result geometry for ``geojson``/``json``
+        (see ``to_geojson``).
         """
         fmt = (format or "").lower()
         if fmt == "gdf":
@@ -672,6 +818,7 @@ class AlignerResult:
                     aligner=aligner,
                     path=path,
                     result_type=result_type,
+                    geometry=geometry,
                     profile=profile,
                     fields=fields,
                     include_geometry=include_geometry,
@@ -681,6 +828,7 @@ class AlignerResult:
             payload = self.to_geojson(
                 aligner=aligner,
                 result_type=result_type,
+                geometry=geometry,
                 profile=profile,
                 fields=fields,
                 include_geometry=include_geometry,
@@ -749,8 +897,15 @@ class AlignerResult:
         Notes
         -----
         The output files follow the naming convention: `{result_type}_{name}.geojson`.
+
+        Deprecated: use ``to_geojson_file(aligner, path, geometry=...)`` (one
+        file per call) or ``to_gpkg``.
         """
-        fcs = self.get_results_as_geojson(
+        _warn_deprecated(
+            "AlignerResult.save_results()",
+            "AlignerResult.to_geojson_file(aligner, path, geometry=...) or to_gpkg()",
+        )
+        fcs = self._geojson_collections(
             aligner=aligner,
             result_type=result_type,
             add_metadata=add_metadata,
@@ -909,7 +1064,7 @@ class Aligner:
         crs : str, optional
             Coordinate Reference System (CRS) of the data.
             Expected to be a projected CRS with units in meters.
-            Defaults to DEFAULT_CRS (EPSG:31370).
+            Defaults to DEFAULT_CRS (EPSG:3812, Belgian Lambert 2008).
         config : AlignerConfig, optional
             Configuration object containing parameters like correction_distance,
             diff_metric, and max_workers.
@@ -974,8 +1129,8 @@ class Aligner:
 
         Examples
         --------
-        >>> from brdr.loader import GeoJsonLoader
-        >>> loader = GeoJsonLoader(path="data/themes.json")
+        >>> from brdr.loader import GeoJsonFileLoader
+        >>> loader = GeoJsonFileLoader("data/themes.geojson", id_property="id")
         >>> aligner.load_thematic_data(loader)
         """
 
@@ -1004,8 +1159,9 @@ class Aligner:
 
         Examples
         --------
-        >>> from brdr.loader import WFSReferenceLoader
-        >>> ref_loader = WFSReferenceLoader(url="https://geoserver.com/wfs")
+        >>> from brdr.be.grb.loader import GRBActualLoader
+        >>> from brdr.be.grb.enums import GRBType
+        >>> ref_loader = GRBActualLoader(grb_type=GRBType.ADP, aligner=aligner)
         >>> aligner.load_reference_data(ref_loader)
         >>> print(aligner.reference_data.is_reference)
         True

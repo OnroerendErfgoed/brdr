@@ -23,9 +23,9 @@ class TestExamples:
             status=200,
         )
         # EXAMPLE
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"]
+            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
         )
         aligner.load_thematic_data(loader)
         loader = GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
@@ -42,9 +42,9 @@ class TestExamples:
             json=mercator_responses.response1,
             status=200,
         )
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"]
+            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
         )
         aligner.load_thematic_data(loader)
         adp_loader = GRBActualLoader(
@@ -180,7 +180,7 @@ class TestExamples:
             ],
         }
 
-        aligner0 = Aligner()
+        aligner0 = Aligner(crs="EPSG:31370")
         # Load thematic data
         aligner0.load_thematic_data(
             GeoJsonLoader(_input=testdata, id_property="theme_identifier")
@@ -193,7 +193,7 @@ class TestExamples:
         config = ProcessorConfig()
         config.multi_as_single_modus = True
         processor = AlignerGeometryProcessor(config=config)
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(dict_thematic))
         aligner.load_reference_data(
             GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
@@ -202,8 +202,9 @@ class TestExamples:
         aligner_result = aligner.predict()
 
         assert len(aligner_result.results) > 0
-        fcs = aligner_result.get_results_as_geojson(aligner=aligner, add_metadata=False)
-        assert len(fcs) == 6
+        fc = aligner_result.to_geojson(aligner, include_metadata=False)
+        assert fc["type"] == "FeatureCollection"
+        assert len(fc["features"]) > 0
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_example_wanted_changes(self, requests_mock):
@@ -213,9 +214,9 @@ class TestExamples:
             json=mercator_responses.response1,
             status=200,
         )
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"]
+            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
         )
         aligner.load_thematic_data(loader)
 
@@ -254,9 +255,9 @@ class TestExamples:
             json=mercator_responses.response1,
             status=200,
         )
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"]
+            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
         )
         aligner.load_thematic_data(loader)
         aligner.load_reference_data(

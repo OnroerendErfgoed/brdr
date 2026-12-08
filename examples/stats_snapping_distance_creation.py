@@ -18,7 +18,7 @@ if __name__ == "__main__":
 
     relevant_distances = np.arange(0, 510, 10, dtype=int) / 100
 
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         GeoJsonFileLoader(str(testdata_dir / "theme_leuven.geojson"), "aanduid_id")
     )

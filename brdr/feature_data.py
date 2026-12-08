@@ -4,6 +4,7 @@ from typing import Any, Dict
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 from geojson import FeatureCollection
 from pyproj import CRS
 from shapely import GeometryCollection
@@ -21,6 +22,7 @@ from brdr.geometry_utils import safe_unary_union
 from brdr.logger import LOGGER
 from brdr.typings import InputId
 from brdr.utils import _empty_geometry_like, _feature_from_geom
+from brdr.utils import _require_pyarrow, _warn_deprecated
 
 
 class AlignerFeature:
@@ -313,6 +315,16 @@ class AlignerFeatureCollection:
 
     def to_geojson(self, geom_attributes=False):
         """
+        Deprecated: use ``to_geojson_dict(...)``.
+        """
+        _warn_deprecated(
+            "AlignerFeatureCollection.to_geojson()",
+            "AlignerFeatureCollection.to_geojson_dict()",
+        )
+        return self._to_geojson(geom_attributes=geom_attributes)
+
+    def _to_geojson(self, geom_attributes=False):
+        """
         Converts the collection into a GeoJSON FeatureCollection format.
 
         Parameters
@@ -373,6 +385,16 @@ class AlignerFeatureCollection:
 
     def to_geodataframe(self) -> "gpd.GeoDataFrame":
         """
+        Deprecated: use ``to_gdf(...)``.
+        """
+        _warn_deprecated(
+            "AlignerFeatureCollection.to_geodataframe()",
+            "AlignerFeatureCollection.to_gdf()",
+        )
+        return self._to_geodataframe()
+
+    def _to_geodataframe(self) -> "gpd.GeoDataFrame":
+        """
         Convert this collection to a GeoDataFrame.
 
         Returns
@@ -432,7 +454,7 @@ class AlignerFeatureCollection:
         include_geometry : bool, optional
             Whether to keep the geometry column.
         """
-        gdf = self.to_geodataframe()
+        gdf = self._to_geodataframe()
         gdf = self._apply_profile_to_gdf(gdf, self.id_fieldname, profile)
         if fields is not None:
             wanted = set(fields) | {self.id_fieldname}
@@ -456,7 +478,7 @@ class AlignerFeatureCollection:
         Export the collection as a GeoJSON-like dictionary.
         """
         if profile == "full" and fields is None and include_geometry:
-            return self.to_geojson(geom_attributes=geom_attributes)
+            return self._to_geojson(geom_attributes=geom_attributes)
         gdf = self.to_gdf(
             profile=profile,
             fields=fields,
@@ -464,8 +486,15 @@ class AlignerFeatureCollection:
         )
         if include_geometry and "geometry" in gdf.columns:
             return geodataframe_to_geojson(gdf)
-        rows = gdf.to_dict(orient="records")
-        return {"type": "FeatureCollection", "features": rows}
+        # No geometry: still return valid GeoJSON features (geometry null).
+        properties = json.loads(
+            pd.DataFrame(gdf).to_json(orient="records", default_handler=str)
+        )
+        features = [
+            {"type": "Feature", "properties": row, "geometry": None}
+            for row in properties
+        ]
+        return {"type": "FeatureCollection", "features": features}
 
     def to_geojson_file(
         self,
@@ -495,8 +524,11 @@ class AlignerFeatureCollection:
         include_geometry: bool = True,
     ) -> dict:
         """
-        Write the collection to a Parquet file.
+        Write the collection to a (Geo)Parquet file.
+
+        Requires ``pyarrow`` (``pip install brdr[parquet]``).
         """
+        _require_pyarrow()
         gdf = self.to_gdf(
             profile=profile, fields=fields, include_geometry=include_geometry
         )

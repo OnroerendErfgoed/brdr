@@ -112,7 +112,7 @@ jobs:
         # compatible with each Python version instead.
         run: |
           pip install --upgrade pip
-          pip install -e ".[test,cli,mcp,viz]"
+          pip install -e ".[test,cli,mcp,viz,parquet]"
       - name: Test with pytest (full suite)
         env:
           PYTHONFAULTHANDLER: "1"

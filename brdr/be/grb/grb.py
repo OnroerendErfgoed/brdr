@@ -5,6 +5,7 @@ from typing import Dict, Optional, Any
 import numpy as np
 
 from brdr.aligner import Aligner
+from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.loader import GRBActualLoader
 from brdr.be.grb.utils import get_affected_ids_by_grb_change
@@ -214,9 +215,13 @@ def update_featurecollection_to_actual_grb(
             for dist in v.keys():
                 v[dist]["properties"][EVALUATION_FIELD_NAME] = Evaluation.NO_CHANGE
 
-    return aligner_result.get_results_as_geojson(
-        aligner=aligner,
-        result_type=AlignerResultType.EVALUATED_PREDICTIONS,
-        add_metadata=True,
-        add_original_attributes=attributes,
-    )
+    return {
+        name: aligner_result.to_geojson(
+            aligner,
+            result_type=AlignerResultType.EVALUATED_PREDICTIONS,
+            geometry=name,
+            include_metadata=True,
+            add_original_attributes=attributes,
+        )
+        for name in RESULT_GEOMETRY_NAMES
+    }

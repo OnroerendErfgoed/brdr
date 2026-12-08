@@ -17,13 +17,14 @@ class TestOE:
             content_type="application/json",
         )
         loader = OnroerendErfgoedLoader(
+            crs="EPSG:31370",
             objectids=[
                 "https://id.erfgoed.net/aanduidingsobjecten/120288",
                 "https://id.erfgoed.net/aanduidingsobjecten/10275",
             ],
             oetype=OEType.AO,
         )
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         aligner.load_thematic_data(loader)
         assert len(aligner.thematic_data.features.keys()) == 2
 
@@ -36,12 +37,13 @@ class TestOE:
             content_type="application/json",
         )
         loader = OnroerendErfgoedLoader(
+            crs="EPSG:31370",
             objectids=[
                 "https://id.erfgoed.net/erfgoedobjecten/42549",
             ],
             oetype=OEType.EO,
         )
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         aligner.load_thematic_data(loader)
         assert len(aligner.thematic_data.features.keys()) == 1
 
@@ -56,19 +58,22 @@ class TestOE:
             content_type="application/json",
         )
         loader = OnroerendErfgoedLoader(
-            bbox=[172000, 172000, 174000, 174000], oetype=OEType.EO
+            crs="EPSG:31370", bbox=[172000, 172000, 174000, 174000], oetype=OEType.EO
         )
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         aligner.load_thematic_data(loader)
         assert len(aligner.thematic_data.features.keys()) > 0
 
     def test_onroerenderfgoedloader_by_bbox_and_objectid(self, requests_mock):
         with pytest.raises(Exception):
             OnroerendErfgoedLoader(
+                crs="EPSG:31370",
                 objectids=[42549],
                 bbox=[172000, 172000, 174000, 174000],
                 oetype=OEType.EO,
             )
 
         with pytest.raises(Exception):
-            OnroerendErfgoedLoader(objectids=None, bbox=None, oetype=OEType.EO)
+            OnroerendErfgoedLoader(
+                crs="EPSG:31370", objectids=None, bbox=None, oetype=OEType.EO
+            )

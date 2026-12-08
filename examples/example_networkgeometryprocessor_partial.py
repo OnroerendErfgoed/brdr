@@ -40,17 +40,17 @@ dict_predictions = aligner_result.get_results(
 )
 
 # SHOW results of the predictions
-fcs = aligner_result.get_results_as_geojson(add_metadata=False, aligner=aligner)
+fcs = aligner_result.to_geojson(include_metadata=False, aligner=aligner)
 diffs_dict = aligner.get_difference_metrics_for_thematic_data(
     dict_processresults=aligner_result.results, thematic_data=aligner.thematic_data
 )
 reference_geometries = {
     key: feat.geometry for key, feat in aligner.reference_data.features.items()
 }
-if fcs is None or "result" not in fcs:
+if not fcs["features"]:
     print("empty predictions")
 else:
-    print(fcs["result"])
+    print(fcs)
     for key in dict_predictions:
         plot_difference_by_relevant_distance({key: diffs_dict[key]})
         show_map(

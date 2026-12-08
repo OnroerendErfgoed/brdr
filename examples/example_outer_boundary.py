@@ -13,7 +13,7 @@ from brdr.viz import print_observation_of_aligner_results, show_map
 processor_config = ProcessorConfig()
 processor_config.od_strategy = OpenDomainStrategy.SNAP_ALL_SIDE
 processor = DieussaertGeometryProcessor(config=processor_config)
-aligner = Aligner(processor=processor)
+aligner = Aligner(crs="EPSG:31370", processor=processor)
 
 relevant_distance = 2
 grb_loader = True
@@ -40,8 +40,11 @@ aligner.load_reference_data(loader)
 aligner_result = aligner.process(relevant_distances=[relevant_distance])
 
 # show results
-aligner_result.save_results(
-    aligner=aligner, path="output/", add_original_attributes=True, add_metadata=True
+aligner_result.to_geojson_file(
+    aligner,
+    "output/processresults_result.geojson",
+    add_original_attributes=True,
+    include_metadata=True,
 )
 print_observation_of_aligner_results(
     aligner_result.get_results(aligner=aligner), aligner

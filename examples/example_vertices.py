@@ -268,7 +268,7 @@ if __name__ == "__main__":
     # Example how to use the Aligner
     rel_dist = 20
     aligner_result = aligner.process(relevant_distances=[rel_dist])
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
     thematic_geometries = {
         key: feat.geometry for key, feat in aligner.thematic_data.features.items()
     }
@@ -278,7 +278,7 @@ if __name__ == "__main__":
     show_map(aligner_result.results, thematic_geometries, reference_geometries)
     print_observation_of_aligner_results(aligner_result.results, aligner)
 
-    fcs = aligner_result.get_results_as_geojson(
+    fcs = aligner_result.to_geojson(
         result_type=AlignerResultType.PROCESSRESULTS, aligner=aligner
     )
-    print(fcs["result"])
+    print(fcs)

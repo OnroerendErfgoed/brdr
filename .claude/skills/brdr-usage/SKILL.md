@@ -17,7 +17,7 @@ here.
 ## The non-negotiable basics
 
 1. **CRS must be projected, meter units**, and thematic + reference data
-   must share the same CRS (default `EPSG:31370`, Belgian Lambert72).
+   must share the same CRS (default `EPSG:3812`, Belgian Lambert 2008; pass `crs="EPSG:31370"` explicitly for Lambert72 data -- brdr does not reproject).
    `relevant_distance` is expressed in CRS units -- a degree-based CRS makes
    it meaningless.
 2. Every thematic feature needs a **stable unique id** (the loader's
@@ -44,11 +44,15 @@ result = aligner.process(relevant_distances=[1])   # or .predict(...) / .evaluat
 gdf = result.to_gdf(aligner, profile="analysis")   # or .to_gpkg(...)/.to_geojson_file(...)
 ```
 
-Do **not** teach or write `result.get_results_as_geojson(...)`/
-`result.save_results(...)` as the primary export path -- those still work
-but are the deprecated predecessor of `to_gdf`/`to_geojson`/`to_gpkg`/
-`to_parquet`/the unified `result.export(...)`. Use the new API unless the
-surrounding code already standardizes on the old one.
+Do **not** write `result.get_results_as_geojson(...)`,
+`result.get_results_as_geodataframe(...)`, `result.save_results(...)` or
+`collection.to_geojson()`/`to_geodataframe()`: they are deprecated (they emit
+a `DeprecationWarning`). Use `to_gdf`/`to_geojson`/`to_geojson_file`/
+`to_gpkg`/`to_parquet` or the unified `result.export(...)`. `to_geojson`
+returns one FeatureCollection; the old `get_results_as_geojson(...)["result"]`
+is `to_geojson(aligner)`, other result geometries via
+`to_geojson(aligner, geometry="result_diff_plus")` etc. Parquet needs
+`pip install brdr[parquet]`.
 
 ## Which operation: `process` / `predict` / `evaluate`
 

@@ -6,7 +6,7 @@ from brdr.loader import DictLoader
 
 
 def test_geometry_descriptor_get_actual_observation_for_line():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_1": from_wkt("LINESTRING (0 0,2 0)")})
     )

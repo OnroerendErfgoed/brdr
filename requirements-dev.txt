@@ -159,6 +159,8 @@ pluggy==1.5.0
     # via
     #   hatchling
     #   pytest
+pyarrow==25.0.0
+    # via brdr (pyproject.toml)
 pycodestyle==2.12.1
     # via flake8
 pycparser==3.12

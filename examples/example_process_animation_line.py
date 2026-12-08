@@ -11,7 +11,7 @@ from brdr.viz import animated_map
 if __name__ == "__main__":
     # EXAMPLE to process a series of relevant distances
     # Initiate brdr
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     # Load thematic data
     geometry = {
         "coordinates": [

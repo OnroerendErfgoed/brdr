@@ -30,9 +30,10 @@ class TestExamples:
             status=200,
         )
         # EXAMPLE
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         thematic_loader = OnroerendErfgoedLoader(
-            objectids=["https://id.erfgoed.net/aanduidingsobjecten/131635"]
+            crs="EPSG:31370",
+            objectids=["https://id.erfgoed.net/aanduidingsobjecten/131635"],
         )
         reference_loader = GRBActualLoader(
             grb_type=GRBType.ADP, aligner=aligner, partition=1000
@@ -83,7 +84,7 @@ class TestExamples:
 
         thematic_loader = GeoDataFrameLoader(_input=gdf, id_property="theme_identifier")
 
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         aligner.thematic_data = thematic_loader.load_data()
         assert aligner.thematic_data.features["4"].geometry == shape(
             geojson["features"][0]["geometry"]
@@ -92,7 +93,7 @@ class TestExamples:
     # @pytest.mark.usefixtures("callback_grb_response")
     def test_ogcfeaturapiloader(self):
         # Initiate brdr
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         # Load thematic data
         thematic_json = {
             "type": "FeatureCollection",
@@ -155,7 +156,7 @@ class TestExamples:
     # @pytest.mark.usefixtures("mock_grb_wfs_responses")
     def test_wfsloader(self):
         # Initiate brdr
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         # Load thematic data
         thematic_json = {
             "type": "FeatureCollection",
@@ -220,7 +221,7 @@ def test_load_thematic_data_by_url(requests_mock, haspengouw_geojson):
         json=haspengouw_geojson,
         status=200,
     )
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         GeoJsonUrlLoader("https://mock.com/haspengouw.geojson", "Id")
     )
@@ -234,7 +235,7 @@ def test_load_reference_data_url(requests_mock, haspengouw_geojson):
         json=haspengouw_geojson,
         status=200,
     )
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
 
     aligner.load_reference_data(
         GeoJsonUrlLoader("https://mock.com/haspengouw.geojson", "Id")
@@ -259,7 +260,7 @@ def test_feature_collection_geodataframe_roundtrip():
         is_reference=False,
     ).load_data()
 
-    gdf = original.to_geodataframe()
+    gdf = original.to_gdf()
     reconstructed = type(original).from_geodataframe(
         gdf,
         id_fieldname=original.id_fieldname,

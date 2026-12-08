@@ -12,7 +12,7 @@ if __name__ == "__main__":
         "point_ref": from_wkt("POINT (5 0)"),
     }
 
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(DictLoader(thematic))
     aligner.load_reference_data(DictLoader(reference))
 

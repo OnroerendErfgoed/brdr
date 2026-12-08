@@ -36,7 +36,7 @@ class TestAligner(unittest.TestCase):
 
     def setUp(self):
         # Create a sample geometry for testing
-        self.sample_aligner = Aligner()
+        self.sample_aligner = Aligner(crs="EPSG:31370")
         self.sample_geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
 
     def test_grid_bounds_1(self):
@@ -65,7 +65,7 @@ class TestAligner(unittest.TestCase):
         config = ProcessorConfig()
         config.od_strategy = OpenDomainStrategy.EXCLUDE
         processor = AlignerGeometryProcessor(config=config)
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(
             DictLoader(
                 {"theme_id_1": from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")}
@@ -77,7 +77,9 @@ class TestAligner(unittest.TestCase):
         process_result = aligner.process([1])
         path = "./tmp/"
         resulttype = AlignerResultType.PROCESSRESULTS
-        process_result.save_results(aligner=aligner, path=path)
+        # Deprecated, kept for backward compatibility.
+        with pytest.warns(DeprecationWarning):
+            process_result.save_results(aligner=aligner, path=path)
         filenames = [
             resulttype.value + f"_{k}.geojson" for k in ProcessResult.__annotations__
         ]
@@ -139,7 +141,7 @@ class TestAligner(unittest.TestCase):
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_line(self):
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         wkt = "MULTILINESTRING ((174024.1298775521281641 179420.42107488788315095, 174042.22504128722357564 179413.1830093938333448, 174044.36356063772109337 179418.28255553735652938, 174049.29860529277357273 179418.94056149138486944, 174050.28561422377242707 179422.72409572688047774, 174054.39815143629675731 179421.90158828438143246, 174057.52367971779312938 179420.75007786488276906, 174054.56265292479656637 179408.08346325031016022, 174047.16008594224695116 179398.54237691726302728, 174036.960993655200582 179404.29992901478544809, 174032.84845644267625175 179400.51639477928983979, 174029.88742964965058491 179397.88437096326379105))"
         thematic_dict = {"theme_id_1": from_wkt(wkt)}
 
@@ -161,7 +163,7 @@ class TestAligner(unittest.TestCase):
         config = ProcessorConfig()
         config.od_strategy = OpenDomainStrategy.AS_IS
         processor = AlignerGeometryProcessor(config=config)
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         wkt = "POLYGON ((174043.1035556931165047 179299.26716663906699978, 174042.53709723605425097 179306.22651339753065258, 174048.52537235378986225 179305.9837454873486422, 174055.16102856534416787 179305.49820966698462144, 174055.16102856534416787 179293.19796888460405171, 174071.26463327385135926 179293.92627261512097903, 174071.34555591057869606 179287.69522958720335737, 174083.40302878280635923 179282.83987138362135738, 174072.154782277852064 179278.14635845352313481, 174072.72124073494342156 179260.58614628392388113, 174056.69855866313446313 179258.88677091267891228, 174048.60629499051719904 179273.21007761321379803, 174038.97650122008053586 179273.85745870703249238, 174041.97063877896289341 179286.72415794650441967, 174044.96477633781614713 179292.71243306424003094, 174035.25405993068125099 179292.14597460714867339, 174043.1035556931165047 179299.26716663906699978))"
         thematic_dict = {"theme_id_1": from_wkt(wkt)}
         loader = DictLoader(thematic_dict)
@@ -384,7 +386,7 @@ class TestAligner(unittest.TestCase):
         )
 
     def test__prepare_thematic_data(self):
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         geojson: FeatureCollection = {
             "type": "FeatureCollection",
             "name": "theme",
@@ -434,8 +436,8 @@ class TestAligner(unittest.TestCase):
             DictLoader({"ref_id_1": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")})
         )
         self.sample_aligner.process([1])
-        self.sample_aligner.reference_data.to_geojson()
-        self.sample_aligner.reference_data.to_geojson()
+        self.sample_aligner.reference_data.to_geojson_dict()
+        self.sample_aligner.reference_data.to_geojson_dict()
 
     def test_fully_aligned_input(self):
         aligned_shape = from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")
@@ -510,16 +512,23 @@ class TestAligner(unittest.TestCase):
         )
         self.sample_aligner.load_reference_data(DictLoader({"ref_id_1": aligned_shape}))
         process_result = self.sample_aligner.process([1])
-        fcs = process_result.get_results_as_geojson(
-            aligner=self.sample_aligner, add_metadata=True, add_original_attributes=True
-        )
-        assert fcs["result"]["features"][0]["properties"][AREA_ATTRIBUTE] > 0
-        assert fcs["result_diff"]["features"][0]["properties"][AREA_ATTRIBUTE] == 0
-        assert fcs["result_diff_min"]["features"][0]["properties"][AREA_ATTRIBUTE] == 0
-        assert fcs["result_diff_plus"]["features"][0]["properties"][AREA_ATTRIBUTE] == 0
+
+        def area(geometry):
+            fc = process_result.to_geojson(
+                self.sample_aligner,
+                geometry=geometry,
+                include_metadata=True,
+                add_original_attributes=True,
+            )
+            return fc["features"][0]["properties"][AREA_ATTRIBUTE]
+
+        assert area("result") > 0
+        assert area("result_diff") == 0
+        assert area("result_diff_min") == 0
+        assert area("result_diff_plus") == 0
 
     def test_process_with_processing_area_none_is_backward_compatible(self):
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         thematic = {"t1": from_wkt("LINESTRING (0 0, 10 0)")}
         reference = {"r1": from_wkt("LINESTRING (0 1, 10 1)")}
         aligner.load_thematic_data(DictLoader(thematic))
@@ -530,7 +539,7 @@ class TestAligner(unittest.TestCase):
         assert safe_equals(out_default, out_none)
 
     def test_process_with_processing_area_partial_only_changes_inside_scope(self):
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         thematic_geom = from_wkt("LINESTRING (0 0, 10 0)")
         thematic = {"t1": thematic_geom}
         reference = {"r1": from_wkt("LINESTRING (0 1, 10 1)")}
@@ -547,7 +556,7 @@ class TestAligner(unittest.TestCase):
         assert safe_equals(outside, expected_outside)
 
     def test_process_with_processing_area_no_overlap_returns_unchanged(self):
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         thematic_geom = from_wkt("LINESTRING (0 0, 10 0)")
         thematic = {"t1": thematic_geom}
         reference = {"r1": from_wkt("LINESTRING (0 1, 10 1)")}
@@ -562,7 +571,7 @@ class TestAligner(unittest.TestCase):
         )
 
     def test_predict_accepts_processing_area(self):
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         thematic = {"t1": from_wkt("LINESTRING (0 0, 10 0)")}
         reference = {"r1": from_wkt("LINESTRING (0 1, 10 1)")}
         aligner.load_thematic_data(DictLoader(thematic))
@@ -571,3 +580,10 @@ class TestAligner(unittest.TestCase):
 
         result = aligner.predict(relevant_distances=[0, 1], processing_area=scope)
         assert "t1" in result.results
+
+
+def test_default_crs_is_lambert_2008():
+    from brdr.constants import DEFAULT_CRS
+
+    assert DEFAULT_CRS == "EPSG:3812"
+    assert Aligner().crs.to_epsg() == 3812

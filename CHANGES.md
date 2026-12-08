@@ -313,6 +313,12 @@
 
 # 0.18.0
 
+- ! Default CRS changed: `DEFAULT_CRS` is now `EPSG:3812` (Belgian Lambert 2008)
+  instead of `EPSG:31370` (Belgian Lambert72), as Lambert 2008 becomes the
+  standard in Flanders. This applies to `Aligner()`, the CLI/MCP `crs` option and
+  loaders with their own `crs` argument (e.g. `OnroerendErfgoedLoader`). No
+  reprojection happens: data in Lambert72 must now be loaded with an explicit
+  `Aligner(crs="EPSG:31370")` (and `crs="EPSG:31370"` on such loaders).
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by
@@ -376,3 +382,30 @@
   - Subgraph views no longer answer from a stale rustworkx cache after their
     base graph changed; graphs can be pickled/deep-copied again.
   - CI job `without-rustworkx` runs the tests with the fallback.
+- Fixed WFS bounding-box filtering (e.g. `OnroerendErfgoedLoader`, the
+  Belgian cadastral WFS loader): the bbox was sent as OGC API Features
+  `bbox`/`bbox-crs`, which WFS servers ignore, so loaders returned no
+  features or downloaded far too much. WFS requests now use
+  `BBOX=minx,miny,maxx,maxy,<crs>`.
+- Export API (`AlignerResult` / `AlignerFeatureCollection`):
+  - **Changed:** `AlignerResult.to_geojson()` (and `to_geojson_file()`,
+    `export(format="geojson")`) now always returns/writes **one** GeoJSON
+    FeatureCollection. In 0.17.4 the default `profile="full"` returned a dict
+    with one FeatureCollection per result geometry, so `to_geojson_file()`
+    wrote invalid GeoJSON. Use the new `geometry=` argument to pick
+    `result` (default), `result_diff`, `result_diff_plus`, `result_diff_min`,
+    `result_relevant_intersection` or `result_relevant_diff`.
+  - Fixed `to_geojson(profile="analysis")` crashing on the extra geometry
+    columns, and Parquet export of the `full`/`analysis` profiles (extra
+    geometry columns are now written as GeoParquet geometry columns).
+  - New optional extra `brdr[parquet]` (pyarrow); `to_parquet` raises a clear
+    error explaining how to install it.
+  - `fields=` also accepts the flattened `to_gdf` names (`properties__...`).
+  - `AlignerFeatureCollection.to_geojson_dict(include_geometry=False)` now
+    returns valid GeoJSON features (with a `null` geometry).
+  - **Deprecated** (emit `DeprecationWarning`, still work):
+    `AlignerResult.get_results_as_geojson`, `get_results_as_geodataframe`,
+    `save_results`, `AlignerFeatureCollection.to_geojson`,
+    `to_geodataframe`. See the replacement table in `docs/export-guide.qmd`.
+  - The CLI, MCP server, `brdr.ops`, `update_featurecollection_to_actual_grb`,
+    all examples and the docs now use the new export API.

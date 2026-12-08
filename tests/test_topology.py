@@ -26,7 +26,7 @@ from brdr.topo_utils import _generate_topo
 class TestTopology(unittest.TestCase):
     def setUp(self):
         # Create a sample geometry for testing
-        self.sample_aligner = Aligner()
+        self.sample_aligner = Aligner(crs="EPSG:31370")
         self.sample_geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
 
     @pytest.mark.usefixtures("callback_grb_response")

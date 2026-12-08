@@ -99,13 +99,13 @@ def test_resolve_thematic_loader_empty_spec_raises():
 
 
 def test_resolve_reference_loader_unknown_prefix_raises():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     with pytest.raises(UnknownReferenceSourceError, match="geojson:, grb:"):
         resolve_reference_loader("wfs:http://example.com", aligner)
 
 
 def test_resolve_reference_loader_geojson(reference_path):
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader(f"geojson:{reference_path}", aligner)
     assert isinstance(loader, GeoJsonFileLoader)
     assert loader.is_reference is True
@@ -150,7 +150,7 @@ def test_resolve_thematic_loader_inline_dict():
 
 
 def test_resolve_reference_loader_inline_dict():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader(REFERENCE_FC, aligner)
     assert isinstance(loader, GeoJsonLoader)
     assert loader.is_reference is True
@@ -267,40 +267,40 @@ def test_list_reference_sources_includes_all_brdrq_sources():
 
 
 def test_resolve_reference_loader_grb_fiscal():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader("grb-fiscal:2023", aligner)
     assert isinstance(loader, GRBFiscalParcelLoader)
     assert loader.year == "2023"
 
 
 def test_resolve_reference_loader_be_cadastral():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader("be-cadastral", aligner)
     assert isinstance(loader, BeCadastralParcelLoader)
 
 
 def test_resolve_reference_loader_nl_brk_case_insensitive():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader("nl-brk:PERCEEL", aligner)
     assert isinstance(loader, BRKLoader)
     assert loader.brk_type.name == "perceel"
 
 
 def test_resolve_reference_loader_nl_brk_unknown_raises():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     with pytest.raises(UnknownReferenceSourceError, match="Unknown BRK type"):
         resolve_reference_loader("nl-brk:bogus", aligner)
 
 
 def test_resolve_reference_loader_osm_preset():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader("osm:buildings", aligner)
     assert isinstance(loader, OSMLoader)
     assert loader.osm_tags == {"building": True}
 
 
 def test_resolve_reference_loader_osm_custom_tags():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     loader = resolve_reference_loader(
         "osm:custom", aligner, osm_tags={"amenity": "school"}
     )
@@ -309,7 +309,7 @@ def test_resolve_reference_loader_osm_custom_tags():
 
 
 def test_resolve_reference_loader_osm_unknown_preset_raises():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     with pytest.raises(UnknownReferenceSourceError, match="Unknown OSM preset"):
         resolve_reference_loader("osm:bogus", aligner)
 

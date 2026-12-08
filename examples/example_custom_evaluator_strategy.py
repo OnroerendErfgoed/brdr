@@ -33,7 +33,7 @@ if __name__ == "__main__":
         "ref_1": from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))"),
     }
 
-    aligner = Aligner(evaluator=TaggedEvaluator())
+    aligner = Aligner(crs="EPSG:31370", evaluator=TaggedEvaluator())
     aligner.load_thematic_data(DictLoader(thematic))
     aligner.load_reference_data(DictLoader(reference))
 

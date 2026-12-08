@@ -48,7 +48,7 @@ if __name__ == "__main__":
     relevant_distances = [0.5, 1.0]
     aligner_result = aligner.process(relevant_distances=relevant_distances)
 
-    result_gdf = aligner_result.get_results_as_geodataframe(
+    result_gdf = aligner_result.to_gdf(
         aligner=aligner,
         add_metadata=False,
         add_original_attributes=True,
