@@ -21,6 +21,12 @@ result.export(
 )
 ```
 
+`crs=...` is only accepted for `format="gdf"` and reprojects the returned
+GeoDataFrame on explicit request; files are always written in the CRS of the
+Aligner (brdr never reprojects during alignment). All exports take
+`include_metadata`; `to_gdf` also accepts the older name `add_metadata`
+(default `False` there).
+
 Parquet export needs the optional `pyarrow` dependency:
 `pip install brdr[parquet]`.
 
@@ -75,7 +81,7 @@ collection.to_gpkg("output/features.gpkg", layer="features")
 
 - `minimal`: id + geometry (compact transport format)
 - `full`: all default output columns
-- `analysis`: currently equivalent to `full` for feature collections, and keeps analysis columns for result exports
+- `analysis`: currently the same as `full`
 
 ## Deprecated methods
 

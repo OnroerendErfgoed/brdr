@@ -14,9 +14,9 @@ from brdr.typings import ProcessResult
 
 try:
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
+    from matplotlib.animation import FuncAnimation
     from matplotlib.patches import Patch
-    from PIL import Image
+    import PIL  # noqa: F401  (Pillow writes the animations)
 
 
 except ImportError:
@@ -524,8 +524,8 @@ def export_to_geopackage(G, output_filename="graph_output.gpkg", crs=None):
         The graph object to be exported. Nodes should be (x, y) tuples.
     output_filename : str, optional
         The path and name of the output GeoPackage file, by default "graph_output.gpkg".
-    crs : str, optional
-        Coordinate system
+    crs : str
+        CRS of the node coordinates (required, despite the None default).
 
     Returns
     -------
@@ -561,7 +561,7 @@ def export_to_geopackage(G, output_filename="graph_output.gpkg", crs=None):
     gdf_nodes.to_file(output_filename, layer="nodes", driver="GPKG")
     gdf_edges.to_file(output_filename, layer="edges", driver="GPKG")
 
-    print(f"Exported graph:  You can now add this to GIS software.")
+    logging.info(f"Exported graph to {output_filename}.")
 
 
 def export_histogram(path, df, column_name, filename="histogram.png"):
@@ -737,7 +737,7 @@ def export_boxplot(path, df, column_name, filename="boxplot.png"):
     # 5. Extended title with N and outliers
     lbl = f"Mogelijke 'false positives' ({column_name})"
     title_text = (
-        f"Boxplot: " + lbl + "\n"
+        "Boxplot: " + lbl + "\n"
         f"N = {n_total}  |  Outliers: {n_outliers} ({perc_outliers:.1f}%)"
     )
     ax.set_title(title_text, fontsize=14, fontweight="bold", pad=20)

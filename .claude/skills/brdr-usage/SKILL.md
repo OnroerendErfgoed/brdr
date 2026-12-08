@@ -136,6 +136,14 @@ constructor.
 - `correction_distance` (`AlignerConfig`): technical cleanup tolerance in
   post-processing. Keep small relative to data resolution -- too large
   over-smooths valid small features.
+- `diff_metric` (`AlignerConfig`): how `predict`/`evaluate` measure change
+  over the distances. Applies to polygons; lines use
+  `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES` unless a length metric is set,
+  with `line_stability_tolerance` (default 0.5 m) as tolerance; points use
+  `TOTAL_DISTANCE`.
+- `processing_area` (argument of `process`/`predict`/`evaluate`): only the
+  part inside the area changes; inside it the result matches a full run, and
+  lines are reconnected at the area boundary.
 - `threshold_overlap_percentage`: % threshold to decide whether a candidate
   reference polygon should be included when no relevant intersection/diff
   exists.
@@ -178,7 +186,8 @@ automated pipeline.
 | Nothing changes | `relevant_distance` too small, or reference features not close enough |
 | Too much changes | `relevant_distance` too large for the intended business rule |
 | Results look shifted | Thematic/reference not in the same CRS |
-| IDs missing/duplicated | Check the loader's `id_property` |
+| IDs missing/duplicated | Check the loader's `id_property`; duplicate ids with different geometries raise a `ValueError` (e.g. re-loading an export with several distances per id) |
+| A feature has result `None` | Its processing failed (warning logged), e.g. larger than `ProcessorConfig.area_limit` |
 
 ## Related, deeper material (don't duplicate, link instead)
 

@@ -35,6 +35,7 @@ geometries to reference boundaries, and export a result layer.
 import geopandas as gpd
 
 from brdr.aligner import Aligner
+from brdr.enums import AlignerResultType
 from brdr.loader import GeoDataFrameLoader
 
 THEMATIC_ID = "theme_id"
@@ -82,28 +83,34 @@ relevant_distances = [0.25, 0.5, 1, 2, 3, 5]
 predictions = aligner.predict(relevant_distances=relevant_distances)
 prediction_gdf = predictions.to_gdf(
     aligner=aligner,
+    result_type=AlignerResultType.PREDICTIONS,
     profile="analysis",
     add_original_attributes=True,
 )
 ```
 
-Use `predict(...)` when you want a compact list of stable candidate geometries.
+`predict(...)` processes every distance; export with
+`result_type=AlignerResultType.PREDICTIONS` to get only the stable candidate
+geometries (`AlignerResultType.PROCESSRESULTS`, the default, gives all of them).
 Use `evaluate(...)` when you also need QA classifications and scoring metadata.
 
 ```python
 evaluated = aligner.evaluate(relevant_distances=relevant_distances)
 evaluated_gdf = evaluated.to_gdf(
     aligner=aligner,
+    result_type=AlignerResultType.EVALUATED_PREDICTIONS,
     profile="analysis",
-    add_metadata=True,
+    include_metadata=True,
     add_original_attributes=True,
 )
 ```
 
 ## How to limit alignment to one area
 
-Use `processing_area` when only part of a geometry may change. The intersecting
-part is processed, while the outside part is merged back unchanged.
+Use `processing_area` when only part of a geometry may change. Inside the area
+the result is the same as a full run gives there; outside it the geometry is
+kept unchanged (lines are reconnected at the area boundary). See
+[Scoped processing](getting-started.qmd#scoped-processing-processing_area).
 
 ```python
 from shapely.geometry import box

@@ -47,7 +47,6 @@ from shapely.geometry.base import BaseGeometry
 from shapely.lib import line_merge
 from shapely.ops import nearest_points
 from shapely.ops import substring
-from shapely.ops import unary_union
 from shapely.prepared import prep
 
 from brdr.enums import SnapStrategy
@@ -2076,7 +2075,8 @@ def from_crs(crs, format="uri"):
     Parameters:
         crs (pyproj.CRS): A CRS object from pyproj.
         format (str): The desired output format. Options:
-            - "uri": Returns the full PROJ string representation.
+            - "uri": Returns the OGC http URI, e.g.
+              "http://www.opengis.net/def/crs/EPSG/0/3812".
             - "id": Returns the EPSG integer code if available.
             - "epsg": Returns the authority string in the format "EPSG:xxxx".
 

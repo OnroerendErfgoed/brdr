@@ -8,12 +8,18 @@ reading/writing YAML config files. No alignment logic lives in this module.
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import json
 import sys
+from enum import Enum
 from pathlib import Path
+from typing import Iterator
 from typing import NoReturn
 from typing import Optional
+from typing import Tuple
 
+import requests
 import typer
 
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
@@ -27,42 +33,89 @@ from brdr.config_schema import describe_aligner_config
 from brdr.config_schema import describe_processor_config
 from brdr.config_schema import generate_example_config_yaml
 from brdr.config_schema import processor_config_from_yaml_file
+from brdr.configs import AlignerConfig
+from brdr.configs import ProcessorConfig
 from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import PredictionStrategy
-from brdr.ops import UnknownReferenceSourceError
-from brdr.ops import UnknownThematicSourceError
+from brdr.ops import DEFAULT_GRB_TYPE
+from brdr.ops import DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION
+from brdr.ops import DEFAULT_PARTITION
+from brdr.ops import ProcessorChoice
 from brdr.ops import list_reference_sources
+from brdr.ops import prediction_strategy_to_params
+from brdr.ops import resolve_processor_id
 from brdr.ops import run_alignment
 from brdr.ops import run_evaluation
 from brdr.ops import run_grb_actualisation
 from brdr.ops import run_prediction
-from brdr.ops import ProcessorChoice
-from brdr.ops import resolve_processor_id
 from brdr.ops import summarize_grb_actualisation
 
 app = typer.Typer(
     no_args_is_help=True,
-    help="Align and evaluate geometries against reference borders with brdr.",
+    help="Align, predict and evaluate geometries against reference borders with brdr.",
 )
 config_app = typer.Typer(
     no_args_is_help=True, help="Inspect or scaffold brdr configuration files."
 )
 app.add_typer(config_app, name="config")
 
-_PROCESSOR_HELP = (
-    "Processor class to use for the geometric alignment: "
-    + ", ".join(p.value for p in ProcessorChoice)
-    + "."
+
+class PredictResultType(str, Enum):
+    """What `brdr predict` exports."""
+
+    predictions = AlignerResultType.PREDICTIONS.value
+    processresults = AlignerResultType.PROCESSRESULTS.value
+
+
+# Help texts shared by several commands, so the commands stay in line.
+_THEMATIC_HELP = "Thematic source: a GeoJSON file path or http(s) URL."
+_REFERENCE_HELP = (
+    "Reference source, e.g. 'geojson:ref.geojson' or 'grb:ADP'. "
+    "Run `brdr sources` for all supported prefixes."
 )
 _THEMATIC_IDS_HELP = (
     "Comma-separated thematic ids to process, e.g. 't1,t2'. "
     "If omitted, every loaded thematic feature is processed."
 )
-_REFERENCE_HELP = (
-    "Reference source, e.g. 'geojson:ref.geojson' or 'grb:ADP'. "
-    "Run `brdr sources` for all supported prefixes."
+_ID_PROPERTY_HELP = "Thematic GeoJSON property used as the feature id."
+_REFERENCE_ID_PROPERTY_HELP = (
+    "Reference GeoJSON property used as the feature id (ignored by loaders "
+    "with their own id, e.g. GRB)."
+)
+_CRS_HELP = (
+    "Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or "
+    "EPSG:31370 (Lambert72). No reprojection is done."
+)
+_PROCESSOR_HELP = (
+    "Processor class to use for the geometric alignment: "
+    + ", ".join(p.value for p in ProcessorChoice)
+    + "."
+)
+_CONFIG_HELP = "YAML file with 'processor'/'aligner' sections, see `brdr config init`."
+_PARTITION_HELP = (
+    "Grid cell size (m) used to split the area into separate requests to "
+    "web-service reference sources (e.g. GRB); < 1 disables the splitting."
+)
+_DEFAULT_RANGE_HELP = (
+    "Comma-separated distances in meters, e.g. '0,0.5,1,2'. "
+    "Defaults to 0.0-3.0m in 0.1m steps if omitted."
+)
+_PREDICTION_STRATEGY_HELP = (
+    "all keeps every candidate, best keeps only the top-scoring one, "
+    "original keeps the original geometry when multiple candidates are found."
+)
+_FULL_REFERENCE_HELP = "How strongly full-reference matches are preferred."
+_ATTRIBUTES_HELP = "Include the original thematic attributes in the output."
+_METADATA_HELP = (
+    "Add the alignment metadata (brdr_metadata) to the output "
+    "(sets log_metadata in the aligner config)."
+)
+_OUTPUT_HELP = "Output directory."
+_FORMAT_HELP = (
+    "Output format: geojson (one file per result geometry) or gpkg (one file, "
+    "one layer per result geometry)."
 )
 
 
@@ -71,31 +124,61 @@ def _fail(message: str) -> NoReturn:
     raise typer.Exit(code=1)
 
 
-def _write_outputs(
-    run,
-    *,
-    output: Path,
-    fmt: OutputFormat,
-    result_type: AlignerResultType,
-    prefix: str,
-) -> None:
-    feature_collections = run.to_geojson(result_type=result_type)
+@contextlib.contextmanager
+def _user_errors() -> Iterator[None]:
+    """Turns the errors a user can cause (bad input, a missing file, a failing
+    web service) into a short error message instead of a traceback."""
+
+    try:
+        yield
+    except (ValueError, OSError, requests.RequestException) as exc:
+        _fail(str(exc) or type(exc).__name__)
+
+
+def _load_configs(
+    config: Optional[Path], metadata: bool
+) -> Tuple[Optional[ProcessorConfig], Optional[AlignerConfig]]:
+    processor_config = processor_config_from_yaml_file(str(config)) if config else None
+    aligner_config = aligner_config_from_yaml_file(str(config)) if config else None
+    if metadata:
+        aligner_config = dataclasses.replace(
+            aligner_config or AlignerConfig(), log_metadata=True
+        )
+    return processor_config, aligner_config
+
+
+def _write(prefix: str, output: Path, fmt: OutputFormat, feature_collections) -> None:
     if fmt is OutputFormat.geojson:
         written = write_geojson_outputs(str(output), prefix, feature_collections)
     else:
         written = [write_gpkg_output(str(output), prefix, feature_collections)]
     for path in written:
         typer.echo(f"Wrote {path}")
+
+
+def _write_run(
+    run,
+    *,
+    prefix: str,
+    output: Path,
+    fmt: OutputFormat,
+    result_type: AlignerResultType,
+    attributes: bool,
+    metadata: bool,
+) -> None:
+    with _user_errors():
+        feature_collections = run.to_geojson(
+            result_type=result_type,
+            add_metadata=metadata,
+            add_original_attributes=attributes,
+        )
+        _write(prefix, output, fmt, feature_collections)
     typer.echo(json.dumps(run.summarize(result_type=result_type), indent=2))
 
 
 @app.command()
 def align(
-    thematic: str = typer.Option(
-        ...,
-        "--thematic",
-        help="Thematic source: a GeoJSON file path or http(s) URL.",
-    ),
+    thematic: str = typer.Option(..., "--thematic", help=_THEMATIC_HELP),
     reference: str = typer.Option(..., "--reference", help=_REFERENCE_HELP),
     relevant_distances: str = typer.Option(
         ...,
@@ -105,51 +188,29 @@ def align(
     thematic_ids: Optional[str] = typer.Option(
         None, "--thematic-ids", help=_THEMATIC_IDS_HELP
     ),
-    id_property: str = typer.Option(
-        "id", help="Thematic GeoJSON property used as the feature id."
-    ),
-    reference_id_property: str = typer.Option(
-        "id",
-        help="Reference GeoJSON property used as the feature id (ignored by "
-        "loaders with their own id, e.g. GRB).",
-    ),
-    crs: str = typer.Option(
-        ...,
-        "--crs",
-        help="Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or EPSG:31370 (Lambert72). No reprojection is done.",
-    ),
+    id_property: str = typer.Option("id", help=_ID_PROPERTY_HELP),
+    reference_id_property: str = typer.Option("id", help=_REFERENCE_ID_PROPERTY_HELP),
+    crs: str = typer.Option(..., "--crs", help=_CRS_HELP),
     processor: ProcessorChoice = typer.Option(
         ProcessorChoice.aligner, "--processor", help=_PROCESSOR_HELP
     ),
     config: Optional[Path] = typer.Option(
-        None,
-        "--config",
-        help="YAML file with 'processor'/'aligner' sections, see `brdr config init`.",
-        exists=True,
-        dir_okay=False,
+        None, "--config", help=_CONFIG_HELP, exists=True, dir_okay=False
     ),
-    partition: int = typer.Option(
-        1000,
-        help="Partition size for paginated reference loaders that support it (e.g. GRB).",
-    ),
-    output: Path = typer.Option(
-        Path("output"), "--output", "-o", help="Output directory."
-    ),
+    partition: int = typer.Option(DEFAULT_PARTITION, help=_PARTITION_HELP),
+    attributes: bool = typer.Option(True, help=_ATTRIBUTES_HELP),
+    metadata: bool = typer.Option(False, help=_METADATA_HELP),
+    output: Path = typer.Option(Path("output"), "--output", "-o", help=_OUTPUT_HELP),
     format: OutputFormat = typer.Option(
-        OutputFormat.geojson, "--format", help="Output format."
-    ),
-    result_type: AlignerResultType = typer.Option(
-        AlignerResultType.PROCESSRESULTS, help="Which result set to export."
+        OutputFormat.geojson, "--format", help=_FORMAT_HELP
     ),
 ) -> None:
-    """Align thematic geometries to a reference layer, across one or more distances."""
+    """Align thematic geometries to a reference layer at one or more relevant
+    distances (`Aligner.process`). Exports the result of every distance."""
 
-    try:
+    with _user_errors():
         distances = parse_relevant_distances(relevant_distances)
-        processor_config = (
-            processor_config_from_yaml_file(str(config)) if config else None
-        )
-        aligner_config = aligner_config_from_yaml_file(str(config)) if config else None
+        processor_config, aligner_config = _load_configs(config, metadata)
         run = run_alignment(
             thematic,
             reference,
@@ -163,78 +224,60 @@ def align(
             aligner_config=aligner_config,
             reference_kwargs={"partition": partition},
         )
-    except (UnknownThematicSourceError, UnknownReferenceSourceError, ValueError) as exc:
-        _fail(str(exc))
 
-    _write_outputs(
-        run, output=output, fmt=format, result_type=result_type, prefix="align"
+    _write_run(
+        run,
+        prefix="align",
+        output=output,
+        fmt=format,
+        result_type=AlignerResultType.PROCESSRESULTS,
+        attributes=attributes,
+        metadata=metadata,
     )
 
 
 @app.command()
 def predict(
-    thematic: str = typer.Option(
-        ..., "--thematic", help="Thematic source: a GeoJSON file path or http(s) URL."
-    ),
+    thematic: str = typer.Option(..., "--thematic", help=_THEMATIC_HELP),
     reference: str = typer.Option(..., "--reference", help=_REFERENCE_HELP),
     relevant_distances: Optional[str] = typer.Option(
-        None,
-        "--relevant-distances",
-        help="Comma-separated distances in meters, e.g. '0,0.1,...,3'. "
-        "Defaults to Aligner.predict's own 0.0-3.0m/0.1m range if omitted.",
+        None, "--relevant-distances", help=_DEFAULT_RANGE_HELP
     ),
     thematic_ids: Optional[str] = typer.Option(
         None, "--thematic-ids", help=_THEMATIC_IDS_HELP
     ),
-    id_property: str = typer.Option(
-        "id", help="Thematic GeoJSON property used as the feature id."
-    ),
-    reference_id_property: str = typer.Option(
-        "id",
-        help="Reference GeoJSON property used as the feature id (ignored by "
-        "loaders with their own id, e.g. GRB).",
-    ),
-    crs: str = typer.Option(
-        ...,
-        "--crs",
-        help="Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or EPSG:31370 (Lambert72). No reprojection is done.",
-    ),
+    id_property: str = typer.Option("id", help=_ID_PROPERTY_HELP),
+    reference_id_property: str = typer.Option("id", help=_REFERENCE_ID_PROPERTY_HELP),
+    crs: str = typer.Option(..., "--crs", help=_CRS_HELP),
     processor: ProcessorChoice = typer.Option(
         ProcessorChoice.aligner, "--processor", help=_PROCESSOR_HELP
     ),
     config: Optional[Path] = typer.Option(
-        None,
-        "--config",
-        help="YAML file with 'processor'/'aligner' sections, see `brdr config init`.",
-        exists=True,
-        dir_okay=False,
+        None, "--config", help=_CONFIG_HELP, exists=True, dir_okay=False
     ),
-    partition: int = typer.Option(
-        1000,
-        help="Partition size for paginated reference loaders that support it (e.g. GRB).",
+    partition: int = typer.Option(DEFAULT_PARTITION, help=_PARTITION_HELP),
+    result_type: PredictResultType = typer.Option(
+        PredictResultType.predictions,
+        "--result-type",
+        help="predictions: only the stable candidates (with brdr_prediction_score "
+        "and brdr_stability); processresults: the result of every distance.",
     ),
-    output: Path = typer.Option(
-        Path("output"), "--output", "-o", help="Output directory."
-    ),
+    attributes: bool = typer.Option(True, help=_ATTRIBUTES_HELP),
+    metadata: bool = typer.Option(False, help=_METADATA_HELP),
+    output: Path = typer.Option(Path("output"), "--output", "-o", help=_OUTPUT_HELP),
     format: OutputFormat = typer.Option(
-        OutputFormat.geojson, "--format", help="Output format."
+        OutputFormat.geojson, "--format", help=_FORMAT_HELP
     ),
 ) -> None:
-    """Predict the most interesting relevant distance(s) for thematic geometries.
+    """Predict the interesting relevant distances for thematic geometries
+    (`Aligner.predict`): aligns over a range of distances and keeps the
+    results that stay stable, with a prediction score."""
 
-    Wraps `Aligner.predict` -- stability/prediction scoring across a distance
-    series, rather than a plain `process()` pass. This is brdrQ's default
-    (non-"Predictions checkbox") workflow.
-    """
-
-    try:
+    with _user_errors():
         distances = (
             parse_relevant_distances(relevant_distances) if relevant_distances else None
         )
-        processor_config = (
-            processor_config_from_yaml_file(str(config)) if config else None
-        )
-        aligner_config = aligner_config_from_yaml_file(str(config)) if config else None
+        processor_config, aligner_config = _load_configs(config, metadata)
         run = run_prediction(
             thematic,
             reference,
@@ -248,89 +291,61 @@ def predict(
             aligner_config=aligner_config,
             reference_kwargs={"partition": partition},
         )
-    except (UnknownThematicSourceError, UnknownReferenceSourceError, ValueError) as exc:
-        _fail(str(exc))
 
-    _write_outputs(
+    _write_run(
         run,
+        prefix="predict",
         output=output,
         fmt=format,
-        result_type=AlignerResultType.PROCESSRESULTS,
-        prefix="predict",
+        result_type=AlignerResultType(result_type.value),
+        attributes=attributes,
+        metadata=metadata,
     )
 
 
 @app.command()
 def evaluate(
-    thematic: str = typer.Option(
-        ..., "--thematic", help="Thematic source: a GeoJSON file path or http(s) URL."
-    ),
+    thematic: str = typer.Option(..., "--thematic", help=_THEMATIC_HELP),
     reference: str = typer.Option(..., "--reference", help=_REFERENCE_HELP),
     relevant_distances: Optional[str] = typer.Option(
-        None,
-        "--relevant-distances",
-        help="Comma-separated distances in meters, e.g. '0,0.5,1,2'. "
-        "Defaults to Aligner.evaluate's own 0.0-3.0m range if omitted.",
+        None, "--relevant-distances", help=_DEFAULT_RANGE_HELP
     ),
     thematic_ids: Optional[str] = typer.Option(
         None, "--thematic-ids", help=_THEMATIC_IDS_HELP
     ),
-    id_property: str = typer.Option(
-        "id", help="Thematic GeoJSON property used as the feature id."
-    ),
-    reference_id_property: str = typer.Option(
-        "id",
-        help="Reference GeoJSON property used as the feature id (ignored by "
-        "loaders with their own id, e.g. GRB).",
-    ),
-    crs: str = typer.Option(
-        ...,
-        "--crs",
-        help="Required. CRS of the input data, e.g. EPSG:3812 (Lambert 2008) or EPSG:31370 (Lambert72). No reprojection is done.",
-    ),
+    id_property: str = typer.Option("id", help=_ID_PROPERTY_HELP),
+    reference_id_property: str = typer.Option("id", help=_REFERENCE_ID_PROPERTY_HELP),
+    crs: str = typer.Option(..., "--crs", help=_CRS_HELP),
     full_reference_strategy: FullReferenceStrategy = typer.Option(
-        FullReferenceStrategy.NO_FULL_REFERENCE,
-        help="How strongly full-reference matches are preferred.",
+        FullReferenceStrategy.NO_FULL_REFERENCE, help=_FULL_REFERENCE_HELP
     ),
     prediction_strategy: PredictionStrategy = typer.Option(
         PredictionStrategy.ALL,
         "--prediction-strategy",
-        help="ALL keeps every candidate, BEST keeps only the top-scoring one, "
-        "ORIGINAL keeps the original geometry when multiple candidates are found.",
+        help=_PREDICTION_STRATEGY_HELP,
     ),
     processor: ProcessorChoice = typer.Option(
         ProcessorChoice.aligner, "--processor", help=_PROCESSOR_HELP
     ),
     config: Optional[Path] = typer.Option(
-        None,
-        "--config",
-        help="YAML file with 'processor'/'aligner' sections, see `brdr config init`.",
-        exists=True,
-        dir_okay=False,
+        None, "--config", help=_CONFIG_HELP, exists=True, dir_okay=False
     ),
-    partition: int = typer.Option(
-        1000,
-        help="Partition size for paginated reference loaders that support it (e.g. GRB).",
-    ),
-    output: Path = typer.Option(
-        Path("output"), "--output", "-o", help="Output directory."
-    ),
+    partition: int = typer.Option(DEFAULT_PARTITION, help=_PARTITION_HELP),
+    attributes: bool = typer.Option(True, help=_ATTRIBUTES_HELP),
+    metadata: bool = typer.Option(False, help=_METADATA_HELP),
+    output: Path = typer.Option(Path("output"), "--output", "-o", help=_OUTPUT_HELP),
     format: OutputFormat = typer.Option(
-        OutputFormat.geojson, "--format", help="Output format."
+        OutputFormat.geojson, "--format", help=_FORMAT_HELP
     ),
 ) -> None:
-    """Evaluate predictions for thematic geometries against a reference layer."""
+    """Evaluate the predictions for thematic geometries (`Aligner.evaluate`):
+    every candidate gets an evaluation label (brdr_evaluation) and score."""
 
-    from brdr.ops import prediction_strategy_to_params
-
-    try:
+    with _user_errors():
         distances = (
             parse_relevant_distances(relevant_distances) if relevant_distances else None
         )
-        processor_config = (
-            processor_config_from_yaml_file(str(config)) if config else None
-        )
-        aligner_config = aligner_config_from_yaml_file(str(config)) if config else None
+        processor_config, aligner_config = _load_configs(config, metadata)
         max_predictions, multi_to_best_prediction = prediction_strategy_to_params(
             prediction_strategy
         )
@@ -350,15 +365,15 @@ def evaluate(
             aligner_config=aligner_config,
             reference_kwargs={"partition": partition},
         )
-    except (UnknownThematicSourceError, UnknownReferenceSourceError, ValueError) as exc:
-        _fail(str(exc))
 
-    _write_outputs(
+    _write_run(
         run,
+        prefix="evaluate",
         output=output,
         fmt=format,
         result_type=AlignerResultType.EVALUATED_PREDICTIONS,
-        prefix="evaluate",
+        attributes=attributes,
+        metadata=metadata,
     )
 
 
@@ -371,7 +386,9 @@ def actualize_grb(
         "(with its alignment observation attribute, see --metadata-field).",
     ),
     grb_type: str = typer.Option(
-        "ADP", "--grb-type", help="GRB collection to align against, e.g. ADP, GBG."
+        DEFAULT_GRB_TYPE,
+        "--grb-type",
+        help="GRB collection to align against, e.g. ADP, GBG.",
     ),
     id_property: str = typer.Option(
         "id",
@@ -387,46 +404,38 @@ def actualize_grb(
         help="Attribute field holding the existing alignment observation (JSON).",
     ),
     max_distance: float = typer.Option(
-        2.0,
+        DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION,
         "--max-distance",
         help="Maximum distance (m) to search for a new alignment, checked in 0.1m steps.",
     ),
     prediction_strategy: PredictionStrategy = typer.Option(
         PredictionStrategy.ALL,
         "--prediction-strategy",
-        help="ALL keeps every candidate, BEST keeps only the top-scoring one, "
-        "ORIGINAL keeps the original geometry when multiple candidates are found.",
+        help=_PREDICTION_STRATEGY_HELP,
     ),
     full_reference_strategy: FullReferenceStrategy = typer.Option(
-        FullReferenceStrategy.NO_FULL_REFERENCE,
-        help="How strongly full-reference matches are preferred.",
+        FullReferenceStrategy.NO_FULL_REFERENCE, help=_FULL_REFERENCE_HELP
     ),
     crs: str = typer.Option(
         GRB_DEFAULT_CRS,
         "--crs",
-        help="CRS of the input data (default EPSG:3812, Lambert 2008; use EPSG:31370 for Lambert72). No reprojection is done.",
+        help="CRS of the input data: EPSG:3812 (Lambert 2008, default) or "
+        "EPSG:31370 (Lambert72). No reprojection is done.",
     ),
-    attributes: bool = typer.Option(
-        True, help="Whether to include the original thematic attributes in the result."
-    ),
+    attributes: bool = typer.Option(True, help=_ATTRIBUTES_HELP),
     max_workers: Optional[int] = typer.Option(
         None, help="Number of parallel threads to use for processing."
     ),
-    output: Path = typer.Option(
-        Path("output"), "--output", "-o", help="Output directory."
-    ),
+    output: Path = typer.Option(Path("output"), "--output", "-o", help=_OUTPUT_HELP),
     format: OutputFormat = typer.Option(
-        OutputFormat.geojson, "--format", help="Output format."
+        OutputFormat.geojson, "--format", help=_FORMAT_HELP
     ),
 ) -> None:
-    """Re-evaluate a thematic GeoJSON against the most recent Flemish GRB.
+    """Re-evaluate a previous brdr result against the current Flemish GRB:
+    detects the features affected by GRB changes since the last alignment and
+    proposes new, evaluated alignments for them. Needs network access."""
 
-    Wraps `brdr.be.grb.grb.update_featurecollection_to_actual_grb` -- the
-    function behind brdrQ's "auto-update borders" algorithm. Needs network
-    access to the GRB service.
-    """
-
-    try:
+    with _user_errors():
         featurecollections = run_grb_actualisation(
             thematic,
             id_property=id_property,
@@ -440,17 +449,7 @@ def actualize_grb(
             attributes=attributes,
             max_workers=max_workers,
         )
-    except (UnknownThematicSourceError, UnknownReferenceSourceError, ValueError) as exc:
-        _fail(str(exc))
-
-    if format is OutputFormat.geojson:
-        written = write_geojson_outputs(
-            str(output), "actualize-grb", featurecollections
-        )
-    else:
-        written = [write_gpkg_output(str(output), "actualize-grb", featurecollections)]
-    for path in written:
-        typer.echo(f"Wrote {path}")
+        _write("actualize-grb", output, format, featurecollections)
     typer.echo(json.dumps(summarize_grb_actualisation(featurecollections), indent=2))
 
 
@@ -491,7 +490,10 @@ def config_show() -> None:
     ):
         typer.secho(f"[{section_name}]", bold=True)
         for info in describe():
-            typer.echo(f"  {info.name} ({info.type}) = {info.default!r}")
+            default = (
+                info.default.name if isinstance(info.default, Enum) else info.default
+            )
+            typer.echo(f"  {info.name} ({info.type}) = {default!r}")
             if info.description:
                 typer.echo(f"      {info.description}")
 

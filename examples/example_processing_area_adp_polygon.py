@@ -5,12 +5,10 @@ from shapely.geometry import box
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.loader import GRBActualLoader
-from brdr.configs import ProcessorConfig
 from brdr.constants import EVALUATION_FIELD_NAME, PREDICTION_SCORE
 from brdr.constants import RELEVANT_DISTANCE_FIELD_NAME, REMARK_FIELD_NAME
 from brdr.enums import AlignerResultType, FullReferenceStrategy
 from brdr.loader import DictLoader
-from brdr.processor import NetworkGeometryProcessor
 
 if __name__ == "__main__":
     """

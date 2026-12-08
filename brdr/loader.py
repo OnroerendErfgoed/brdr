@@ -168,8 +168,8 @@ class DictLoader(Loader):
     def __init__(
         self,
         data_dict: Dict[str, BaseGeometry],
-        data_dict_properties: Dict[str, dict] = {},
-        data_dict_source: Dict[str, str] = {"source_url": None},
+        data_dict_properties: Optional[Dict[str, dict]] = None,
+        data_dict_source: Optional[Dict[str, str]] = None,
         is_reference: bool = False,
     ):
         """
@@ -188,8 +188,11 @@ class DictLoader(Loader):
         """
         super().__init__(is_reference=is_reference)
         self.data_dict = data_dict
-        self.data_dict_properties = data_dict_properties
-        self.data_dict_source = data_dict_source
+        self.data_dict_properties = (
+            data_dict_properties if data_dict_properties is not None else {}
+        )
+        if data_dict_source is not None:
+            self.data_dict_source = data_dict_source
 
     def load_data(self) -> AlignerFeatureCollection:
         """Executes the standard loading process."""
@@ -216,8 +219,8 @@ class GeoDataFrameLoader(Loader):
         """
         Parameters
         ----------
-        id_property : str, optional
-            Unique property field to use as feature identifier.
+        id_property : str
+            Column with the unique feature identifiers (required).
         data : GeoDataFrame, optional
             Input GeoDataFrame.
         _input : GeoDataFrame, optional
@@ -227,6 +230,11 @@ class GeoDataFrameLoader(Loader):
             ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
             set it themselves. Defaults to False.
         """
+        if id_property is None:
+            raise ValueError(
+                "GeoDataFrameLoader needs `id_property`: the column with the "
+                "unique feature ids."
+            )
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
         if _input is not None:
@@ -250,20 +258,6 @@ class GeoDataFrameLoader(Loader):
             k: f.properties for k, f in collection.features.items()
         }
         return super().load_data()
-
-    def _load_geodataframe(self) -> None:
-        """Internal method to convert GeoDataFrame into internal dictionary formats."""
-        gdf = self.input
-        if self.id_property not in gdf.columns:
-            raise KeyError(f"Column '{self.id_property}' not found in GeoDataFrame")
-
-        self.data_dict = dict(zip(gdf[self.id_property], gdf.geometry))
-        cols = [
-            c for c in gdf.columns if c not in [self.id_property, gdf.geometry.name]
-        ]
-        self.data_dict_properties = dict(
-            zip(gdf[self.id_property], gdf[cols].to_dict(orient="records"))
-        )
 
 
 class GeoJsonLoader(Loader):
@@ -411,7 +405,8 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
         aligner : Aligner
             The Aligner instance, used for CRS and spatial extent context.
         partition : int, optional
-            Number of features to request per network call. Defaults to 1000.
+            Grid cell size (m) used to split the area into separate requests.
+            Defaults to 1000; values < 1 disable the splitting.
         limit : int, optional
             Maximum total features to download. Defaults to DOWNLOAD_LIMIT.
         is_reference : bool, optional
@@ -479,7 +474,7 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
         data = response.json()
 
         supported_crs = []
-        for crs in data.get("crs", "0000"):
+        for crs in data.get("crs", []):
             try:
                 supported_crs.append(to_crs(crs))
             except (TypeError, ValueError):
@@ -544,7 +539,8 @@ class WFSReferenceLoader(GeoJsonLoader):
         aligner : Aligner
             The Aligner instance for spatial context.
         partition : int, optional
-            Number of features per request. Defaults to 1000.
+            Grid cell size (m) used to split the area into separate requests.
+            Defaults to 1000; values < 1 disable the splitting.
         limit : int, optional
             Maximum total features to download. Defaults to DOWNLOAD_LIMIT.
         output_format : str, optional
@@ -610,7 +606,10 @@ class WFSReferenceLoader(GeoJsonLoader):
                 typename_exists = True
                 default_crs = feature_type.find("{*}DefaultCRS")
                 if default_crs is not None:
-                    supported_crs.append(to_crs(default_crs.text))
+                    try:
+                        supported_crs.append(to_crs(default_crs.text))
+                    except (TypeError, ValueError):
+                        pass
                 for ocrs in feature_type.findall("{*}OtherCRS"):
                     try:
                         supported_crs.append(to_crs(ocrs.text))

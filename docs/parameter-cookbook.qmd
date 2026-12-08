@@ -23,29 +23,54 @@ This page provides practical guidance for the most important `brdr` parameters.
 
 ## `correction_distance`
 
-- Meaning: technical cleanup tolerance used in post-processing.
+- Location: `AlignerConfig(correction_distance=...)`, default `0.01` (m).
+- Meaning: small technical tolerance used to clean up results (removing
+  slivers and noise with a negative/positive buffer) and in geometric
+  comparisons. It is not the alignment distance (that is the relevant distance).
 - Keep this small relative to your data resolution.
 - If too large, small valid features may be over-smoothed.
 
 ## `mitre_limit`
 
+- Location: `AlignerConfig(mitre_limit=...)`, default `10`.
 - Meaning: controls corner behavior in buffer operations.
 - Higher values keep sharper corners; lower values reduce spikes.
 
+## `diff_metric` and `line_stability_tolerance`
+
+- Location: `AlignerConfig(diff_metric=..., line_stability_tolerance=...)`.
+- `diff_metric` (default `SYMMETRICAL_AREA_CHANGE`): how `predict`/`evaluate`
+  measure the change of the result over the relevant distances, to find the
+  stable stretches. It applies to polygons; lines use
+  `LINE_CHANGE_BETWEEN_DISTANCES` unless a length metric is set, and points
+  always use `TOTAL_DISTANCE`.
+- `line_stability_tolerance` (default `0.5` m): for lines, a result counts as
+  unchanged while it stays within this distance of the first result of the
+  current stable stretch. See
+  [Predict & Evaluate](prediction-and-evaluation.qmd#lines-how-stability-is-measured).
+
 ## `snap_strategy`
 
-- Meaning: controls vertex/edge preference in snapping workflows.
+- Location: `ProcessorConfig(snap_strategy=...)`, default `PREFER_VERTICES`.
+- Meaning: controls vertex/edge preference in snapping workflows:
+  `ONLY_VERTICES`, `PREFER_VERTICES`, `PREFER_ENDS_AND_ANGLES` or
+  `NO_PREFERENCE`.
 - Use strict vertex-based modes when reference vertices are authoritative.
 - Use no-preference mode when edge proximity is equally valid.
 
 ## `od_strategy` (Open Domain)
 
+- Location: `ProcessorConfig(od_strategy=...)`, default `SNAP_ALL_SIDE`.
 - Meaning: defines behavior where no **polygon reference coverage** exists.
 - Practical note: when the reference dataset has only lines/points and no polygonal coverage, open-domain strategy effects are intentionally limited.
 - Choose explicitly based on business semantics:
-  - keep as-is
-  - exclude
-  - snap to virtual/reference boundaries
+  - `EXCLUDE`: leave the open domain out of the result
+  - `AS_IS`: keep the open-domain part unchanged
+  - `SNAP_INNER_SIDE`, `SNAP_ALL_SIDE`: align the open-domain part to the
+    reference boundaries (inner side only, or all sides)
+  - `SNAP_PREFER_VERTICES`, `SNAP_PREFER_ENDS_AND_ANGLES`,
+    `SNAP_NO_PREFERENCE`, `SNAP_ONLY_VERTICES`: snap the open-domain part with
+    the matching snap strategy
 
 ## `processing_area`
 
@@ -53,13 +78,12 @@ This page provides practical guidance for the most important `brdr` parameters.
 - Meaning: limit active alignment to the intersecting portion of each thematic geometry.
 - Default: `None` (no scope limitation; existing behavior).
 - Behavior:
-  - inside scope: processed/aligned result is committed
-  - outside scope: original geometry is reattached unchanged
-- Practical note: reference candidate preselection is buffered around the scoped
-  geometry part, so reference boundaries just outside the scope can still affect
-  the aligned result inside the scope. The committed result is clipped back to
-  `processing_area`, so those nearby boundaries do not introduce out-of-scope
-  geometry changes.
+  - inside the area: the aligned result, equal to what a full run gives there
+    (the processor sees the area plus a context band, with the reference
+    polygons crossing the area boundary taken whole)
+  - outside the area: the original geometry, unchanged
+  - lines: reconnected at the area boundary (ends moved together within
+    `correction_distance`, otherwise a short connector along the boundary)
 
 ## Directed network parameters
 
@@ -87,11 +111,57 @@ Practical rule:
 ## Performance notes
 
 - `brdr` reuses reference candidates per thematic geometry across multiple relevant distances.
-- When `processing_area` is used, preselection runs around the scoped geometry
-  part (plus distance buffer), reducing unnecessary reference checks for
-  out-of-scope regions while preserving the original geometry outside the scope.
+- When `processing_area` is used, the processor queries the references for the
+  area plus its context band itself (no preselection per geometry).
 - `evaluate(...)` includes caching for repeated observation comparisons on identical predicted geometries.
 - These optimizations are transparent; no extra configuration is needed besides optional profiling.
+
+## All parameters
+
+Generated from the docstrings of `brdr.configs`; `brdr config show` prints the
+same list, and `brdr config init` writes it as a commented YAML file.
+
+### `ProcessorConfig` (`processor:` in the YAML file)
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `multi_as_single_modus` | `True` | Modus to handle multipolygons. If True, input multipolygons are split into single polygons for processing and merged back afterward. If False, multipolygons are processed as a single unit. |
+| `max_outer_buffer` | `50` | Buffer size used to define the outer processing band around thematic geometry. |
+| `od_strategy` | `'SNAP_ALL_SIDE'` | The strategy used to determine how to handle information outside the reference polygons (Open Domain). For datasets without polygonal reference coverage (only lines/points), open-domain effects are limited. |
+| `threshold_overlap_percentage` | `50` | Threshold (%) to determine if a reference polygon should be included when no relevant intersections or differences exist. If set to -1, the original border is returned in such cases. |
+| `threshold_exclusion_area` | `0` | Area in square meters ($m^2$) below which candidate reference polygons are excluded from processing. |
+| `threshold_exclusion_percentage` | `0` | Overlap percentage below which candidate reference polygons are excluded. |
+| `threshold_inclusion_percentage` | `100` | Percentage threshold above which a reference polygon is automatically included in the alignment process. |
+| `buffer_multiplication_factor` | `1.01` | Factor used to buffer thematic objects when searching for reference borders (buffer = factor * relevant_distance). |
+| `threshold_circle_ratio` | `0.98` | Threshold to exclude circular geometries based on the Polsby-Popper algorithm (where 1.0 is a perfect circle). |
+| `snap_strategy` | `'PREFER_VERTICES'` | The primary strategy used for snapping geometry vertices to the reference. When alignment is done by 'SnapGeometryProcessor', This strategy will be applied |
+| `snap_max_segment_length` | `2` | The maximum segment length allowed during the snapping process. When alignment is done by 'SnapGeometryProcessor', the input geometry (line, linear ring,...) will be split up by default in parts of max X meter |
+| `angle_threshold_degrees` | `120.0` | Angle threshold used by `SnapStrategy.PREFER_ENDS_AND_ANGLES`. Vertices with an interior angle smaller than or equal to this threshold are considered angle-priority vertices. |
+| `max_anchor_distance` | `100.0` | Maximum spacing (meters) for periodic anchor points on long, mostly straight thematic lines in AnchorGeometryProcessor. |
+| `network_use_directed_graph` | `False` | If True, the NetworkGeometryProcessor builds a directed graph and can enforce one-way constraints from reference feature attributes. |
+| `network_graph_backend` | `'auto'` | Graph backend for path searches in network-style processing: "auto", "rustworkx" or "networkx". "auto" uses `rustworkx` when it is installed and falls back to `networkx` otherwise (e.g. in WebAssembly/Pyodide). An explicit "rustworkx" that is not installed also falls back to `networkx`, with a warning. Both backends give the same results. |
+| `network_oneway_field` | `'oneway'` | Attribute name used on reference features to indicate one-way behavior. |
+| `network_oneway_forward_values` | `('yes', '1', 'true', 'forward')` | Case-insensitive values interpreted as one-way in feature line direction. |
+| `network_oneway_reverse_values` | `('-1', 'reverse', 'backward')` | Case-insensitive values interpreted as one-way against feature line direction. |
+| `network_allow_connector_edges_when_directed` | `True` | If True, synthetic connector edges remain enabled in directed mode. |
+| `network_directed_connector_penalty_factor` | `10.0` | Multiplier applied to connector edge lengths in directed mode. |
+| `partial_snapping` | `False` | Whether to allow snapping of individual segments rather than the entire geometry. |
+| `partial_snap_strategy` | `'PREFER_VERTICES'` | The strategy used specifically for partial snapping operations. When snapping of partial geometries (geom_x) is executed, This strategy will be applied. |
+| `partial_snap_max_segment_length` | `2` | The maximum segment length allowed during partial snapping. When real snapping of vertices is used, the input geometry will be split up by default in parts of max X meter |
+| `area_limit` | `None` | Maximum area (m²) of a thematic geometry. A larger geometry is not processed: a warning is logged and its result is None (in `evaluate` it gets `Evaluation.TO_CHECK_NO_PREDICTION`). |
+
+### `AlignerConfig` (`aligner:` in the YAML file)
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `correction_distance` | `0.01` | Small technical tolerance (m) used to clean up results (removing slivers and noise with a negative/positive buffer) and in geometric comparisons. Not the alignment distance (that is the relevant distance). |
+| `diff_metric` | `'SYMMETRICAL_AREA_CHANGE'` | The metric used in `predict`/`evaluate` to measure the difference between the original geometry and the result at each relevant distance. Applies to polygons; lines use `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES` unless a length metric is set, and points always use `DiffMetric.TOTAL_DISTANCE`. |
+| `mitre_limit` | `10` | The miter ratio limit for buffering. Controls the maximum length of join corners to prevent spikes in sharp angles. Corners exceeding this ratio are beveled. |
+| `max_workers` | `None` | The maximum number of parallel worker threads. If None, Python's default for a thread pool is used; -1 processes serially (no threads). |
+| `log_metadata` | `False` | If True, detailed metadata about the alignment process will be added to ProcessResult |
+| `add_observations` | `False` | If True, observations of the resulting geometry are added to metadata. |
+| `profile_performance` | `False` | If True, collect lightweight runtime metrics during processing. |
+| `line_stability_tolerance` | `0.5` | Tolerance (in CRS units) used to detect stable predictions for lines (`DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`): each result is compared with the first result of the current stable stretch, and counts as unchanged while it stays within this distance of it. |
 
 ## Related
 

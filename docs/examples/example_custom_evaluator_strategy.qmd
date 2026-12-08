@@ -10,7 +10,7 @@ format:
 jupyter: python3
 ---
 # Custom Evaluator Strategy
-This example extends [AlignerEvaluator](../reference/Aligner.evaluate.qmd) and injects the evaluator into [Aligner](../reference/Aligner.qmd).
+This example extends [AlignerEvaluator](../reference/AlignerEvaluator.qmd) and injects the evaluator into [Aligner](../reference/Aligner.qmd).
 
 ## What you learn
 1. How to subclass the default evaluator.

@@ -20,18 +20,26 @@ def get_collection_oe_objects(
     crs=BE_DEFAULT_CRS,
 ):
     """
-    Fetches GeoJSON data for designated heritage objects (aanduidingsobjecten) within
-    a bounding box.
+    Fetches GeoJSON data for heritage objects of Onroerend Erfgoed
+    (aanduidingsobjecten or erfgoedobjecten), filtered by object ids or by a
+    bounding box.
 
-    This function retrieves information about aanduidingsobjecten from the Flemish
-    Mercator public WFS service using a bounding box (bbox) as a filter. The bbox should
-    be provided in the format "xmin,ymin,xmax,ymax" (EPSG:31370 projection).
+    This function retrieves the objects from the Flemish Mercator public WFS
+    service.
 
     Args:
-        bbox (str): A comma-separated string representing the bounding box in EPSG:31370
-                   projection (e.g., "100000,500000,200000,600000").
-        limit (int, optional): The maximum number of features to retrieve per request.
-                              Defaults to 1000.
+        oetype (OEType, optional): Type of object: OEType.AO
+            (aanduidingsobjecten, default) or OEType.EO (erfgoedobjecten).
+        objectids (list, optional): Ids of the objects to retrieve.
+        bbox (str, optional): A comma-separated string "xmin,ymin,xmax,ymax"
+            in `crs` (e.g., "650000,650000,660000,660000").
+        limit (int, optional): The maximum number of features to retrieve per
+            request. Defaults to DOWNLOAD_LIMIT.
+        partition (int, optional): Grid cell size (m) used to split the
+            area into separate requests; < 1 (default -1) disables the
+            splitting.
+        crs (str, optional): CRS of the bbox and the result. Defaults to
+            BE_DEFAULT_CRS (EPSG:3812).
 
     Returns:
         dict: A dictionary containing the retrieved GeoJSON feature collection. This

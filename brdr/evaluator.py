@@ -564,7 +564,8 @@ class AlignerEvaluator(BaseEvaluator):
             props = {}
         if theme_id not in process_results_evaluated:
             process_results_evaluated[theme_id] = {}
-        if relevant_distance not in process_results_evaluated[theme_id]:
+        # Also replaces a None result (processing failed for this feature).
+        if process_results_evaluated[theme_id].get(relevant_distance) is None:
             process_results_evaluated[theme_id][relevant_distance] = {
                 "result": original_geometry,
                 "properties": {},

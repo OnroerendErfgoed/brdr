@@ -285,7 +285,7 @@ def get_false_positive_grb_parcels_dataframe(
 
         except Exception as e:
             if key is None:
-                raise KeyError(f"Error - No key found")
+                raise KeyError("Error - No key found")
             metrics["failed_ids"].append(key)
             print(f"Error processing feature {key}: {e}")
             dict_prediction_wkt[key] = GeometryCollection().wkt
@@ -357,7 +357,8 @@ def export_wkt_columns_to_geojson(
     path : str or Path
         The directory where the GeoJSON files will be saved.
     crs : str, optional
-        The coordinate reference system for the GeoJSON.
+        The coordinate reference system for the GeoJSON. Defaults to
+        GRB_DEFAULT_CRS (EPSG:3812).
     """
     output_path = Path(path)
     output_path.mkdir(parents=True, exist_ok=True)

@@ -41,17 +41,24 @@ brdr align \
 ```
 
 Each run prints a small JSON summary (feature count, the distances
-processed, and a count per `ProcessRemark`) in addition to writing the full
-result as GeoJSON (default) or GeoPackage (`--format gpkg`) files.
-`actualize-grb` prints a feature count and a count per `Evaluation` label
-instead, matching its evaluated-predictions-only output.
+processed, the number of results, a count per `ProcessRemark` and, for
+`evaluate`, a count per `Evaluation` label) in addition to writing the full
+result as GeoJSON (default, one file per result geometry: `align_result.geojson`,
+`align_result_diff.geojson`, ...) or GeoPackage (`--format gpkg`: one file,
+one layer per result geometry). `actualize-grb` prints a feature count and a
+count per `Evaluation` label.
+
+The output keeps the original thematic attributes (`--no-attributes` to leave
+them out); `--metadata` adds the alignment metadata (`brdr_metadata`).
+Errors such as a missing file, an unknown reference source or a failing web
+service are reported as a short `Error: ...` message (exit code 1).
 
 ## Commands
 
 ### `brdr align`
 
-Runs `Aligner.process(...)` across one or more relevant distances. Key
-options:
+Runs `Aligner.process(...)` across one or more relevant distances and
+exports the result of every distance. Options:
 
 | Option | Description |
 | --- | --- |
@@ -60,43 +67,48 @@ options:
 | `--relevant-distances` | Comma-separated distances in meters, e.g. `1,2,5`. |
 | `--crs` | **Required.** CRS of the input data, e.g. `EPSG:3812` (Lambert 2008) or `EPSG:31370` (Lambert72). No reprojection is done. |
 | `--thematic-ids` | Comma-separated thematic ids to process (default: all). |
+| `--id-property` | Thematic GeoJSON property with the feature id (default `id`). |
+| `--reference-id-property` | Reference GeoJSON property with the feature id (default `id`; ignored by sources with their own id, e.g. GRB). |
 | `--processor` | Processor class to use, see below (default `aligner`). |
 | `--config` | YAML file with `processor`/`aligner` sections (see `brdr config init`). |
+| `--partition` | Grid cell size (m) used to split the area into separate requests to web-service reference sources (default `1000`). |
+| `--attributes/--no-attributes` | Keep the original thematic attributes in the output (default: keep). |
+| `--metadata` | Add the alignment metadata (`brdr_metadata`) to the output. |
 | `--output` / `-o` | Output directory (default `output/`). |
-| `--format` | `geojson` (default, one file per result type) or `gpkg` (one file, one layer per result type). |
-| `--result-type` | Which `AlignerResultType` to export (default `processresults`). |
+| `--format` | `geojson` (default, one file per result geometry) or `gpkg` (one file, one layer per result geometry). |
 
 ### `brdr predict`
 
-Runs `Aligner.predict(...)` instead of `process(...)`: analyzes stability
-across a distance series and assigns a prediction score, rather than just
-aligning at the given distance(s). `--relevant-distances` is optional here;
-omitting it uses `Aligner.predict`'s own 0.0-3.0m/0.1m default range.
-Otherwise accepts the same `--thematic`/`--reference`/`--crs`/`--thematic-ids`/
-`--processor`/`--config` options as `align`, and always exports
-`processresults`.
+Runs `Aligner.predict(...)` instead of `process(...)`: aligns over a range
+of distances and keeps the results that stay stable, each with a prediction
+score (`brdr_prediction_score`, `brdr_stability`). `--relevant-distances` is
+optional here; omitting it uses 0.0-3.0 m in 0.1 m steps. Accepts the same
+options as `align`, plus `--result-type`: `predictions` (default, only the
+stable candidates) or `processresults` (the result of every distance).
 
 ### `brdr evaluate`
 
-Runs `Aligner.evaluate(...)`, exporting `evaluated_predictions`. Accepts the
-same `--thematic`/`--reference`/`--crs`/`--thematic-ids`/`--processor`/`--config`
-options as `align`/`predict`, plus:
+Runs `Aligner.evaluate(...)`, exporting `evaluated_predictions`: every
+candidate gets an evaluation label (`brdr_evaluation`). Accepts the same
+options as `align`, plus:
 
 | Option | Description |
 | --- | --- |
 | `--full-reference-strategy` | How strongly full-reference matches are preferred. |
 | `--prediction-strategy` | `all` (keep every candidate), `best` (keep only the top-scoring one) or `original` (keep the original geometry when multiple candidates are found) — maps to `Aligner.evaluate`'s `max_predictions`/`multi_to_best_prediction`. |
 
-`--relevant-distances` is optional here too; omitting it uses
-`Aligner.evaluate`'s own 0.0-3.0m default range.
+`--relevant-distances` is optional here too; omitting it uses 0.0-3.0 m in
+0.1 m steps.
 
 ### `brdr actualize-grb`
 
-Wraps `brdr.be.grb.grb.update_featurecollection_to_actual_grb` — re-evaluates
-a previous brdr result (a thematic GeoJSON carrying its alignment
-observation, e.g. the output of `align`/`evaluate` with `--add-metadata`-style
-enrichment) against the *current* Flemish GRB, to detect and realign
-features affected by reference updates since the last run:
+Wraps `brdr.be.grb.grb.update_featurecollection_to_actual_grb`: re-evaluates
+a previous brdr result against the *current* Flemish GRB, to detect and
+realign the features affected by GRB updates since their last alignment.
+The input is a GeoJSON whose features carry their alignment observation (with
+its `last_version_date`) in `--metadata-field`. Only the features affected by
+GRB changes since the earliest of those dates are re-evaluated; when a feature
+has no date, all features are.
 
 ```bash
 brdr actualize-grb \
@@ -106,11 +118,13 @@ brdr actualize-grb \
   --output output/
 ```
 
-Key options: `--grb-type` (default `ADP`), `--metadata-field` (the attribute
-holding the existing alignment observation), `--max-distance` (search range
-in meters, default `2.0`), `--prediction-strategy`,
-`--full-reference-strategy`, `--attributes/--no-attributes`. Needs network
-access to the GRB service.
+Options: `--grb-type` (default `ADP`), `--metadata-field` (the attribute
+holding the existing alignment observation, default `brdr_metadata`),
+`--max-distance` (search range in meters, default `2.0`),
+`--prediction-strategy`, `--full-reference-strategy`, `--crs` (default
+`EPSG:3812`; use `EPSG:31370` for Lambert72 data), `--id-property`,
+`--id-theme-fieldname`, `--attributes/--no-attributes`, `--max-workers`,
+`--output` and `--format`. Needs network access to the GRB service.
 
 ### `brdr sources`
 
@@ -129,7 +143,8 @@ Lists the `--reference` prefixes understood by `align`/`predict`/`evaluate`:
   `buildings`, `landuse` or `streets`.
 
 All of these except `geojson:` require network access, and the spatial
-extent is derived from the thematic data (which must be resolved first).
+extent is derived from the thematic data. `grb:` and `grb-fiscal:` only work
+with `--crs EPSG:31370` or `EPSG:3812`.
 This list mirrors every reference kind the
 [brdrQ QGIS plugin](https://github.com/OnroerendErfgoed/brdrQ) offers. A WFS
 or OGC API Features endpoint, or custom OSM tags, are still fully usable
@@ -160,9 +175,10 @@ brdr config init my-config.yaml
 brdr config show
 ```
 
-Edit the generated file and pass it to `align`/`evaluate` with `--config
-my-config.yaml`. Enum fields (e.g. `od_strategy`) are written and read by
-their member name (e.g. `SNAP_ALL_SIDE`), matching `brdr.enums`.
+Edit the generated file and pass it to `align`/`predict`/`evaluate` with
+`--config my-config.yaml`. Enum fields (e.g. `od_strategy`) are written and
+read by their member name (e.g. `SNAP_ALL_SIDE`), matching `brdr.enums`. An
+unknown field or section (e.g. a typo) is reported as an error.
 
 ## Using the same operations from Python
 
@@ -176,6 +192,7 @@ run = run_alignment(
     "thematic.geojson",
     "geojson:reference.geojson",
     relevant_distances=[1, 2, 5],
+    crs="EPSG:3812",
 )
 run.save("output/")
 print(run.summarize())

@@ -381,6 +381,7 @@ def test_run_grb_actualisation(tmp_path, callback_grb_response):
         str(path),
         id_property="theme_identifier",
         base_metadata_field="brdr_base_formula",
+        crs="EPSG:31370",
     )
 
     for feature in featurecollections["result"]["features"]:
@@ -389,3 +390,9 @@ def test_run_grb_actualisation(tmp_path, callback_grb_response):
     summary = summarize_grb_actualisation(featurecollections)
     assert summary["feature_count"] == 1
     assert sum(summary["evaluations"].values()) == 1
+
+
+def test_resolve_reference_loader_be_cadastral_rejects_suffix():
+    aligner = Aligner(crs="EPSG:3812")
+    with pytest.raises(UnknownReferenceSourceError, match="no suffix"):
+        resolve_reference_loader("be-cadastral:foo", aligner)

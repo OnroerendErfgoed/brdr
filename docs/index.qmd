@@ -10,6 +10,7 @@ A Python library for aligning thematic geometries (OGC Simple Features) to refer
 - [Getting started](getting-started.qmd)
 - [Predict & evaluate stable alignments](prediction-and-evaluation.qmd)
 - [How-to recipes](how-to.qmd)
+- [Data in & out](data-guide.qmd)
 - [Command-line interface](cli.qmd)
 - [MCP server](mcp.qmd)
 - [Processor selection](processor-selection.qmd)
@@ -74,11 +75,14 @@ no-network example of exactly this.
 
 ## Installation
 
-Install from PyPI:
+Install from PyPI (Python 3.11 to 3.15):
 
 ```bash
 pip install brdr
 ```
+
+Optional extras: `viz` (matplotlib/Pillow for the visualisation functions),
+`parquet` (pyarrow for Parquet export), `cli` and `mcp` (see below).
 
 An optional command-line interface is available via the `cli` extra
 (`pip install brdr[cli]`); see the [CLI documentation](cli.qmd).

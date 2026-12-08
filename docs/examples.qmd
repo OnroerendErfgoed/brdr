@@ -14,7 +14,7 @@ This page groups practical `brdr` examples from basic alignment to advanced work
 
 How to use these examples:
 
-1. Start with **Get Started** to understand the standard `Aligner` flow.
+1. Start with [Getting Started](getting-started.qmd) to understand the standard `Aligner` flow.
 2. Use [How-to Recipes](how-to.qmd) when you want to start from a functional use case.
 3. Continue with **Loader** examples to connect your own data sources.
 4. Use **Prediction** and **Evaluation** once your processing pipeline is stable.

@@ -276,7 +276,82 @@ def test_actualize_grb_with_inline_geojson(callback_grb_response):
             "thematic": base_result,
             "id_property": "theme_identifier",
             "metadata_field": "brdr_base_formula",
+            "crs": "EPSG:31370",
         },
     )
     assert payload["summary"]["feature_count"] == 1
     assert "result" in payload["geojson"]
+
+
+def _schema(tool_name):
+    tools = asyncio.run(mcp.list_tools())
+    return next(t for t in tools if t.name == tool_name).input_schema
+
+
+def test_tool_schemas_require_crs_and_describe_every_parameter():
+    for name in ("align_geometry", "predict_alignment", "evaluate_alignment"):
+        schema = _schema(name)
+        assert "crs" in schema["required"]
+        for prop, spec in schema["properties"].items():
+            assert spec.get("description"), f"{name}.{prop} has no description"
+
+
+def test_include_is_restricted_to_result_geometries():
+    with pytest.raises(ToolError):
+        call_tool(
+            "align_geometry",
+            {
+                "crs": "EPSG:31370",
+                "thematic": THEMATIC_FC,
+                "reference": REFERENCE_FC,
+                "relevant_distances": [1.0],
+                "include": ["bogus"],
+            },
+        )
+
+
+def test_predict_alignment_returns_predictions_by_default():
+    args = {
+        "crs": "EPSG:31370",
+        "thematic": THEMATIC_FC,
+        "reference": REFERENCE_FC,
+        "include": ["result"],
+    }
+    predictions, _ = call_tool("predict_alignment", args)
+    everything, _ = call_tool(
+        "predict_alignment", {**args, "result_type": "processresults"}
+    )
+    n_pred = len(predictions["geojson"]["result"]["features"])
+    n_all = len(everything["geojson"]["result"]["features"])
+    assert 0 < n_pred < n_all
+
+
+def test_evaluate_alignment_summary_counts_evaluations():
+    payload, _ = call_tool(
+        "evaluate_alignment",
+        {
+            "crs": "EPSG:31370",
+            "thematic": THEMATIC_FC,
+            "reference": REFERENCE_FC,
+            "relevant_distances": [0, 0.5, 1.0],
+        },
+    )
+    assert sum(payload["summary"]["evaluations"].values()) >= 1
+
+
+def test_aligner_config_typo_raises_tool_error():
+    with pytest.raises(ToolError, match="line_stabilty_tolerance"):
+        call_tool(
+            "align_geometry",
+            {
+                "crs": "EPSG:31370",
+                "thematic": THEMATIC_FC,
+                "reference": REFERENCE_FC,
+                "relevant_distances": [1.0],
+                "aligner_config": {"line_stabilty_tolerance": 1.0},
+            },
+        )
+
+
+def test_actualize_grb_accepts_max_workers():
+    assert "max_workers" in _schema("actualize_grb")["properties"]

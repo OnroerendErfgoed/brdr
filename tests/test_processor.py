@@ -61,7 +61,6 @@ class TestProcessor(unittest.TestCase):
         result = processor._process_with_processing_area(
             input_geometry=input_geometry,
             processing_area=processing_area,
-            reference_union=GeometryCollection(),
             relevant_distance=1.0,
             mitre_limit=10.0,
             correction_distance=0.01,
@@ -89,7 +88,6 @@ class TestProcessor(unittest.TestCase):
             result = processor._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=GeometryCollection(),
                 relevant_distance=1.0,
                 mitre_limit=10.0,
                 correction_distance=0.01,
@@ -115,7 +113,6 @@ class TestProcessor(unittest.TestCase):
         result = processor._process_with_processing_area(
             input_geometry=input_geometry,
             processing_area=processing_area,
-            reference_union=GeometryCollection(),
             relevant_distance=1.0,
             mitre_limit=10.0,
             correction_distance=0.01,

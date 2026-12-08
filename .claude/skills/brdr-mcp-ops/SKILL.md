@@ -36,6 +36,14 @@ Both accept, interchangeably:
   (`buildings`/`landuse`/`streets` presets). Call `list_reference_sources`
   if unsure which prefix applies, rather than guessing one.
 
+**`crs` is required** on `align_geometry`/`predict_alignment`/
+`evaluate_alignment`: the CRS the data is in, e.g. `"EPSG:3812"` (Belgian
+Lambert 2008) or `"EPSG:31370"` (Lambert72). brdr does not reproject, so
+pass the CRS of the coordinates you have (Lambert72 coordinates look like
+x 20 000-260 000, Lambert 2008 like x 520 000-760 000); ask the user if it
+is unclear. `actualize_grb` defaults to `"EPSG:3812"`; pass `"EPSG:31370"`
+for Lambert72 data. GRB sources only work with these two.
+
 `processor` takes a friendly name (`aligner` (default), `dieussaert`,
 `snap`, `network`, `anchor`, `topology`, `directed-network`,
 `directed-anchor`) -- call `list_processors` to confirm the exact spelling
@@ -44,14 +52,24 @@ objects with the same fields as `brdr`'s `ProcessorConfig`/`AlignerConfig`
 (e.g. `{"od_strategy": "EXCLUDE"}`) -- call `describe_config` to see every
 available field, its default, and its meaning before guessing a value.
 
+Output options: `attributes` (default `true`) keeps the original thematic
+attributes; `metadata` (default `false`) adds `brdr_metadata`.
+`predict_alignment` returns only the stable candidates by default
+(`result_type="processresults"` for the result of every distance).
+
 ## Reading the response
 
-`align_geometry`/`predict_alignment`/`evaluate_alignment`/`actualize_grb`
-all return:
+`align_geometry`/`predict_alignment`/`evaluate_alignment` return:
 
 ```jsonc
 {
-  "summary": { "thematic_feature_count": 1, "relevant_distances": [...], "remarks": {...} },
+  "summary": {
+    "thematic_feature_count": 1,
+    "relevant_distances": [...],
+    "result_count": 2,
+    "remarks": {...},
+    "evaluations": {...}   // evaluate_alignment only
+  },
   "geojson": {
     "result": { "type": "FeatureCollection", "...": "..." },
     "result_diff_plus": { "...": "..." },
@@ -60,10 +78,16 @@ all return:
 }
 ```
 
+`actualize_grb` returns the same `geojson`, with a summary of
+`feature_count` and `evaluations` (count per label).
+
 - Read `summary` first -- it's small and tells you at a glance how many
   features were processed and what happened (`remarks`/`evaluations` counts
   per label, e.g. `"resulting geometry equal to original geometry"` means
   nothing changed for that feature).
+- Per feature: `predict_alignment` candidates carry `brdr_prediction_score`
+  and `brdr_stability`; `evaluate_alignment` results carry `brdr_evaluation`
+  (`TO_CHECK_*` means manual review is advised) and `brdr_prediction_score`.
 - `geojson` only includes `result`/`result_diff_plus`/`result_diff_min` by
   default. Pass `include: [...]` (also available:
   `result_diff`, `result_relevant_intersection`, `result_relevant_diff`) if

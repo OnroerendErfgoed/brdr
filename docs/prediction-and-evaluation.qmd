@@ -36,10 +36,7 @@ aligner.load_thematic_data(
     DictLoader({"t1": geom_from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
 )
 aligner.load_reference_data(
-    DictLoader(
-        {"r1": geom_from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))")},
-        is_reference=True,
-    )
+    DictLoader({"r1": geom_from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))")})
 )
 
 distances = list(np.arange(0, 3.1, 0.1).round(2))
@@ -124,10 +121,13 @@ of the cumulative change since the first distance, flat where the aligned
 line stays the same, and never going down.
 
 ```python
+from brdr.aligner import Aligner
 from brdr.configs import AlignerConfig
+from brdr.configs import ProcessorConfig
+from brdr.processor import NetworkGeometryProcessor
 
 config = AlignerConfig(line_stability_tolerance=0.3)  # stricter for precise data
-aligner = Aligner(crs="EPSG:31370", config=config, processor=NetworkGeometryProcessor())
+aligner = Aligner(crs="EPSG:31370", config=config, processor=NetworkGeometryProcessor(ProcessorConfig()))
 ```
 
 An explicitly configured *length* metric (e.g.

@@ -55,7 +55,11 @@ if __name__ == "__main__":
         aligner=aligner, result_type=AlignerResultType.PREDICTIONS
     )
 
-    geojson_results = aligner_result.to_geojson(include_metadata=False, aligner=aligner)
+    geojson_results = aligner_result.to_geojson(
+        aligner=aligner,
+        result_type=AlignerResultType.PREDICTIONS,
+        include_metadata=False,
+    )
     diffs_dict = aligner.get_difference_metrics_for_thematic_data(
         dict_processresults=aligner_result.results, thematic_data=aligner.thematic_data
     )

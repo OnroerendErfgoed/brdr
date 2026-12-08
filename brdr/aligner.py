@@ -13,7 +13,6 @@ from typing import Dict
 from typing import Iterable
 from typing import List
 from typing import Optional
-from typing import TYPE_CHECKING
 from typing import Union
 
 import geopandas as gpd
@@ -48,7 +47,6 @@ from brdr.descriptor import AlignerDescriptor
 from brdr.descriptor import BaseDescriptor
 from brdr.enums import AlignerResultType
 from brdr.enums import DiffMetric
-from brdr.enums import Evaluation
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import ProcessRemark
 from brdr.evaluator import AlignerEvaluator
@@ -85,9 +83,6 @@ from brdr.utils import _require_pyarrow
 from brdr.utils import _warn_deprecated
 
 ###################
-
-if TYPE_CHECKING:
-    from brdr.aligner import Aligner
 
 
 class _PerfCollector:
@@ -536,6 +531,7 @@ class AlignerResult:
         include_geometry: bool = True,
         add_metadata: bool = False,
         add_original_attributes: bool = False,
+        include_metadata: bool | None = None,
     ) -> "gpd.GeoDataFrame":
         """
         Export processed results as a GeoDataFrame.
@@ -556,7 +552,12 @@ class AlignerResult:
             Include BRDR metadata columns when available.
         add_original_attributes : bool, optional
             Include original thematic properties.
+        include_metadata : bool, optional
+            Same as `add_metadata` (the name used by the other exports); when
+            given, it takes precedence.
         """
+        if include_metadata is not None:
+            add_metadata = include_metadata
         gdf = self._results_geodataframe(
             aligner=aligner,
             result_type=result_type,
@@ -797,9 +798,16 @@ class AlignerResult:
 
         Supported formats: ``gdf``, ``geojson``, ``json``, ``parquet``, ``gpkg``.
         ``geometry`` selects the result geometry for ``geojson``/``json``
-        (see ``to_geojson``).
+        (see ``to_geojson``). ``crs`` is only supported for ``gdf``: the
+        returned GeoDataFrame is reprojected on explicit request (the
+        alignment itself never reprojects).
         """
         fmt = (format or "").lower()
+        if crs is not None and fmt != "gdf":
+            raise ValueError(
+                "export(crs=...) is only supported for format='gdf'; brdr "
+                "writes files in the CRS of the Aligner."
+            )
         if fmt == "gdf":
             gdf = self.to_gdf(
                 aligner=aligner,
@@ -1001,16 +1009,16 @@ class Aligner:
         Strategy used to enrich process results with observations and metadata.
     correction_distance : float
         Distance used in buffer operations to remove slivers (technical correction).
-    mitre_limit : int
+    mitre_limit : float
         Parameter for the buffer operation to control the maximum length of join corners.
     max_workers : int, optional
         The maximum number of workers for parallel execution (ThreadPoolExecutor).
-    crs : str
-        The Coordinate Reference System (CRS) being used (bv. 'EPSG:31370').
+    crs : pyproj.CRS
+        The Coordinate Reference System of the data (e.g. EPSG:3812).
     name_thematic_id : str
         Name of the identifier field for thematic data.
     diff_metric : DiffMetric
-        The metric used to measure differences between geometries (bv. area change).
+        The metric used to measure differences between geometries (e.g. area change).
     reference_data : AlignerFeatureCollection, optional
         Loaded collection of reference features.
     thematic_data : AlignerFeatureCollection, optional
@@ -1336,7 +1344,11 @@ class Aligner:
             reference_candidates = None
             reference_elements_candidates = None
             reference_union_candidates = None
-            if len(relevant_distances) > 1:
+            # With a processing area the processor works on the area plus a
+            # context band (including whole nearby reference polygons), which
+            # a preselection based on the geometry could miss: let the
+            # processor query the references itself.
+            if len(relevant_distances) > 1 and processing_area_valid is None:
                 t_pre = time.perf_counter()
                 try:
                     factor = self.processor.config.buffer_multiplication_factor
@@ -1345,14 +1357,9 @@ class Aligner:
                     factor = 1.01
                     outer_buffer = 0
                 max_rd = max(relevant_distances)
-                preselect_geom = geom
-                if processing_area_valid is not None:
-                    preselect_geom = ensure_valid(
-                        safe_intersection(geom, processing_area_valid)
-                    )
-                if preselect_geom is not None and not preselect_geom.is_empty:
+                if geom is not None and not geom.is_empty:
                     search_geom = buffer_pos(
-                        preselect_geom,
+                        geom,
                         max_rd * factor + outer_buffer,
                         self.mitre_limit,
                     )
@@ -1373,15 +1380,14 @@ class Aligner:
                             )
                         )
                     # Same for the local reference union.
-                    if processing_area_valid is None:
-                        reference_union_candidates = (
-                            self.processor.preselect_reference_union(
-                                self.reference_data,
-                                geom,
-                                max_rd,
-                                self.correction_distance,
-                            )
+                    reference_union_candidates = (
+                        self.processor.preselect_reference_union(
+                            self.reference_data,
+                            geom,
+                            max_rd,
+                            self.correction_distance,
                         )
+                    )
                 if perf_collector is not None:
                     perf_collector.add(
                         "aligner.process.reference_preselection",
@@ -1392,6 +1398,14 @@ class Aligner:
                 reference_elements_candidates,
                 reference_union_candidates,
             )
+
+        def process_failed(thematic_id, rd, error: ValueError):
+            # Same handling in serial and threaded runs: warn and keep None.
+            self.logger.feedback_warning(
+                f"error for thematic id {str(thematic_id)} processed with "
+                f"relevant distance (m) {rd}: {error}"
+            )
+            process_results[thematic_id][rd] = None
 
         def run_process(executor: ThreadPoolExecutor = None):
             ids = list(thematic_ids)
@@ -1440,12 +1454,7 @@ class Aligner:
                                 reference_union_candidates,
                             )
                     except ValueError as e:
-                        self.logger.feedback_warning(
-                            f"error for thematic id {str(thematic_id)} processed with "
-                            f"relevant distances (m) [{str(relevant_distances)}]"
-                        )
-                        process_results[thematic_id][rd] = None
-                        self.logger.feedback_warning(str(e))
+                        process_failed(thematic_id, rd, e)
 
         if max_workers == -1:
             run_process()
@@ -1456,7 +1465,10 @@ class Aligner:
                 future_to_key = {future: key_rd for key_rd, future in futures.items()}
                 for future in as_completed(future_to_key):
                     key, rd = future_to_key[future]
-                    process_results[key][rd] = future.result()
+                    try:
+                        process_results[key][rd] = future.result()
+                    except ValueError as e:
+                        process_failed(key, rd, e)
 
         self.logger.feedback_info(
             "End of processing series: " + str(relevant_distances)
@@ -1648,23 +1660,6 @@ class Aligner:
             processing_area=processing_area,
         )
 
-    def _update_evaluation_with_original(
-        self,
-        metadata_field: str,
-        original_geometry: BaseGeometry,
-        process_results_evaluated,
-        theme_id: str | int,
-        evaluation: Evaluation,
-    ) -> Any:
-        return self.evaluator.update_evaluation_with_original(
-            aligner=self,
-            metadata_field=metadata_field,
-            original_geometry=original_geometry,
-            process_results_evaluated=process_results_evaluated,
-            theme_id=theme_id,
-            evaluation=evaluation,
-        )
-
     def compare_to_reference(
         self, geometry: BaseGeometry, with_geom: bool = False
     ) -> Dict[str, Any]:
@@ -1813,7 +1808,6 @@ class Aligner:
             return float(geom.area)
 
         measure_type = _measure_type_for_geom(geometry)
-        thematic_measure = _measure_value(geometry, measure_type)
 
         dict_observation = {
             "alignment_date": datetime.now().strftime(DATE_FORMAT),
@@ -1845,7 +1839,7 @@ class Aligner:
             geom_intersection = ensure_valid(
                 safe_intersection(geometry, geom_reference)
             )
-            if geom_intersection.is_empty or geom_intersection is None:
+            if geom_intersection is None or geom_intersection.is_empty:
                 continue
             intersected.append(geom_intersection)
 
@@ -1955,7 +1949,7 @@ class Aligner:
         self,
         dict_processresults: Dict[InputId, Dict[float, Optional[ProcessResult]]] = None,
         thematic_data: AlignerFeatureCollection = None,
-        diff_metric: DiffMetric = DiffMetric.SYMMETRICAL_AREA_CHANGE,
+        diff_metric: Optional[DiffMetric] = None,
     ) -> Dict[InputId, Dict[float, float]]:
         """
         Calculates difference metrics for thematic elements across a series of distances.
@@ -1969,14 +1963,13 @@ class Aligner:
         ----------
         dict_processresults : Dict[InputId, Dict[float, Optional[ProcessResult]]], optional
             A nested dictionary where keys are thematic IDs and values are dictionaries
-            mapping relevant distances to `ProcessResult`[] objects.
-            Required if not provided via internal state.
+            mapping relevant distances to `ProcessResult` objects. Required.
         thematic_data : AlignerFeatureCollection, optional
             The collection containing the original thematic geometries.
             Defaults to `self.thematic_data`.
         diff_metric : DiffMetric, optional
-            The metric used to quantify the geometric change.
-            Defaults to `DiffMetric.SYMMETRICAL_AREA_CHANGE`.
+            The metric used to quantify the geometric change. Defaults to the
+            aligner's `diff_metric` (`AlignerConfig.diff_metric`).
 
         Returns
         -------
@@ -1987,17 +1980,13 @@ class Aligner:
         Raises
         ------
         ValueError
-            If `dict_processresults` is not provided and cannot be resolved.
+            If `dict_processresults` is not provided.
 
         Notes
         -----
-        The calculation involves three primary geometric components:
-        1. **Original Geometry**: The thematic feature before alignment.
-        2. **Result Geometry**: The feature after alignment at a specific distance.
-        3. **Reference Union**: The combined geometry of all reference data, used
-           to contextualize the change.
-
-
+        The calculation compares the original geometry with the result geometry
+        at each distance. Only `DiffMetric.REFERENCE_USAGE` also uses the
+        union of the reference data.
 
         ```{mermaid}
         graph LR
@@ -2015,12 +2004,13 @@ class Aligner:
         ... )
         >>> # Get area change for feature 'A' at distance 0.5
         >>> print(metrics['A'][0.5])
-        ```
         """
         if dict_processresults is None:
             raise ValueError("dict_processresults is required")
         if thematic_data is None:
             thematic_data = self.thematic_data
+        if diff_metric is None:
+            diff_metric = self.diff_metric
         diffs = {}
         # Only REFERENCE_USAGE needs the union of the complete reference layer.
         reference_union = (
@@ -2028,11 +2018,13 @@ class Aligner:
             if diff_metric == DiffMetric.REFERENCE_USAGE
             else None
         )
-        for key, feat in thematic_data.features.items():
-            original_geom = feat.geometry
+        for key, dict_processresult in dict_processresults.items():
+            feat = thematic_data.features.get(key)
+            if feat is None:
+                continue
             diffs[key] = get_geometry_difference_metrics_from_processresults(
-                dict_processresult=dict_processresults[key],
-                geom_thematic=original_geom,
+                dict_processresult=dict_processresult,
+                geom_thematic=feat.geometry,
                 reference_union=reference_union,
                 diff_metric=diff_metric,
                 line_stability_tolerance=self.line_stability_tolerance,

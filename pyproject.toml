@@ -40,7 +40,7 @@ dependencies = [
         "pyogrio~=0.12",
 ]
 [project.urls]
-Documentation = "https://github.com/OnroerendErfgoed/brdr/blob/main/README.md"
+Documentation = "https://onroerenderfgoed.github.io/brdr/"
 Repository = "https://github.com/OnroerendErfgoed/brdr"
 Issues = "https://github.com/OnroerendErfgoed/brdr/issues"
 

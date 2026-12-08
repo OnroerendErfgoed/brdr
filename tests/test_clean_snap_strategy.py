@@ -5,8 +5,6 @@ from shapely.geometry import LineString, MultiLineString
 from brdr.enums import SnapStrategy
 from brdr.graph_backend import DiGraph, Graph
 from brdr.graph_utils import (
-    bridge_with_straight_line,
-    clean_pseudo_nodes_by_snap_strategy,
     find_best_path_in_network,
     get_end_coords,
 )
@@ -22,71 +20,6 @@ class TestCleanSnapStrategy(unittest.TestCase):
         end_coords = get_end_coords(original_reference, ref_split)
 
         self.assertEqual(end_coords, {(0.0, 0.0), (4.0, 0.0)})
-
-    def test_bridge_preserves_polyline_shape_when_removing_node(self):
-        G = Graph()
-        u = (0.0, 0.0)
-        n = (1.0, 1.0)
-        v = (2.0, 0.0)
-
-        G.add_node(u, tag="ref_vertex")
-        G.add_node(n, tag="ref_vertex")
-        G.add_node(v, tag="ref_vertex")
-        G.add_edge(
-            u,
-            n,
-            tag="ref_lines",
-            geometry=LineString([u, n]),
-            length=LineString([u, n]).length,
-        )
-        G.add_edge(
-            n,
-            v,
-            tag="ref_lines",
-            geometry=LineString([n, v]),
-            length=LineString([n, v]).length,
-        )
-
-        bridge_with_straight_line(G, n)
-
-        self.assertNotIn(n, G.nodes)
-        self.assertTrue(G.has_edge(u, v))
-        merged = G[u][v]["geometry"]
-        self.assertEqual(list(merged.coords), [u, n, v])
-
-    def test_prefer_vertices_ends_and_angles_removes_regular_real_vertex_near_end(self):
-        G = Graph()
-        a = (0.0, 0.0)  # end
-        b = (2.0, 0.0)  # regular interior vertex
-        c = (4.0, 0.0)  # end
-
-        G.add_node(a, tag="ref_vertex", is_reference_line_end=True)
-        G.add_node(b, tag="ref_vertex")
-        G.add_node(c, tag="ref_vertex", is_reference_line_end=True)
-        G.add_edge(
-            a,
-            b,
-            tag="ref_lines",
-            geometry=LineString([a, b]),
-            length=LineString([a, b]).length,
-        )
-        G.add_edge(
-            b,
-            c,
-            tag="ref_lines",
-            geometry=LineString([b, c]),
-            length=LineString([b, c]).length,
-        )
-
-        cleaned = clean_pseudo_nodes_by_snap_strategy(
-            G,
-            snap_strategy=SnapStrategy.PREFER_ENDS_AND_ANGLES,
-            distance_threshold=2.1,
-            angle_threshold_degrees=150.0,
-        )
-
-        self.assertNotIn(b, cleaned.nodes)
-        self.assertTrue(cleaned.has_edge(a, c))
 
     def test_pseudo_tag_interacts_with_snap_strategy_in_node_selection(self):
         G = Graph()

@@ -24,7 +24,7 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
         if (objectids is None and bbox is None) or (
             objectids is not None and bbox is not None
         ):
-            raise ValueError("Please provide a ID-filter OR a BBOX-filter, not both")
+            raise ValueError("Please provide either an ID-filter or a BBOX-filter")
 
         super().__init__()
         self.objectids = objectids
@@ -50,5 +50,5 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
         self.id_property = id_property
         self.input = dict(collection)
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
-        logging.debug(f"OnroerendErfgoed-objects downloaded")
+        logging.debug("OnroerendErfgoed-objects downloaded")
         return super().load_data()

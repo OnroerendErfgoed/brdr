@@ -22,6 +22,23 @@ from brdr.loader import GeoJsonLoader
 from brdr.logger import Logger
 
 
+def _last_version_date(properties, base_metadata_field):
+    """The `LAST_VERSION_DATE` stored in the observation (dict or JSON string)
+    in `properties[base_metadata_field]`, or None if it is missing or invalid."""
+    if base_metadata_field is None:
+        return None
+    try:
+        base_metadata = properties[base_metadata_field]
+        if isinstance(base_metadata, str):
+            base_metadata = json.loads(base_metadata)
+        str_lvd = base_metadata.get(LAST_VERSION_DATE)
+        if not str_lvd:
+            return None
+        return datetime.strptime(str_lvd, DATE_FORMAT).date()
+    except (KeyError, TypeError, AttributeError, ValueError):
+        return None
+
+
 def update_featurecollection_to_actual_grb(
     featurecollection: Dict[str, Any],
     id_theme_fieldname: Optional[str] = None,
@@ -50,9 +67,11 @@ def update_featurecollection_to_actual_grb(
         The thematic data as a GeoJSON-like dictionary.
     id_theme_fieldname : str, optional
         The property field name containing the unique ID for each feature.
-    base_metadata_field : str, default OBSERVATION_FIELD_NAME
+    base_metadata_field : str, default METADATA_FIELD_NAME
         Name of the attribute field that stores the existing alignment observation
-        (JSON string). This is used to determine the last version date.
+        (dict or JSON string) with its `last_version_date`. Only the features
+        affected by GRB changes since the earliest date are re-evaluated; if a
+        feature has no date, all features are.
     grb_type : GRBType, default GRBType.ADP
         The type of GRB reference data to align against.
     max_distance_for_actualisation : float, default 2.0
@@ -123,44 +142,22 @@ def update_featurecollection_to_actual_grb(
         / 100
     ]
 
+    # The GRB changes since the earliest last_version_date of the features
+    # are checked. A feature without a usable date can't be checked, so then
+    # every feature counts as affected (independent of the feature order).
+    missing_date = False
     for id_theme, feature in aligner.thematic_data.features.items():
-        try:
-            if not base_metadata_field is None:
-
-                base_metadata = feature.properties[base_metadata_field]
-                if isinstance(base_metadata, str):
-                    base_metadata = json.loads(base_metadata)
-
-                logger.feedback_debug("observation: " + str(base_metadata))
-                # TODO - this not available in base_metadata?
-                try:
-                    logger.feedback_debug(str(feature.properties))
-                    if (
-                        LAST_VERSION_DATE in base_metadata
-                        and base_metadata[LAST_VERSION_DATE] is not None
-                        and base_metadata[LAST_VERSION_DATE] != ""
-                    ):
-                        str_lvd = base_metadata[LAST_VERSION_DATE]
-                        lvd = datetime.strptime(str_lvd, DATE_FORMAT).date()
-                        if last_version_date is None or lvd < last_version_date:
-                            last_version_date = lvd
-                except Exception:
-                    logger.feedback_debug(
-                        f"Problem with {LAST_VERSION_DATE}. No brdr_observation (- json-attribute-field) loaded for id {id_theme}"
-                    )
-            else:
-                logger.feedback_debug(
-                    f"No brdr_observation (- json-attribute-field) loaded for id {str(id_theme)}"
-                )
-                last_version_date = None
-        except:
+        lvd = _last_version_date(feature.properties, base_metadata_field)
+        if lvd is None:
             logger.feedback_debug(
-                f"No brdr_observation (- json-attribute-field) loaded for id {str(id_theme)}"
+                f"No {LAST_VERSION_DATE} in {base_metadata_field} for id {id_theme}"
             )
-            last_version_date = None
+            missing_date = True
+        elif last_version_date is None or lvd < last_version_date:
+            last_version_date = lvd
+    if missing_date:
+        last_version_date = None
 
-    # If last_version_date is still 'now', no version date is present in the data,
-    # so mark all features as affected.
     if last_version_date is not None:
         datetime_start = last_version_date
         datetime_end = datetime.now().date()
@@ -196,7 +193,9 @@ def update_featurecollection_to_actual_grb(
     affected_and_changeable = []
     affected_and_not_changed = []
     for k, v in process_results.items():
-        if not v[max_distance_for_actualisation]["result_diff"].is_empty:
+        result = v[max_distance_for_actualisation]
+        # A failed result (None) goes to the evaluation, which marks it to check.
+        if result is None or not result["result_diff"].is_empty:
             affected_and_changeable.append(k)
         else:
             affected_and_not_changed.append(k)

@@ -16,8 +16,8 @@
 
 ## Does `brdr` support multiple coordinate systems (CRS)?
 
-- Short answer: yes.
-- Long answer: you can choose the CRS when creating the `Aligner`. Use a projected CRS with meter units. Input data must be available in that CRS. On-the-fly loaders try to request/download that CRS; if unsupported by the source service, loading fails with an error.
+- Short answer: yes, but you always choose it yourself: `Aligner(crs=...)` is required.
+- Long answer: there is no default CRS, and brdr never reprojects. Use a projected CRS with meter units (e.g. `EPSG:3812` or `EPSG:31370` in Belgium); all input data must be in that CRS. On-the-fly loaders request the data in that CRS; if the source service doesn't support it, loading fails with an error. See [Data In & Out](data-guide.qmd).
 
 ## Which geometry types are supported?
 
@@ -33,7 +33,7 @@
   - `NetworkGeometryProcessor` is more generic for mixed geometry combinations but usually slower.
   - `TopologyProcessor` is experimental and focuses on preserving shared topology between neighboring thematic features.
 
-Recommendation: for polygon-to-polygon use cases, start with `DieussaertGeometryProcessor`. Move to `NetworkGeometryProcessor` when generic/mixed geometry behavior is required.
+Recommendation: start with the default `AlignerGeometryProcessor`. For polygon-to-polygon use cases where speed matters, `DieussaertGeometryProcessor` can be used directly. See the [Processor Guide](processor-selection.qmd).
 
 ## Does `brdr` support 3D or M/Z coordinates?
 
@@ -97,3 +97,13 @@ Marker meaning:
 - `INVALID_EMPTY_RETURNED`:
   - processor intermediate output was unusable (e.g. invalid/empty/type mismatch path);
     `brdr` returned empty geometry.
+- `CHANGED_AMOUNT_GEOMETRIES`:
+  - the resulting (multi)geometry has a different number of parts than the original.
+- `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`:
+  - `evaluate` found several predictions and could not choose one; the original geometry is returned.
+- `NOT_EVALUATED_ORIGINAL_RETURNED`:
+  - the feature was not evaluated (e.g. not in `thematic_ids`, or no prediction); the original geometry is returned.
+
+A feature whose processing fails (e.g. larger than `ProcessorConfig.area_limit`)
+gets a warning and no result (`None`) in `process`, and
+`Evaluation.TO_CHECK_NO_PREDICTION` with the original geometry in `evaluate`.

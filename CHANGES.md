@@ -411,6 +411,68 @@
   `LENGTH_ADDED_AND_REMOVED`).
 - `predict` and `Aligner.get_difference_metrics_for_thematic_data` only build
   the union of the complete reference layer for `DiffMetric.REFERENCE_USAGE`.
+- A feature whose processing fails (e.g. larger than `area_limit`) is now
+  handled the same with and without threads: a warning and a `None` result.
+  Before, a threaded run (the default) stopped with the error. `predict` skips
+  such a feature and `evaluate` returns it with
+  `Evaluation.TO_CHECK_NO_PREDICTION` (both used to crash on it).
+- `Aligner.get_difference_metrics_for_thematic_data` works on the features in
+  `dict_processresults` (it raised a `KeyError` when they were only part of
+  the thematic data) and defaults to the aligner's `diff_metric`.
+- `update_featurecollection_to_actual_grb` (`actualize-grb`): the GRB change
+  window no longer depends on the feature order. When any feature has no
+  usable `last_version_date`, all features are re-evaluated; otherwise the
+  changes since the earliest date are checked.
+- `AlignerResult.export(crs=...)` raises a `ValueError` for file formats,
+  where it was silently ignored (it only reprojects `format="gdf"`).
+  `to_gdf` also accepts `include_metadata`, like the other exports.
+- A missing feature identifier (`id_property` not in the data) raises
+  `brdr.utils.MissingIdError`, a subclass of both `KeyError` (as before) and
+  `ValueError`, so the CLI reports it as a short error message.
+- `GeoDataFrameLoader` raises a clear `ValueError` when `id_property` is
+  missing. `DictLoader` no longer shares mutable default arguments between
+  instances. `BRKLoader` stores its URL as `source_url` in the metadata, like
+  the other loaders.
+- Docstrings corrected: `partition` is a grid cell size in meters (not a
+  number of features), `area_limit`, `correction_distance`, `diff_metric`
+  (which metric applies to lines and points), `max_workers` (-1 is serial),
+  `line_stability_tolerance` and `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`
+  (compared with the start of the stable stretch).
+- Removed dead code: `brdr.utils.determine_stability2`,
+  `GeoDataFrameLoader._load_geodataframe`, an unused processor dispatch
+  branch and commented-out code in `brdr.graph_utils`.
+- ! Removed unused functions from `brdr.graph_utils`:
+  `prune_graph_for_input_geometry`, `find_best_path_in_network_k`,
+  `find_best_path_in_network_weighted`,
+  `find_best_path_in_network_branch_and_bound`,
+  `bridge_with_straight_line` and `clean_pseudo_nodes_by_snap_strategy`;
+  and `shortest_simple_paths` from `brdr.graph_backend`.
+- Performance: the Anchor processor routes over the reference network within
+  `relevant_distance * buffer_multiplication_factor + max_outer_buffer` of
+  the geometry (the network the Aligner preselects for the largest relevant
+  distance) and uses a local reference union, instead of the complete
+  reference layer. With a single relevant distance this can change a route
+  that used to make a detour over far-away reference lines; with several
+  distances the routing network is unchanged.
+- `processing_area` (process/predict/evaluate): the part inside the area now matches what
+  a full run gives there, and the part outside stays untouched. Without a
+  `processing_area` nothing changes.
+  - Reference polygons that cross the area boundary are now taken whole into
+    the work area. Before, the processor only saw the part of such a parcel up
+    to the artificial cut line, which could flip the decision for the whole
+    parcel; polygon results inside the area deviated from a full run by up
+    to tens of m².
+  - Lines are reconnected at the area boundary. The aligned inside part is
+    joined to the original outside part: endpoints closer than
+    `correction_distance` are moved together, otherwise a connector segment
+    is added. Before, lines almost always came back broken at the boundary.
+    Aligned fragments that run from area boundary to area boundary without
+    connecting to the original line are dropped.
+  - With a `processing_area`, `predict` no longer skips features through the
+    "unchanged at the largest distance" preselection, which looked at the
+    whole geometry instead of the area.
+  - The union of the complete reference layer is no longer computed for this
+    (it was unused).
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by
@@ -418,8 +480,8 @@
   logic.
 - Added an optional `brdr` CLI (`pip install brdr[cli]`), with `brdr align`,
   `brdr evaluate`, `brdr sources`, `brdr config init` and `brdr config show`.
-  First step towards AI/tool-enablement (CLI now, MCP server planned next);
-  see `AI_ENABLEMENT_PLAN.md` for the roadmap.
+  Errors a user can cause (bad input, a missing file, a failing web service)
+  are reported as a short message instead of a traceback.
 - Closed a brdrQ-vs-CLI capability gap found by auditing the `brdrQ` QGIS plugin:
   added `brdr predict` (`Aligner.predict`) and `brdr actualize-grb`
   (`update_featurecollection_to_actual_grb`); added `--processor`,
@@ -434,7 +496,20 @@
   the CLI, so behavior matches exactly. `resolve_thematic_loader`/
   `resolve_reference_loader` in `brdr.ops` now also accept an inline GeoJSON
   `FeatureCollection` object directly, not just a file path/URL/prefixed
-  string spec. See `AI_ENABLEMENT_PLAN.md` / `docs/mcp.qmd`.
+  string spec. Every tool parameter has a description in the JSON schema, and
+  parameters with a fixed set of values are enums. See `docs/mcp.qmd`.
+- CLI and MCP output options: `align`/`predict`/`evaluate` keep the original
+  thematic attributes (`--no-attributes` / `attributes=false` to leave them
+  out) and can add the alignment metadata (`--metadata` / `metadata=true`).
+  `predict` exports only the stable candidates by default (`--result-type
+  processresults` / `result_type="processresults"` for every distance);
+  `align` always exports the results of every distance. The summary also
+  counts the results and, for `evaluate`, the `Evaluation` labels. MCP
+  `actualize_grb` accepts `max_workers`.
+- Config files and `processor_config`/`aligner_config` overrides reject
+  unknown fields and sections (e.g. a typo) with an error listing the valid
+  ones, instead of silently ignoring them. `brdr config show` prints enum
+  defaults by name.
 - Added two Claude Code skills (`.claude/skills/brdr-usage/SKILL.md`,
   `.claude/skills/brdr-mcp-ops/SKILL.md`) that ship with this repo: the
   first steers Claude toward the right loader/processor/operation/config and

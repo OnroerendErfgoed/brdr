@@ -443,10 +443,6 @@ def single_source_dijkstra_path_length(graph, source, weight=None):
     )
 
 
-def shortest_simple_paths(graph, source, target, weight=None):
-    return nx.shortest_simple_paths(unwrap_graph(graph), source, target, weight=weight)
-
-
 def all_simple_paths(graph, source, target, cutoff=None):
     """Always NetworkX: it yields paths lazily, in depth-first order.
 
@@ -512,7 +508,6 @@ __all__ = [
     "selfloop_edges",
     "shortest_path",
     "shortest_path_length",
-    "shortest_simple_paths",
     "single_source_dijkstra_path_length",
     "unwrap_graph",
     "weakly_connected_components",

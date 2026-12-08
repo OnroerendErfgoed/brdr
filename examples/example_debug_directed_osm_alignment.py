@@ -2,7 +2,7 @@ from collections import Counter
 
 from shapely import wkt
 from shapely.affinity import translate
-from shapely.geometry import LineString, MultiLineString
+from shapely.geometry import LineString
 
 from brdr.aligner import Aligner
 from brdr.configs import ProcessorConfig

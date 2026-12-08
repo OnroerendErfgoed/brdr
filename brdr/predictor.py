@@ -126,6 +126,17 @@ class AlignerPredictor(BasePredictor):
         )
         for theme_id, process_result in process_results.items():
             geom_thematic = aligner.thematic_data.features.get(theme_id).geometry
+            if any(pr is None for pr in process_result.values()):
+                # Processing failed for some distance (already logged): no
+                # stability can be determined, so no predictions.
+                self.logger.feedback_warning(
+                    f"No predictions for thematic element {theme_id}: processing "
+                    "failed for one or more relevant distances."
+                )
+                for rd in rd_prediction:
+                    if rd not in relevant_distances:
+                        process_result.pop(rd, None)
+                continue
             outliers = set()
             if (
                 resolve_diff_metric(geom_thematic, diff_metric)
