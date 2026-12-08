@@ -420,7 +420,7 @@ class TestAligner(unittest.TestCase):
                 }
             ],
         }
-        thematic_loader = GeoJsonLoader(_input=geojson, id_property="theme_identifier")
+        thematic_loader = GeoJsonLoader(data=geojson, id_property="theme_identifier")
         aligner.thematic_data = thematic_loader.load_data()
         assert aligner.thematic_data.features["4"].geometry == shape(
             geojson["features"][0]["geometry"]

@@ -155,7 +155,7 @@ def _run_network_with_strategy(
     }
 
     aligner.load_thematic_data(DictLoader(thematic_data))
-    aligner.load_reference_data(GeoJsonLoader(_input=reference_data, id_property="NO"))
+    aligner.load_reference_data(GeoJsonLoader(data=reference_data, id_property="NO"))
 
     aligner_result = aligner.process(relevant_distances=[relevant_distance])
     process_results = aligner_result.get_results(aligner=aligner)

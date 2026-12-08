@@ -109,7 +109,7 @@ def update_featurecollection_to_actual_grb(
     aligner_config.add_observations = True
     aligner = Aligner(crs=crs, feedback=feedback, config=aligner_config)
     aligner.load_thematic_data(
-        GeoJsonLoader(_input=featurecollection, id_property=id_theme_fieldname)
+        GeoJsonLoader(data=featurecollection, id_property=id_theme_fieldname)
     )
     aligner.load_reference_data(
         GRBActualLoader(grb_type=grb_type, partition=1000, aligner=aligner)

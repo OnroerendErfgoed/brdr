@@ -39,7 +39,7 @@ from brdr.geometry_utils import geom_from_wkt
 
 aligner = Aligner(crs="EPSG:31370")
 aligner.load_thematic_data(DictLoader({"t1": geom_from_wkt("POLYGON (...)")}))
-aligner.load_reference_data(DictLoader({"r1": geom_from_wkt("POLYGON (...)")}, is_reference=True))
+aligner.load_reference_data(DictLoader({"r1": geom_from_wkt("POLYGON (...)")}))
 
 result = aligner.process(relevant_distances=[1])   # or .predict(...) / .evaluate(...)
 
@@ -92,7 +92,7 @@ incremental-migration scenarios.
 | A GeoPandas `GeoDataFrame` already in memory | `brdr.loader.GeoDataFrameLoader` |
 | A local GeoJSON file | `brdr.loader.GeoJsonFileLoader` |
 | GeoJSON behind an http(s) URL | `brdr.loader.GeoJsonUrlLoader` |
-| An inline GeoJSON `FeatureCollection` dict | `brdr.loader.GeoJsonLoader(_input=...)` |
+| An inline GeoJSON `FeatureCollection` dict | `brdr.loader.GeoJsonLoader(data=...)` |
 | A WFS 2.0.0 endpoint (reference only) | `brdr.loader.WFSReferenceLoader` |
 | An OGC API - Features endpoint (reference only) | `brdr.loader.OGCFeatureAPIReferenceLoader` |
 | Flemish GRB, current (reference only) | `brdr.be.grb.loader.GRBActualLoader(grb_type=GRBType.ADP/GBG/...)` |

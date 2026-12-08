@@ -1127,6 +1127,14 @@ def geojson_geometry_to_shapely(geojson_geometry):
     return shape(geojson_geometry)
 
 
+def _same_geometry(a, b) -> bool:
+    """True when two geometries are equal (identical duplicates are harmless)."""
+    try:
+        return a.equals(b)
+    except Exception:
+        return False
+
+
 def geojson_to_dicts(collection, id_property=None):
     """
     Converts a GeoJSON collection into dictionaries of geometries and properties.
@@ -1163,6 +1171,11 @@ def geojson_to_dicts(collection, id_property=None):
             geom = shape(f["geometry"])
         except:
             geom = Polygon()
+        if key in data_dict and not _same_geometry(data_dict[key], geom):
+            raise ValueError(
+                f"Duplicate feature id {key!r} with different geometries. "
+                "Feature ids must be unique. If this is a brdr export with several relevant distances (one row per id and distance), keep one distance first, e.g. gdf[gdf['relevant_distance'] == 2]."
+            )
         data_dict[key] = geom
         data_dict_properties[key] = f["properties"]
     return data_dict, data_dict_properties

@@ -262,7 +262,7 @@ if __name__ == "__main__":
 
     loader = DictLoader({"id": geom_from_wkt(theme_wkt)})
     aligner.load_thematic_data(loader)
-    loader = GeoJsonLoader(_input=ref_json, id_property="NO")
+    loader = GeoJsonLoader(data=ref_json, id_property="NO")
     aligner.load_reference_data(loader)
 
     # Example how to use the Aligner

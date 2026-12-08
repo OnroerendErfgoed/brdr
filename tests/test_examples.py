@@ -183,7 +183,7 @@ class TestExamples:
         aligner0 = Aligner(crs="EPSG:31370")
         # Load thematic data
         aligner0.load_thematic_data(
-            GeoJsonLoader(_input=testdata, id_property="theme_identifier")
+            GeoJsonLoader(data=testdata, id_property="theme_identifier")
         )
         dict_thematic = {
             key: feat.geometry for key, feat in aligner0.thematic_data.features.items()

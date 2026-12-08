@@ -127,7 +127,7 @@ def test_loader_swallow_invalid_version_date():
 def test_geodataframe_loader_missing_id_property_raises():
     gpd = pytest.importorskip("geopandas")
     gdf = gpd.GeoDataFrame.from_features(_sample_feature_collection()["features"])
-    loader = GeoDataFrameLoader(_input=gdf, id_property="missing_id")
+    loader = GeoDataFrameLoader(data=gdf, id_property="missing_id")
     with pytest.raises(KeyError):
         loader.load_data()
 

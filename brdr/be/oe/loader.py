@@ -19,7 +19,7 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
         bbox=None,
         limit=DOWNLOAD_LIMIT,
         partition=-1,
-        crs=BE_DEFAULT_CRS,
+        crs=None,
     ):
         if (objectids is None and bbox is None) or (
             objectids is not None and bbox is not None
@@ -32,7 +32,9 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
         self.bbox = bbox
         self.limit = limit
         self.part = partition
-        self.crs = to_crs(crs)
+        # None: use the CRS of the Aligner that loads this loader (or
+        # BE_DEFAULT_CRS when load_data() is called directly).
+        self.crs = to_crs(crs) if crs is not None else None
         self.data_dict_source["source"] = "Onroerend Erfgoed"
         self.data_dict_source["source_url"] = "https://inventaris.onroerenderfgoed.be/"
 
@@ -43,7 +45,7 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
             bbox=self.bbox,
             partition=self.part,
             limit=self.limit,
-            crs=self.crs,
+            crs=self.crs if self.crs is not None else to_crs(BE_DEFAULT_CRS),
         )
         self.id_property = id_property
         self.input = dict(collection)

@@ -1134,8 +1134,10 @@ class Aligner:
         >>> aligner.load_thematic_data(loader)
         """
 
+        self._check_loader_crs(loader)
         self.thematic_data = loader.load_data()
         self.thematic_data.crs = self.crs
+        self.thematic_data.is_reference = False
 
     def load_reference_data(self, loader: Loader):
         """
@@ -1167,9 +1169,28 @@ class Aligner:
         True
         """
 
+        self._check_loader_crs(loader)
         self.reference_data = loader.load_data()
         self.reference_data.crs = self.crs
         self.reference_data.is_reference = True
+
+    def _check_loader_crs(self, loader: Loader) -> None:
+        """
+        Align a loader that has its own ``crs`` (e.g. OnroerendErfgoedLoader)
+        with the Aligner: an unset ``crs`` takes the Aligner's CRS, a different
+        one raises. brdr never reprojects.
+        """
+        if not hasattr(loader, "crs"):
+            return
+        if loader.crs is None:
+            loader.crs = self.crs
+        elif to_crs(loader.crs) != self.crs:
+            raise ValueError(
+                f"CRS mismatch: {type(loader).__name__} uses "
+                f"{to_crs(loader.crs).to_string()} but the Aligner uses "
+                f"{self.crs.to_string()}. brdr does not reproject: give the "
+                "loader the same crs as the Aligner, or leave it out."
+            )
 
     def process(
         self,

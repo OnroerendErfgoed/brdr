@@ -22,7 +22,7 @@ from brdr.geometry_utils import safe_unary_union
 from brdr.logger import LOGGER
 from brdr.typings import InputId
 from brdr.utils import _empty_geometry_like, _feature_from_geom
-from brdr.utils import _require_pyarrow, _warn_deprecated
+from brdr.utils import _require_pyarrow, _same_geometry, _warn_deprecated
 
 
 class AlignerFeature:
@@ -645,6 +645,13 @@ class AlignerFeatureCollection:
             if data_id is None:
                 data_id = row[id_fieldname]
             props = {c: row[c] for c in prop_cols}
+            if data_id in features and not _same_geometry(
+                features[data_id].geometry, row[geom_col]
+            ):
+                raise ValueError(
+                    f"Duplicate feature id {data_id!r} with different geometries. "
+                    "Feature ids must be unique. If this is a brdr export with several relevant distances (one row per id and distance), keep one distance first, e.g. gdf[gdf['relevant_distance'] == 2]."
+                )
             brdr_id = row.get("brdr_id", None)
             if brdr_id is None:
                 brdr_id = str(data_id)

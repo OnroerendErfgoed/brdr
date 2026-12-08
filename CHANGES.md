@@ -330,6 +330,19 @@
   `crs="EPSG:31370"` there for Lambert72 data.
 - Fixed `ProcessorConfig` docstring defaults for `angle_threshold_degrees`
   (120.0) and `max_anchor_distance` (100.0).
+- Loading data with duplicate feature ids now raises a `ValueError` when the
+  geometries differ, instead of silently keeping the last feature (e.g. when
+  re-loading an export with several relevant distances per id). Identical
+  duplicates are still loaded once.
+- `OnroerendErfgoedLoader(crs=None)` (new default) takes the CRS of the Aligner
+  that loads it; an explicit `crs` that differs from the Aligner's raises a
+  `ValueError`. Called directly via `load_data()` it falls back to `EPSG:3812`.
+- `Aligner.load_thematic_data` always marks the data as thematic
+  (`is_reference=False`), like `load_reference_data` always marks it as
+  reference. Passing `is_reference=True` to a thematic loader no longer changes
+  the id field name.
+- `GeoDataFrameLoader` and `GeoJsonLoader` take their input as `data=`; `_input=`
+  still works but is deprecated (DeprecationWarning).
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by

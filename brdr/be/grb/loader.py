@@ -182,7 +182,7 @@ class GRBFiscalParcelLoader(GeoJsonLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        super().__init__(_input=None, id_property=GRB_PARCEL_ID)
+        super().__init__(data=None, id_property=GRB_PARCEL_ID)
         self.aligner = aligner
         check_crs(self.aligner)
         self.year = year
@@ -287,7 +287,7 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
                 f"No valid date, please provide a date in the format: {DATE_FORMAT}"
             )
 
-        super().__init__(_input=None, id_property=GRB_PARCEL_ID)
+        super().__init__(data=None, id_property=GRB_PARCEL_ID)
         self.aligner = aligner
         check_crs(self.aligner)
         self.date = date_obj

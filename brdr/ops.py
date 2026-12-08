@@ -309,7 +309,7 @@ def resolve_thematic_loader(
     """
 
     if isinstance(spec, dict):
-        return GeoJsonLoader(_input=spec, id_property=id_property)
+        return GeoJsonLoader(data=spec, id_property=id_property)
     if not spec:
         raise UnknownThematicSourceError("Thematic source spec must not be empty.")
     path_or_url = spec.removeprefix("geojson:") if spec.startswith("geojson:") else spec
@@ -356,7 +356,7 @@ def resolve_reference_loader(
     """
 
     if isinstance(spec, dict):
-        return GeoJsonLoader(_input=spec, id_property=id_property, is_reference=True)
+        return GeoJsonLoader(data=spec, id_property=id_property, is_reference=True)
 
     if not spec:
         raise UnknownReferenceSourceError("Reference source spec must not be empty.")

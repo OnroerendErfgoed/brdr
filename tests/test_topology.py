@@ -147,7 +147,7 @@ class TestTopology(unittest.TestCase):
 
         processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
         aligner = Aligner(crs="EPSG:31370", processor=processor)
-        loader = GeoJsonLoader(_input=geojson, id_property="CAPAKEY")
+        loader = GeoJsonLoader(data=geojson, id_property="CAPAKEY")
         aligner.load_thematic_data(loader)
         aligner.load_reference_data(
             GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)

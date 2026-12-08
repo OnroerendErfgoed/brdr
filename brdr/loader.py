@@ -31,6 +31,7 @@ from brdr.utils import (
     geojson_to_dicts,
     get_collection_by_partition,
     get_http_session,
+    _warn_deprecated,
 )
 
 
@@ -173,7 +174,9 @@ class DictLoader(Loader):
         data_dict_source : Dict[str, str], optional
             Metadata about the data origin.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         super().__init__(is_reference=is_reference)
         self.data_dict = data_dict
@@ -196,24 +199,33 @@ class GeoDataFrameLoader(Loader):
         self,
         *,
         id_property: Optional[str] = None,
-        _input: Optional[GeoDataFrame] = None,
+        data: Optional[GeoDataFrame] = None,
         source: Optional[str] = None,
         source_url: Optional[str] = None,
         is_reference: bool = False,
+        _input: Optional[Any] = None,
     ):
         """
         Parameters
         ----------
         id_property : str, optional
             Unique property field to use as feature identifier.
-        _input : GeoDataFrame, optional
+        data : GeoDataFrame, optional
             Input GeoDataFrame.
+        _input : GeoDataFrame, optional
+            Deprecated alias of `data`.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
-        self.input = _input
+        if _input is not None:
+            _warn_deprecated("_input=", "data=")
+            if data is None:
+                data = _input
+        self.input = data
         self.data_dict_source["source"] = source
         self.data_dict_source["source_url"] = source_url
 
@@ -257,24 +269,33 @@ class GeoJsonLoader(Loader):
         self,
         *,
         id_property: Optional[str] = None,
-        _input: Optional[FeatureCollection] = None,
+        data: Optional[FeatureCollection] = None,
         source: Optional[str] = None,
         source_url: Optional[str] = None,
         is_reference: bool = False,
+        _input: Optional[Any] = None,
     ):
         """
         Parameters
         ----------
         id_property : str, optional
             The GeoJSON property key to use as the unique identifier.
-        _input : FeatureCollection, optional
+        data : FeatureCollection, optional
             A dictionary following the GeoJSON FeatureCollection spec.
+        _input : FeatureCollection, optional
+            Deprecated alias of `data`.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
-        self.input = _input
+        if _input is not None:
+            _warn_deprecated("_input=", "data=")
+            if data is None:
+                data = _input
+        self.input = data
         self.data_dict_source["source"] = source
         self.data_dict_source["source_url"] = source_url
 
@@ -302,12 +323,14 @@ class GeoJsonFileLoader(GeoJsonLoader):
         id_property : str
             The GeoJSON property key to use as the identifier.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         with open(path_to_file, "r") as f:
-            _input = json.load(f)
+            data = json.load(f)
         super().__init__(
-            _input=_input,
+            data=data,
             source=path_to_file,
             source_url=f"file://{os.path.abspath(path_to_file)}",
             id_property=id_property,
@@ -333,13 +356,15 @@ class GeoJsonUrlLoader(GeoJsonLoader):
         id_property : str
             The GeoJSON property key to use as the identifier.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         response = get_http_session().get(url, timeout=request_timeout)
         response.raise_for_status()
-        _input = response.json()
+        data = response.json()
         super().__init__(
-            _input=_input,
+            data=data,
             source=url,
             source_url=url,
             id_property=id_property,

@@ -13,7 +13,7 @@ if __name__ == "__main__":
     base_aligner = Aligner(crs="EPSG:31370")
     name_thematic_id = "ID"
     loader = GeoJsonLoader(
-        _input={
+        data={
             "type": "FeatureCollection",
             "name": "extract",
             "crs": {

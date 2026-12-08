@@ -46,13 +46,12 @@ reference = gpd.read_file("data/reference.gpkg").to_crs(CRS)
 
 aligner = Aligner(crs=CRS)
 aligner.load_thematic_data(
-    GeoDataFrameLoader(_input=thematic, id_property=THEMATIC_ID)
+    GeoDataFrameLoader(data=thematic, id_property=THEMATIC_ID)
 )
 aligner.load_reference_data(
     GeoDataFrameLoader(
-        _input=reference,
+        data=reference,
         id_property=REFERENCE_ID,
-        is_reference=True,
     )
 )
 
