@@ -13,7 +13,7 @@ maintainers = [
     { name = "Koen Van Daele", email = "koen.vandaele@vlaanderen.be" },
     { name = "Vermeyen Maarten", email = "maarten.vermeyen@vlaanderen.be" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: MIT License",
@@ -22,6 +22,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: GIS",
 ]
 dependencies = [
@@ -48,7 +49,7 @@ brdr-mcp = "brdr.mcp_server.entry:main"
 [project.optional-dependencies]
 viz = [
     "matplotlib~=3.10",
-    "pillow~=13.0",
+    "pillow>=13.0",
 ]
 cli = [
     "typer~=0.15",
@@ -68,7 +69,7 @@ dev = [
     "brdr[cli]",
     "brdr[mcp]",
     "brdr[test]",
-    "black~=26.3",
+    "black~=26.10",
     "flake8==7.1.1",
     "hatchling~=1.28",
     "mypy~=1.14",
@@ -84,7 +85,8 @@ build-backend = "hatchling.build"
 packages = ["brdr"]
 
 [tool.black]
-target-version = ['py311', 'py312', 'py313', 'py314']
+# Minimum supported version: output stays valid on all newer versions.
+target-version = ['py311']
 
 # Config for hatch environments
 [tool.hatch.envs.dev]
@@ -100,7 +102,7 @@ features = [
 ]
 
 [[tool.hatch.envs.hatch-test.matrix]]
-python = ['3.11', '3.12', '3.13', '3.14']
+python = ['3.11', '3.12', '3.13', '3.14', '3.15']
 
 [tool.pytest.ini_options]
 markers = [

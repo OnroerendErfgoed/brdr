@@ -16,6 +16,7 @@ from brdr.geometry_utils import (
     from_crs,
     normalize_geometry,
 )
+from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import safe_unary_union
 from brdr.logger import LOGGER
 from brdr.typings import InputId
@@ -462,7 +463,7 @@ class AlignerFeatureCollection:
             include_geometry=include_geometry,
         )
         if include_geometry and "geometry" in gdf.columns:
-            return json.loads(gdf.to_json())
+            return geodataframe_to_geojson(gdf)
         rows = gdf.to_dict(orient="records")
         return {"type": "FeatureCollection", "features": rows}
 

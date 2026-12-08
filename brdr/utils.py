@@ -47,6 +47,7 @@ from brdr.geometry_utils import (
 )
 from brdr.geometry_utils import buffer_pos
 from brdr.geometry_utils import from_crs
+from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import get_bbox
 from brdr.geometry_utils import get_partitions
 from brdr.geometry_utils import get_shape_index
@@ -119,7 +120,7 @@ def _parse_feature_collection_response(
             tmp.write(response.content)
             tmp_path = tmp.name
         gdf = gpd.read_file(tmp_path, driver="GML")
-        return json.loads(gdf.to_json())
+        return geodataframe_to_geojson(gdf)
     except Exception as exc:
         gml_read_error = exc
         if base_url is not None:

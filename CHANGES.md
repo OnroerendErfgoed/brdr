@@ -349,3 +349,10 @@
   runnable example and `Evaluation`-label reference table; cross-linked
   prominently from the homepage, Getting Started, How-to, the Parameter
   Guide, README, and the `brdr-usage` skill.
+- Added Python 3.15 support (classifiers, hatch test matrix, CI full suite)
+  and dropped Python 3.10, which is end-of-life (`requires-python >= 3.11`).
+- Fixed `TypeError: Object of type Timestamp is not JSON serializable` when
+  GML/WFS responses contain date fields (e.g. `LastUpdDTS`) with newer
+  pyogrio/pandas versions: GeoDataFrame-to-GeoJSON conversion now goes
+  through `geometry_utils.geodataframe_to_geojson`, which writes ISO 8601
+  strings.
