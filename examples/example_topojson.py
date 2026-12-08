@@ -35,8 +35,8 @@ diffs_dict = aligner.get_difference_metrics_for_thematic_data(
     dict_processresults=aligner_result.results, thematic_data=aligner.thematic_data
 )
 # SHOW results of the predictions
-fcs = aligner_result.get_results_as_geojson(aligner=aligner)
-if fcs is None or "result" not in fcs:
+fcs = aligner_result.to_geojson(aligner=aligner)
+if not fcs["features"]:
     print("empty predictions")
 else:
-    print(fcs["result"])
+    print(fcs)

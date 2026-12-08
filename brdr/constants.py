@@ -3,8 +3,7 @@
 
 DOWNLOAD_LIMIT: int = 10000
 
-# default CRS:
-DEFAULT_CRS = "EPSG:31370"  # BelgianLambert72
+# There is no default CRS: the CRS is always passed explicitly (Aligner(crs=...)).
 
 RELEVANT_DISTANCE_DECIMALS = 2
 

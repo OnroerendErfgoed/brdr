@@ -24,13 +24,19 @@ from brdr.constants import (
     VERSION_DATE,
 )
 from brdr.feature_data import AlignerFeature, AlignerFeatureCollection
-from brdr.geometry_utils import buffer_pos, from_crs, normalize_geometry, to_crs
+from brdr.geometry_utils import (
+    buffer_pos,
+    from_crs,
+    normalize_geometries,
+    to_crs,
+)
 from brdr.typings import FeatureCollection, InputId
 from brdr.utils import (
     DEFAULT_REQUEST_TIMEOUT,
     geojson_to_dicts,
     get_collection_by_partition,
     get_http_session,
+    _warn_deprecated,
 )
 
 
@@ -101,14 +107,17 @@ class Loader(ABC):
         2. **Metadata Enrichment**: Parses version dates if `versiondate_info` is set.
         3. **Feature Creation**: Generates unique UUIDs and wraps features.
         """
-        normalized_data = {}
-        for feature_id, source_geometry in self.data_dict.items():
-            normalized_data[feature_id] = normalize_geometry(
-                source_geometry,
-                feature_id=feature_id,
-                context="loading",
+        feature_ids = list(self.data_dict.keys())
+        self.data_dict = dict(
+            zip(
+                feature_ids,
+                normalize_geometries(
+                    list(self.data_dict.values()),
+                    feature_ids=feature_ids,
+                    context="loading",
+                ),
             )
-        self.data_dict = normalized_data
+        )
         if self.versiondate_info is not None:
             for key in self.data_dict_properties.keys():
                 try:
@@ -159,8 +168,8 @@ class DictLoader(Loader):
     def __init__(
         self,
         data_dict: Dict[str, BaseGeometry],
-        data_dict_properties: Dict[str, dict] = {},
-        data_dict_source: Dict[str, str] = {"source_url": None},
+        data_dict_properties: Optional[Dict[str, dict]] = None,
+        data_dict_source: Optional[Dict[str, str]] = None,
         is_reference: bool = False,
     ):
         """
@@ -173,12 +182,17 @@ class DictLoader(Loader):
         data_dict_source : Dict[str, str], optional
             Metadata about the data origin.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         super().__init__(is_reference=is_reference)
         self.data_dict = data_dict
-        self.data_dict_properties = data_dict_properties
-        self.data_dict_source = data_dict_source
+        self.data_dict_properties = (
+            data_dict_properties if data_dict_properties is not None else {}
+        )
+        if data_dict_source is not None:
+            self.data_dict_source = data_dict_source
 
     def load_data(self) -> AlignerFeatureCollection:
         """Executes the standard loading process."""
@@ -196,24 +210,38 @@ class GeoDataFrameLoader(Loader):
         self,
         *,
         id_property: Optional[str] = None,
-        _input: Optional[GeoDataFrame] = None,
+        data: Optional[GeoDataFrame] = None,
         source: Optional[str] = None,
         source_url: Optional[str] = None,
         is_reference: bool = False,
+        _input: Optional[Any] = None,
     ):
         """
         Parameters
         ----------
-        id_property : str, optional
-            Unique property field to use as feature identifier.
-        _input : GeoDataFrame, optional
+        id_property : str
+            Column with the unique feature identifiers (required).
+        data : GeoDataFrame, optional
             Input GeoDataFrame.
+        _input : GeoDataFrame, optional
+            Deprecated alias of `data`.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
+        if id_property is None:
+            raise ValueError(
+                "GeoDataFrameLoader needs `id_property`: the column with the "
+                "unique feature ids."
+            )
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
-        self.input = _input
+        if _input is not None:
+            _warn_deprecated("_input=", "data=")
+            if data is None:
+                data = _input
+        self.input = data
         self.data_dict_source["source"] = source
         self.data_dict_source["source_url"] = source_url
 
@@ -231,20 +259,6 @@ class GeoDataFrameLoader(Loader):
         }
         return super().load_data()
 
-    def _load_geodataframe(self) -> None:
-        """Internal method to convert GeoDataFrame into internal dictionary formats."""
-        gdf = self.input
-        if self.id_property not in gdf.columns:
-            raise KeyError(f"Column '{self.id_property}' not found in GeoDataFrame")
-
-        self.data_dict = dict(zip(gdf[self.id_property], gdf.geometry))
-        cols = [
-            c for c in gdf.columns if c not in [self.id_property, gdf.geometry.name]
-        ]
-        self.data_dict_properties = dict(
-            zip(gdf[self.id_property], gdf[cols].to_dict(orient="records"))
-        )
-
 
 class GeoJsonLoader(Loader):
     """
@@ -257,24 +271,33 @@ class GeoJsonLoader(Loader):
         self,
         *,
         id_property: Optional[str] = None,
-        _input: Optional[FeatureCollection] = None,
+        data: Optional[FeatureCollection] = None,
         source: Optional[str] = None,
         source_url: Optional[str] = None,
         is_reference: bool = False,
+        _input: Optional[Any] = None,
     ):
         """
         Parameters
         ----------
         id_property : str, optional
             The GeoJSON property key to use as the unique identifier.
-        _input : FeatureCollection, optional
+        data : FeatureCollection, optional
             A dictionary following the GeoJSON FeatureCollection spec.
+        _input : FeatureCollection, optional
+            Deprecated alias of `data`.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
-        self.input = _input
+        if _input is not None:
+            _warn_deprecated("_input=", "data=")
+            if data is None:
+                data = _input
+        self.input = data
         self.data_dict_source["source"] = source
         self.data_dict_source["source_url"] = source_url
 
@@ -302,12 +325,14 @@ class GeoJsonFileLoader(GeoJsonLoader):
         id_property : str
             The GeoJSON property key to use as the identifier.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         with open(path_to_file, "r") as f:
-            _input = json.load(f)
+            data = json.load(f)
         super().__init__(
-            _input=_input,
+            data=data,
             source=path_to_file,
             source_url=f"file://{os.path.abspath(path_to_file)}",
             id_property=id_property,
@@ -333,13 +358,15 @@ class GeoJsonUrlLoader(GeoJsonLoader):
         id_property : str
             The GeoJSON property key to use as the identifier.
         is_reference : bool, optional
-            Whether this is a reference layer. Defaults to False.
+            Only relevant when calling ``load_data()`` yourself:
+            ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
+            set it themselves. Defaults to False.
         """
         response = get_http_session().get(url, timeout=request_timeout)
         response.raise_for_status()
-        _input = response.json()
+        data = response.json()
         super().__init__(
-            _input=_input,
+            data=data,
             source=url,
             source_url=url,
             id_property=id_property,
@@ -378,7 +405,8 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
         aligner : Aligner
             The Aligner instance, used for CRS and spatial extent context.
         partition : int, optional
-            Number of features to request per network call. Defaults to 1000.
+            Grid cell size (m) used to split the area into separate requests.
+            Defaults to 1000; values < 1 disable the splitting.
         limit : int, optional
             Maximum total features to download. Defaults to DOWNLOAD_LIMIT.
         is_reference : bool, optional
@@ -446,7 +474,7 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
         data = response.json()
 
         supported_crs = []
-        for crs in data.get("crs", "0000"):
+        for crs in data.get("crs", []):
             try:
                 supported_crs.append(to_crs(crs))
             except (TypeError, ValueError):
@@ -511,7 +539,8 @@ class WFSReferenceLoader(GeoJsonLoader):
         aligner : Aligner
             The Aligner instance for spatial context.
         partition : int, optional
-            Number of features per request. Defaults to 1000.
+            Grid cell size (m) used to split the area into separate requests.
+            Defaults to 1000; values < 1 disable the splitting.
         limit : int, optional
             Maximum total features to download. Defaults to DOWNLOAD_LIMIT.
         output_format : str, optional
@@ -577,7 +606,10 @@ class WFSReferenceLoader(GeoJsonLoader):
                 typename_exists = True
                 default_crs = feature_type.find("{*}DefaultCRS")
                 if default_crs is not None:
-                    supported_crs.append(to_crs(default_crs.text))
+                    try:
+                        supported_crs.append(to_crs(default_crs.text))
+                    except (TypeError, ValueError):
+                        pass
                 for ocrs in feature_type.findall("{*}OtherCRS"):
                     try:
                         supported_crs.append(to_crs(ocrs.text))

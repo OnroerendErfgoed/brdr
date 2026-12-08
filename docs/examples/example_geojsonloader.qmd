@@ -25,7 +25,7 @@ Most integrations already have GeoJSON available through APIs or preprocessing p
 ## Notes
 
 - Ensure the input `id_property` matches your feature properties.
-- The example calls `save_results(...)` and visualization helpers, useful for quick QA.
+- The example calls `to_geojson_file(...)` and visualization helpers, useful for quick QA.
 
 ```{python}
 #| fig-cap: "basic example"

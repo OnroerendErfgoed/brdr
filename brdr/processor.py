@@ -10,7 +10,8 @@ from shapely import MultiPolygon
 from shapely import Point
 from shapely import Polygon
 from shapely import get_parts
-from shapely import make_valid
+from shapely import line_merge
+from shapely import normalize
 from shapely import remove_repeated_points
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.linestring import LineString
@@ -29,6 +30,8 @@ from brdr.geometry_utils import (
     buffer_neg,
 )
 from brdr.geometry_utils import buffer_neg_pos
+from brdr.geometry_utils import LocalClipper
+from brdr.geometry_utils import ensure_valid
 from brdr.geometry_utils import buffer_pos
 from brdr.geometry_utils import extract_points_lines_from_geometry
 from brdr.geometry_utils import fill_and_remove_gaps
@@ -118,8 +121,7 @@ class BaseProcessor(ABC):
         self.feedback = feedback
         self.logger = Logger(feedback)
         self.config = config
-        self._polygonal_reference_union_cache_key = None
-        self._polygonal_reference_union_cache_value = None
+        self._polygonal_reference_union_cache = None
 
     @abstractmethod
     def process(
@@ -181,21 +183,160 @@ class BaseProcessor(ABC):
             return GeometryCollection()
         return safe_unary_union(polygons)
 
-    @staticmethod
-    def _has_polygonal_reference_coverage(reference_union: BaseGeometry) -> bool:
-        polygonal_union = BaseProcessor._get_polygonal_reference_union(reference_union)
-        return not polygonal_union.is_empty
-
     def _get_polygonal_reference_union_cached(
         self, reference_union: BaseGeometry
     ) -> BaseGeometry:
-        cache_key = id(reference_union)
-        if self._polygonal_reference_union_cache_key == cache_key:
-            return self._polygonal_reference_union_cache_value
+        # Cache on object identity (not id(), which can be reused once a
+        # temporary local union is garbage collected). One tuple assignment
+        # keeps the cache consistent when threads share this processor.
+        cached = self._polygonal_reference_union_cache
+        if cached is not None and cached[0] is reference_union:
+            return cached[1]
         polygonal_union = self._get_polygonal_reference_union(reference_union)
-        self._polygonal_reference_union_cache_key = cache_key
-        self._polygonal_reference_union_cache_value = polygonal_union
+        self._polygonal_reference_union_cache = (reference_union, polygonal_union)
         return polygonal_union
+
+    @staticmethod
+    def _nearby_reference_ids(
+        reference_data,
+        geometry: BaseGeometry,
+        relevant_distance: float,
+        correction_distance: float,
+        buffer_multiplication_factor: float,
+        predicate: str | None = None,
+    ):
+        search = buffer_pos(
+            geometry,
+            relevant_distance * buffer_multiplication_factor
+            + correction_distance
+            + 1.0,
+        )
+        return reference_data.items.take(
+            reference_data.tree.query(search, predicate=predicate)
+        )
+
+    @staticmethod
+    def _outside_polygon_sentinel(reference_data, geometry: BaseGeometry):
+        """
+        Reference polygon to use when no reference lies near `geometry`.
+
+        The nearest reference polygon lies outside the search area, so results
+        are unchanged, while checks like "does the reference layer have
+        polygons" keep their meaning without building the union of the complete
+        reference layer. None when the reference layer has no polygons.
+        """
+        if not reference_data.has_polygons:
+            return None
+        nearest = reference_data.tree.nearest(geometry)
+        if nearest is not None:
+            geom = reference_data[reference_data.items[nearest]].geometry
+            if isinstance(geom, (Polygon, MultiPolygon)):
+                return geom
+        # Mixed layer whose nearest feature is not polygonal (rare).
+        return BaseProcessor._get_polygonal_reference_union(reference_data.union)
+
+    @staticmethod
+    def local_reference_union(
+        reference_data,
+        geometry: BaseGeometry,
+        relevant_distance: float,
+        correction_distance: float,
+        buffer_multiplication_factor: float = 1.01,
+        predicate: str | None = None,
+    ) -> BaseGeometry:
+        """
+        Union of only the reference features near `geometry`.
+
+        Within ``relevant_distance * buffer_multiplication_factor +
+        correction_distance`` of the geometry this equals the union of the whole
+        reference layer, which is all the processors look at. With
+        ``predicate="intersects"`` features that only share the bounding box of
+        that search area are skipped too (useful for ring-shaped geometries).
+        """
+        ids = BaseProcessor._nearby_reference_ids(
+            reference_data,
+            geometry,
+            relevant_distance,
+            correction_distance,
+            buffer_multiplication_factor,
+            predicate=predicate,
+        )
+        if len(ids) == 0:
+            sentinel = BaseProcessor._outside_polygon_sentinel(reference_data, geometry)
+            return sentinel if sentinel is not None else GeometryCollection()
+        return safe_unary_union([reference_data[k].geometry for k in ids])
+
+    @staticmethod
+    def local_polygonal_reference_union(
+        reference_data,
+        geometry: BaseGeometry,
+        relevant_distance: float,
+        correction_distance: float,
+        buffer_multiplication_factor: float = 1.01,
+        reference_union: BaseGeometry | None = None,
+    ) -> BaseGeometry:
+        """
+        Polygonal part of the reference union near `geometry`.
+
+        Local equivalent of ``_get_polygonal_reference_union(reference_data.union)``.
+        `reference_union` is a precomputed local union (e.g. by the Aligner for
+        all relevant distances); without it only nearby polygons are unioned.
+        """
+        if reference_union is not None:
+            polygonal = BaseProcessor._get_polygonal_reference_union(reference_union)
+        else:
+            ids = BaseProcessor._nearby_reference_ids(
+                reference_data,
+                geometry,
+                relevant_distance,
+                correction_distance,
+                buffer_multiplication_factor,
+            )
+            polygons = [
+                reference_data[k].geometry
+                for k in ids
+                if isinstance(reference_data[k].geometry, (Polygon, MultiPolygon))
+            ]
+            polygonal = (
+                BaseProcessor._get_polygonal_reference_union(safe_unary_union(polygons))
+                if polygons
+                else GeometryCollection()
+            )
+        if polygonal.is_empty:
+            sentinel = BaseProcessor._outside_polygon_sentinel(reference_data, geometry)
+            if sentinel is not None:
+                return sentinel
+        return polygonal
+
+    @staticmethod
+    def reference_elements_for_ids(reference_data, ids) -> BaseGeometry:
+        """Points/lines (polygon rings as lines) of the given reference features."""
+        return extract_points_lines_from_geometry(
+            GeometryCollection([reference_data[k].geometry for k in ids])
+        )
+
+    def uses_reference_elements(self, geometry: BaseGeometry) -> bool:
+        """
+        Whether processing `geometry` needs the linear/point reference elements.
+
+        The Aligner only preselects these elements when this returns True.
+        Conservative default: True.
+        """
+        return True
+
+    def preselect_reference_union(
+        self,
+        reference_data,
+        geometry: BaseGeometry,
+        max_relevant_distance: float,
+        correction_distance: float,
+    ) -> BaseGeometry | None:
+        """
+        Local reference union for `geometry`, computed once by the Aligner and
+        reused for all relevant distances (passed as
+        ``reference_union_candidates``). None: the processor has no use for it.
+        """
+        return None
 
     @staticmethod
     def _normalize_processing_area(
@@ -203,7 +344,7 @@ class BaseProcessor(ABC):
     ) -> BaseGeometry | None:
         if processing_area is None:
             return None
-        processing_area_valid = make_valid(processing_area)
+        processing_area_valid = ensure_valid(processing_area)
         if processing_area_valid is None or processing_area_valid.is_empty:
             return None
         return processing_area_valid
@@ -212,10 +353,20 @@ class BaseProcessor(ABC):
     def _valid_geometry_or_empty(geometry: BaseGeometry | None) -> BaseGeometry:
         if geometry is None:
             return GeometryCollection()
-        geometry = make_valid(geometry)
+        geometry = ensure_valid(geometry)
         if geometry is None:
             return GeometryCollection()
         return geometry
+
+    def _processing_context_distance(
+        self, relevant_distance: float, correction_distance: float
+    ) -> float:
+        try:
+            return max(0.0, float(relevant_distance)) * float(
+                self.config.buffer_multiplication_factor
+            ) + max(0.0, float(correction_distance))
+        except (TypeError, ValueError):
+            return 0.0
 
     def _processing_work_area(
         self,
@@ -223,13 +374,22 @@ class BaseProcessor(ABC):
         relevant_distance: float,
         correction_distance: float,
         mitre_limit: float,
+        reference_data=None,
     ) -> BaseGeometry:
-        try:
-            context_distance = max(0.0, float(relevant_distance)) * float(
-                self.config.buffer_multiplication_factor
-            ) + max(0.0, float(correction_distance))
-        except (TypeError, ValueError):
-            context_distance = 0.0
+        """
+        The part of the thematic geometry that is processed for a processing area.
+
+        The processing area plus a context band. The geometry is cut at the edge
+        of the work area, so that edge must not influence the result inside the
+        processing area. A reference polygon crossing the cut would get a
+        different overlap (and so possibly another keep/drop decision for the
+        whole polygon, also deep inside the processing area). Therefore the
+        work area also contains the complete reference polygons that touch the
+        processing area (plus context band), with a context band around them.
+        """
+        context_distance = self._processing_context_distance(
+            relevant_distance, correction_distance
+        )
         if context_distance <= 0:
             return processing_area
         work_area = self._valid_geometry_or_empty(
@@ -239,19 +399,161 @@ class BaseProcessor(ABC):
                 mitre_limit=mitre_limit,
             )
         )
-        return processing_area if work_area.is_empty else work_area
+        if work_area.is_empty:
+            return processing_area
+        if reference_data is not None and len(reference_data.features) > 0:
+            near_ids = reference_data.items.take(
+                reference_data.tree.query(work_area, predicate="intersects")
+            )
+            near_polygons = [
+                reference_data[k].geometry
+                for k in near_ids
+                if isinstance(reference_data[k].geometry, (Polygon, MultiPolygon))
+            ]
+            if near_polygons:
+                extended = self._valid_geometry_or_empty(
+                    buffer_pos(
+                        safe_unary_union([work_area] + near_polygons),
+                        context_distance,
+                        mitre_limit=mitre_limit,
+                    )
+                )
+                if not extended.is_empty:
+                    work_area = extended
+        return work_area
+
+    @staticmethod
+    def _connect_line_seams(
+        committed_in: BaseGeometry,
+        scoped_out: BaseGeometry,
+        processing_area: BaseGeometry,
+        correction_distance: float,
+        max_gap: float,
+    ) -> BaseGeometry:
+        """
+        Join the aligned part inside a processing area to the unchanged part
+        outside it.
+
+        The aligned part is cut where the *aligned* line crosses the area
+        boundary, the unchanged part where the *original* line crosses it, so
+        the pieces do not share their end points. Each end point of the
+        unchanged part on the area boundary is paired with the nearest end point
+        of the aligned part on the boundary (closest pairs first): within
+        `correction_distance` the aligned end point is moved onto it, otherwise
+        (up to `max_gap`) a connecting segment is added. The unchanged part is
+        never modified.
+        """
+        boundary = processing_area.boundary
+        on_edge = max(correction_distance, 1e-6)
+
+        def merged_lines(geometry):
+            # Only the linear parts (an intersection can add touching points).
+            lines = [
+                g
+                for g in get_parts(geometry)
+                if isinstance(g, LineString) and not g.is_empty
+            ]
+            return list(get_parts(line_merge(MultiLineString(lines)))) if lines else []
+
+        inside = [list(g.coords) for g in merged_lines(committed_in)]
+        outside = merged_lines(scoped_out)
+        if not inside or not outside:
+            return safe_unary_union([committed_in, scoped_out])
+
+        def edge_ends(parts_coords):
+            ends = []
+            for i, coords in enumerate(parts_coords):
+                for pos in (0, -1):
+                    pt = Point(coords[pos])
+                    if pt.distance(boundary) <= on_edge:
+                        ends.append((i, pos, pt))
+            return ends
+
+        in_ends = edge_ends(inside)
+        out_ends = edge_ends([list(g.coords) for g in outside])
+        # Pair end points globally, closest pairs first, each end point once
+        # (a line can cross the area boundary several times close together).
+        pairs = sorted(
+            (in_end[2].distance(out_end[2]), a, b)
+            for a, in_end in enumerate(in_ends)
+            for b, out_end in enumerate(out_ends)
+        )
+        connectors = []
+        used_in, used_out = set(), set()
+        for gap, a, b in pairs:
+            if gap > max_gap:
+                break
+            if a in used_in or b in used_out:
+                continue
+            i, pos, p = in_ends[a]
+            q = out_ends[b][2]
+            if gap <= correction_distance:
+                inside[i][pos] = (q.x, q.y)
+            else:
+                connectors.append(LineString([(p.x, p.y), (q.x, q.y)]))
+            used_in.add(a)
+            used_out.add(b)
+
+        # An unchanged piece that ends on the boundary where the aligned line
+        # stops just before it (e.g. the original end point lies just outside
+        # the area): connect it to the nearest free end of the aligned line.
+        free_ends = []
+        for i, coords in enumerate(inside):
+            for pos in (0, -1):
+                pt = Point(coords[pos])
+                if pt.distance(boundary) > on_edge:
+                    free_ends.append((i, pos, pt))
+        used_free = set()
+        pairs = sorted(
+            (free_end[2].distance(out_ends[b][2]), a, b)
+            for a, free_end in enumerate(free_ends)
+            for b in range(len(out_ends))
+            if b not in used_out
+        )
+        for gap, a, b in pairs:
+            if gap > max_gap:
+                break
+            if a in used_free or b in used_out:
+                continue
+            p, q = free_ends[a][2], out_ends[b][2]
+            connectors.append(LineString([(p.x, p.y), (q.x, q.y)]))
+            used_free.add(a)
+            used_out.add(b)
+
+        # Aligned fragments that run from area boundary to area boundary but
+        # connect to nothing outside (the aligned line poking into the area
+        # where the original does not run) are dropped.
+        connected = {in_ends[a][0] for a in used_in} | {
+            free_ends[a][0] for a in used_free
+        }
+        kept_inside = [
+            LineString(c)
+            for i, c in enumerate(inside)
+            if i in connected or len(edge_ends([c])) < 2
+        ]
+        lines = kept_inside + outside + connectors
+        return line_merge(safe_unary_union(lines))
 
     def _process_with_processing_area(
         self,
         *,
         input_geometry: BaseGeometry,
         processing_area: BaseGeometry | None,
-        reference_union: BaseGeometry,
         relevant_distance: float,
         mitre_limit: float,
         correction_distance: float,
         scoped_processor,
+        reference_data=None,
     ) -> ProcessResult:
+        """
+        Processes only the part of `input_geometry` inside `processing_area`.
+
+        The geometry is clipped to a work area (the processing area plus a
+        context band and the whole reference polygons touching it), processed
+        with `scoped_processor`, and the result is clipped back to the
+        processing area. Outside the area the input is kept unchanged; lines
+        are reconnected at the area boundary (see `_connect_line_seams`).
+        """
         processing_area_valid = self._normalize_processing_area(processing_area)
         if processing_area_valid is None:
             return union_process_result(scoped_processor(input_geometry))
@@ -269,6 +571,7 @@ class BaseProcessor(ABC):
             relevant_distance,
             correction_distance,
             mitre_limit,
+            reference_data=reference_data,
         )
         scoped_in = self._valid_geometry_or_empty(
             safe_intersection(input_geometry, work_area)
@@ -276,34 +579,48 @@ class BaseProcessor(ABC):
         scoped_out = self._valid_geometry_or_empty(
             safe_difference(input_geometry, processing_area_valid)
         )
-        scoped_result_holder: dict[str, ProcessResult] = {}
+        scoped_result = None
 
-        if scoped_in is None or scoped_in.is_empty:
+        if scoped_in.is_empty:
             merged_result = input_geometry
         else:
             scoped_result = scoped_processor(scoped_in)
-            scoped_result_holder["result"] = scoped_result
             aligned_in = self._valid_geometry_or_empty(
                 (scoped_result or {}).get("result")
             )
             committed_in = self._valid_geometry_or_empty(
                 safe_intersection(aligned_in, processing_area_valid)
             )
-            merged_result = self._valid_geometry_or_empty(
-                safe_unary_union([committed_in, scoped_out])
-            )
+            if (
+                isinstance(input_geometry, (LineString, MultiLineString))
+                and not committed_in.is_empty
+                and not scoped_out.is_empty
+            ):
+                merged_result = self._valid_geometry_or_empty(
+                    self._connect_line_seams(
+                        committed_in,
+                        scoped_out,
+                        processing_area_valid,
+                        correction_distance,
+                        max_gap=5
+                        * self._processing_context_distance(
+                            relevant_distance, correction_distance
+                        ),
+                    )
+                )
+            else:
+                merged_result = self._valid_geometry_or_empty(
+                    safe_unary_union([committed_in, scoped_out])
+                )
 
-        if merged_result is None or merged_result.is_empty:
+        if merged_result.is_empty:
             process_result = ProcessResult()
-            process_result["result"] = (
-                merged_result if merged_result is not None else GeometryCollection()
-            )
+            process_result["result"] = merged_result
             process_result["properties"] = {
                 REMARK_FIELD_NAME: [ProcessRemark.INVALID_EMPTY_RETURNED]
             }
             return union_process_result(process_result)
 
-        scoped_result = scoped_result_holder.get("result")
         scoped_remarks = ((scoped_result or {}).get("properties") or {}).get(
             REMARK_FIELD_NAME, []
         )
@@ -356,7 +673,8 @@ class BaseProcessor(ABC):
         relevant_distance : float
             The maximum search distance used.
         reference_union : BaseGeometry
-            The union of all reference features for clipping/context.
+            The (local) union of the reference features near the geometry,
+            for clipping/context.
         mitre_limit : float
             Limit for sharp corners in buffering.
         correction_distance : float
@@ -437,7 +755,7 @@ class BaseProcessor(ABC):
             _denoise_cache[key] = out
             return out
 
-        geom_thematic = make_valid(geom_thematic)
+        geom_thematic = ensure_valid(geom_thematic)
         if geom_preresult is None or geom_preresult.is_empty:
             # Strict fallback rule: invalid pre-results return empty geometry.
             geom_preresult = GeometryCollection()
@@ -585,7 +903,9 @@ class BaseProcessor(ABC):
         geom_thematic_result = _smooth_geom(
             geom_thematic_cleaned_holes, correction_distance
         )
-        geom_thematic_result = make_valid(remove_repeated_points(geom_thematic_result))
+        geom_thematic_result = ensure_valid(
+            remove_repeated_points(geom_thematic_result)
+        )
 
         if geom_thematic_result is None or geom_thematic_result.is_empty:
             # Strict fallback rule: cleanup collapse returns empty geometry.
@@ -647,7 +967,7 @@ class BaseProcessor(ABC):
         relevant_distance : float
             Maximum alignment distance.
         reference_union : BaseGeometry
-            Union of all actual reference features.
+            The (local) union of the reference features near the geometry.
         correction_distance : float
             Small buffer for noise reduction.
         mitre_limit : float
@@ -661,7 +981,7 @@ class BaseProcessor(ABC):
             The generated virtual reference geometry.
         """
         buffer_distance = relevant_distance / 2
-        geom_thematic_buffered = make_valid(
+        geom_thematic_buffered = ensure_valid(
             buffer_pos(
                 geometry,
                 (self.config.buffer_multiplication_factor * relevant_distance)
@@ -708,7 +1028,7 @@ class BaseProcessor(ABC):
         for g in get_parts(geom):
             if g is None or g.is_empty:
                 continue
-            g = make_valid(g)
+            g = ensure_valid(g)
             if str(g.geom_type) in ["Polygon", "MultiPolygon"]:
                 array.append(g)
         return array
@@ -761,6 +1081,20 @@ class SnapGeometryProcessor(BaseProcessor):
 
     processor_id = ProcessorID.SNAP
 
+    def uses_reference_elements(self, geometry: BaseGeometry) -> bool:
+        return False
+
+    def preselect_reference_union(
+        self, reference_data, geometry, max_relevant_distance, correction_distance
+    ):
+        return self.local_polygonal_reference_union(
+            reference_data,
+            geometry,
+            max_relevant_distance,
+            correction_distance,
+            self.config.buffer_multiplication_factor,
+        )
+
     def process(
         self,
         *,
@@ -793,6 +1127,11 @@ class SnapGeometryProcessor(BaseProcessor):
             Mitre limit for buffering operations.
         relevant_distance : float
             The maximum distance within which snapping occurs.
+        reference_candidates : list, optional
+            Not used: the snap targets are always queried for this relevant
+            distance, because the result depends on the set of targets and may
+            not depend on the other distances in the same run (the
+            preselection is made for the largest one).
         **kwargs : Any
             Additional arguments passed to the processor.
 
@@ -825,7 +1164,6 @@ class SnapGeometryProcessor(BaseProcessor):
         """
         perf_collector = kwargs.get("perf_collector")
         t_total = time.perf_counter()
-        reference_candidates = kwargs.get("reference_candidates")
         processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
         if processing_area is not None and not kwargs.get(
             "_processing_area_applied", False
@@ -833,11 +1171,10 @@ class SnapGeometryProcessor(BaseProcessor):
             scoped_kwargs = dict(kwargs)
             scoped_kwargs["processing_area"] = None
             scoped_kwargs["_processing_area_applied"] = True
-            scoped_kwargs.pop("_force_network_for_polygons", None)
             return self._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=reference_data.union,
+                reference_data=reference_data,
                 relevant_distance=relevant_distance,
                 mitre_limit=mitre_limit,
                 correction_distance=correction_distance,
@@ -855,8 +1192,14 @@ class SnapGeometryProcessor(BaseProcessor):
         snapped = []
         virtual_reference = Polygon()
         snap_strategy = self.config.snap_strategy
-        polygonal_reference_union = self._get_polygonal_reference_union_cached(
-            reference_data.union
+        # Local equivalent of the polygonal union of the complete reference layer.
+        polygonal_reference_union = self.local_polygonal_reference_union(
+            reference_data,
+            input_geometry,
+            relevant_distance,
+            correction_distance,
+            self.config.buffer_multiplication_factor,
+            reference_union=kwargs.get("reference_union_candidates"),
         )
         has_polygonal_od = not polygonal_reference_union.is_empty
 
@@ -871,12 +1214,10 @@ class SnapGeometryProcessor(BaseProcessor):
             relevant_distance * self.config.buffer_multiplication_factor,
         )
         t_query = time.perf_counter()
-        if reference_candidates is None:
-            ref_intersections = reference_data.items.take(
-                reference_data.tree.query(input_geometry_outer_buffered)
-            ).tolist()
-        else:
-            ref_intersections = reference_candidates
+        # Deliberately not `reference_candidates`, see the docstring.
+        ref_intersections = reference_data.items.take(
+            reference_data.tree.query(input_geometry_outer_buffered)
+        ).tolist()
         if perf_collector is not None:
             perf_collector.add(
                 "processor.snap.reference_query",
@@ -966,6 +1307,54 @@ class DieussaertGeometryProcessor(BaseProcessor):
 
     processor_id = ProcessorID.DIEUSSAERT
 
+    def uses_reference_elements(self, geometry: BaseGeometry) -> bool:
+        return False
+
+    def _splits_into_parts(self, geometry: BaseGeometry) -> bool:
+        """True when `process` handles the parts of `geometry` one by one."""
+        return (
+            self.config.multi_as_single_modus
+            and geometry is not None
+            and not geometry.is_empty
+            and len(to_multi(geometry).geoms) > 1
+        )
+
+    def _reference_work_zone(
+        self, geometry: BaseGeometry, relevant_distance: float
+    ) -> BaseGeometry:
+        """
+        The part of `geometry` where the reference union is used.
+
+        The inner part of a geometry is kept as is, so apart from EXCLUDE (which
+        also removes open domain inside the geometry) the reference union only
+        matters near the outer band (see `_calculate_inner_outer`). For large
+        geometries this keeps the local union small: only the reference
+        features along the boundary instead of all features inside.
+        """
+        if self.config.od_strategy == OpenDomainStrategy.EXCLUDE:
+            return geometry
+        _, outer = self._calculate_inner_outer(
+            geometry, relevant_distance, self.config.max_outer_buffer
+        )
+        return outer
+
+    def preselect_reference_union(
+        self, reference_data, geometry, max_relevant_distance, correction_distance
+    ):
+        if self._splits_into_parts(geometry):
+            # Each part gets its own (small) local union in `process`.
+            return None
+        # The outer band for the largest relevant distance contains the band
+        # of every smaller relevant distance.
+        return self.local_reference_union(
+            reference_data,
+            self._reference_work_zone(geometry, max_relevant_distance),
+            max_relevant_distance,
+            correction_distance,
+            self.config.buffer_multiplication_factor,
+            predicate="intersects",
+        )
+
     def process(
         self,
         *,
@@ -980,8 +1369,8 @@ class DieussaertGeometryProcessor(BaseProcessor):
         """
         Coordinates the alignment process for single or multi-geometries.
 
-        If `multi_as_single_modus` is disabled, MultiPolygons are processed
-        piecewise and merged afterward to ensure stability.
+        If `multi_as_single_modus` is enabled (default), MultiPolygons are
+        processed part by part and merged afterward.
 
         Parameters
         ----------
@@ -1037,7 +1426,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
             return self._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=reference_data.union,
+                reference_data=reference_data,
                 relevant_distance=relevant_distance,
                 mitre_limit=mitre_limit,
                 correction_distance=correction_distance,
@@ -1053,6 +1442,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
             )
         self.check_area_limit(input_geometry)
         perf_collector = kwargs.get("perf_collector")
+        reference_union_candidates = kwargs.get("reference_union_candidates")
         if (
             not self.config.multi_as_single_modus
             or input_geometry is None
@@ -1066,19 +1456,36 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 reference_data=reference_data,
                 correction_distance=correction_distance,
                 reference_candidates=reference_candidates,
+                reference_union_candidates=reference_union_candidates,
                 perf_collector=perf_collector,
             )
         else:
             input_geometry = to_multi(input_geometry)
+            allowed = (
+                None if reference_candidates is None else set(reference_candidates)
+            )
             list_with_process_results = []
             for input_geom_single in input_geometry.geoms:
+                # Per part only the references near that part: the candidates
+                # and the union of the whole geometry would make every part pay
+                # for the size of the whole geometry.
+                part_candidates = self._nearby_reference_ids(
+                    reference_data,
+                    input_geom_single,
+                    relevant_distance,
+                    correction_distance,
+                    self.config.buffer_multiplication_factor,
+                ).tolist()
+                if allowed is not None:
+                    part_candidates = [k for k in part_candidates if k in allowed]
                 process_result = self._process(
                     input_geometry=input_geom_single,
                     relevant_distance=relevant_distance,
                     mitre_limit=mitre_limit,
                     reference_data=reference_data,
                     correction_distance=correction_distance,
-                    reference_candidates=reference_candidates,
+                    reference_candidates=part_candidates,
+                    reference_union_candidates=None,
                     perf_collector=perf_collector,
                 )
                 list_with_process_results.append(process_result)
@@ -1157,6 +1564,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
         mitre_limit: float,
         correction_distance: float,
         reference_candidates: list[InputId] | None = None,
+        reference_union_candidates: BaseGeometry | None = None,
         perf_collector=None,
     ) -> ProcessResult:
         """
@@ -1186,12 +1594,25 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 "processor.dieussaert.reference_query",
                 time.perf_counter() - t_query,
             )
-        prepared_input_outer = prep(
-            make_valid(input_geometry_outer)
-            if not input_geometry_outer.is_valid
-            else input_geometry_outer
-        )
-        reference_union = reference_data.union
+        prepared_input_outer = prep(ensure_valid(input_geometry_outer))
+        # Only the reference features near this geometry matter: a local union is
+        # equivalent within the search area and much cheaper than operating on
+        # the union of the complete reference layer.
+        if reference_union_candidates is not None:
+            reference_union = reference_union_candidates
+        else:
+            reference_union = self.local_reference_union(
+                reference_data,
+                (
+                    input_geometry
+                    if self.config.od_strategy == OpenDomainStrategy.EXCLUDE
+                    else input_geometry_outer
+                ),
+                relevant_distance,
+                correction_distance,
+                self.config.buffer_multiplication_factor,
+                predicate="intersects",
+            )
 
         buffer_distance = relevant_distance / 2
         (
@@ -1208,6 +1629,11 @@ class DieussaertGeometryProcessor(BaseProcessor):
         )
 
         t_intersections = time.perf_counter()
+        # Large geometries: overlay each reference with the local piece of the
+        # outer/inner geometry instead of the whole (identical result), which
+        # keeps the loop linear instead of quadratic in the geometry size.
+        outer_clipper = LocalClipper(input_geometry_outer)
+        inner_clipper = LocalClipper(input_geometry_inner)
         for key_ref in ref_intersections:
             geom_reference = reference_data[key_ref].geometry
             if not isinstance(geom_reference, (Polygon, MultiPolygon)):
@@ -1222,8 +1648,10 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 # Fallback for topology/runtime issues: robust but slightly slower.
                 if not safe_intersects(input_geometry_outer, geom_reference):
                     continue
-            geom_intersection = safe_intersection(input_geometry_outer, geom_reference)
-            if geom_intersection.is_empty or geom_intersection is None:
+            geom_intersection = safe_intersection(
+                outer_clipper.local(geom_reference), geom_reference
+            )
+            if geom_intersection is None or geom_intersection.is_empty:
                 continue
             (
                 geom,
@@ -1232,7 +1660,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
             ) = self._calculate_geom_by_intersection_and_reference(
                 geom_intersection=geom_intersection,
                 geom_reference=geom_reference,
-                input_geometry_inner=input_geometry_inner,
+                input_geometry_inner=inner_clipper.local(geom_reference),
                 is_open_domain=False,
                 buffer_distance=buffer_distance,
                 mitre_limit=mitre_limit,
@@ -1302,7 +1730,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
         for p in geom_thematic_od.geoms:
             reference = safe_intersection(
                 reference_union,
-                make_valid(
+                ensure_valid(
                     buffer_pos(
                         p,
                         self.config.buffer_multiplication_factor * relevant_distance,
@@ -1310,6 +1738,9 @@ class DieussaertGeometryProcessor(BaseProcessor):
                     )
                 ),
             )
+            # Canonical part/vertex order: equidistant snap candidates are then
+            # chosen independently of how the reference union was composed.
+            reference = normalize(reference)
             p_snapped = snap_geometry_to_reference(
                 p,
                 reference,
@@ -1599,7 +2030,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
         Notes
         -----
         Overlap criteria:
-        -   **Full Inclusion**: Overlap > `threshold_inclusion_percentage`.
+        -   **Full Inclusion**: Overlap >= `threshold_inclusion_percentage`.
         -   **Full Exclusion**: Overlap < `threshold_exclusion_percentage`.
         -   **Partial Alignment**: Calculated via negative/positive buffering
             when overlap falls between thresholds.
@@ -1778,6 +2209,17 @@ class NetworkGeometryProcessor(BaseProcessor):
 
     processor_id = ProcessorID.NETWORK
 
+    def preselect_reference_union(
+        self, reference_data, geometry, max_relevant_distance, correction_distance
+    ):
+        return self.local_polygonal_reference_union(
+            reference_data,
+            geometry,
+            max_relevant_distance,
+            correction_distance,
+            self.config.buffer_multiplication_factor,
+        )
+
     def __init__(self, config: ProcessorConfig, feedback: Any = None):
         super().__init__(config=config, feedback=feedback)
         self._directed_ref_index_cache = {}
@@ -1855,7 +2297,7 @@ class NetworkGeometryProcessor(BaseProcessor):
             return self._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=reference_data.union,
+                reference_data=reference_data,
                 relevant_distance=relevant_distance,
                 mitre_limit=mitre_limit,
                 correction_distance=correction_distance,
@@ -1878,18 +2320,21 @@ class NetworkGeometryProcessor(BaseProcessor):
             relevant_distance * self.config.buffer_multiplication_factor,
         )
 
-        # Fetch linear/point elements from reference that fall within the buffer
-        base_reference_elements = (
-            reference_elements_candidates
-            if reference_elements_candidates is not None
-            else reference_data.elements
-        )
         if reference_candidates is None:
             reference_candidate_ids = reference_data.items.take(
                 reference_data.tree.query(input_geometry_buffered)
             ).tolist()
         else:
             reference_candidate_ids = reference_candidates
+        # Fetch linear/point elements from reference that fall within the buffer:
+        # only from the nearby features, not from the complete reference layer.
+        base_reference_elements = (
+            reference_elements_candidates
+            if reference_elements_candidates is not None
+            else self.reference_elements_for_ids(
+                reference_data, reference_candidate_ids
+            )
+        )
         reference_feature_records = None
         precomputed_ref_direction_index = None
         if self.config.network_use_directed_graph:
@@ -1932,6 +2377,10 @@ class NetworkGeometryProcessor(BaseProcessor):
                     oneway_forward_values=self.config.network_oneway_forward_values,
                     oneway_reverse_values=self.config.network_oneway_reverse_values,
                 )
+                # One entry per set of reference candidates (per feature when
+                # preselected): keep the cache bounded.
+                if len(self._directed_ref_index_cache) >= 256:
+                    self._directed_ref_index_cache.clear()
                 self._directed_ref_index_cache[direction_cache_key] = (
                     precomputed_ref_direction_index
                 )
@@ -1944,9 +2393,14 @@ class NetworkGeometryProcessor(BaseProcessor):
                 "processor.network.reference_query",
                 time.perf_counter() - t_query,
             )
-        reference_union = reference_data.union
-        polygonal_reference_union = self._get_polygonal_reference_union_cached(
-            reference_union
+        # Local equivalent of the polygonal union of the complete reference layer.
+        polygonal_reference_union = self.local_polygonal_reference_union(
+            reference_data,
+            input_geometry,
+            relevant_distance,
+            correction_distance,
+            self.config.buffer_multiplication_factor,
+            reference_union=kwargs.get("reference_union_candidates"),
         )
         has_polygonal_od = not polygonal_reference_union.is_empty
 
@@ -2133,9 +2587,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                 geom_processed = LineString(closed_coords)
         if geom_processed is None:
             return geom_processed
-        if hasattr(geom_processed, "is_valid") and geom_processed.is_valid:
-            return geom_processed
-        return make_valid(geom_processed)
+        return ensure_valid(geom_processed)
 
     def _get_processed_network_path(
         self,
@@ -2203,8 +2655,11 @@ class AnchorGeometryProcessor(BaseProcessor):
     Routing behavior is two-phase:
     1. Anchor matching is validated on a local reference subset (within
        ``relevant_distance``).
-    2. If anchors are matched locally, segment routing can use the full
-       reference line network.
+    2. If anchors are matched locally, segment routing can use the wider
+       reference line network within ``relevant_distance *
+       buffer_multiplication_factor + max_outer_buffer`` of the geometry. When
+       the Aligner processes several relevant distances, the network within
+       the largest one is preselected once and used for all of them.
 
     Anchors without a local match are preserved as original thematic points and
     are kept in the reconstructed route.
@@ -2221,6 +2676,32 @@ class AnchorGeometryProcessor(BaseProcessor):
     def __init__(self, config: ProcessorConfig, feedback: Any = None):
         super().__init__(config=config, feedback=feedback)
         self._directed_ref_index_cache = {}
+
+    def _routing_distance(self, relevant_distance: float) -> float:
+        """Distance around the geometry of the reference network used for
+        routing; the same search distance the Aligner uses for its
+        preselection."""
+        return (
+            relevant_distance * self.config.buffer_multiplication_factor
+            + self.config.max_outer_buffer
+        )
+
+    def preselect_reference_union(
+        self, reference_data, geometry, max_relevant_distance, correction_distance
+    ):
+        if isinstance(geometry, (Polygon, MultiPolygon)):
+            return NetworkGeometryProcessor(
+                self.config, self.logger.feedback
+            ).preselect_reference_union(
+                reference_data, geometry, max_relevant_distance, correction_distance
+            )
+        return self.local_polygonal_reference_union(
+            reference_data,
+            geometry,
+            self._routing_distance(max_relevant_distance),
+            correction_distance,
+            1.0,
+        )
 
     def process(
         self,
@@ -2242,7 +2723,7 @@ class AnchorGeometryProcessor(BaseProcessor):
             return self._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=reference_data.union,
+                reference_data=reference_data,
                 relevant_distance=relevant_distance,
                 mitre_limit=mitre_limit,
                 correction_distance=correction_distance,
@@ -2277,10 +2758,32 @@ class AnchorGeometryProcessor(BaseProcessor):
         search_geom = buffer_pos(
             input_multi, relevant_distance * self.config.buffer_multiplication_factor
         )
-        base_reference_elements = (
-            reference_elements_candidates
-            if reference_elements_candidates is not None
-            else reference_data.elements
+        if reference_candidates is None or reference_elements_candidates is None:
+            # No preselection by the Aligner: select the routing network
+            # around the geometry the same way it would.
+            routing_geom = buffer_pos(
+                input_multi, self._routing_distance(relevant_distance), mitre_limit
+            )
+            if reference_candidates is None:
+                reference_candidates = reference_data.items.take(
+                    reference_data.tree.query(routing_geom)
+                ).tolist()
+            reference_elements_candidates = safe_unary_union(
+                safe_intersection(
+                    self.reference_elements_for_ids(
+                        reference_data, reference_candidates
+                    ),
+                    routing_geom,
+                )
+            )
+        base_reference_elements = reference_elements_candidates
+        polygonal_reference_union = self.local_polygonal_reference_union(
+            reference_data,
+            input_multi,
+            self._routing_distance(relevant_distance),
+            correction_distance,
+            1.0,
+            reference_union=kwargs.get("reference_union_candidates"),
         )
         reference_subset = safe_intersection(base_reference_elements, search_geom)
         reference_parts = extract_points_lines_from_geometry(reference_subset)
@@ -2300,16 +2803,11 @@ class AnchorGeometryProcessor(BaseProcessor):
         reference_feature_records = None
         precomputed_ref_direction_index = None
         if self.config.network_use_directed_graph:
-            if reference_candidates is None:
-                # Build direction lookup from the full reference feature set used
-                # by this processor call to avoid mismatches when routing can use
-                # wider network parts than the local anchor search area.
-                reference_candidate_ids = list(reference_data.features.keys())
-            else:
-                reference_candidate_ids = reference_candidates
+            # Direction lookup for the whole routing network (not only the
+            # local anchor search area).
             reference_feature_records = []
             filtered_reference_ids = []
-            for key_ref in reference_candidate_ids:
+            for key_ref in reference_candidates:
                 feat = reference_data.features.get(key_ref)
                 if feat is None:
                     continue
@@ -2341,6 +2839,10 @@ class AnchorGeometryProcessor(BaseProcessor):
                     oneway_forward_values=self.config.network_oneway_forward_values,
                     oneway_reverse_values=self.config.network_oneway_reverse_values,
                 )
+                # One entry per set of reference candidates (per feature when
+                # preselected): keep the cache bounded.
+                if len(self._directed_ref_index_cache) >= 256:
+                    self._directed_ref_index_cache.clear()
                 self._directed_ref_index_cache[direction_cache_key] = (
                     precomputed_ref_direction_index
                 )
@@ -2351,7 +2853,7 @@ class AnchorGeometryProcessor(BaseProcessor):
                 GeometryCollection(),
                 GeometryCollection(),
                 relevant_distance,
-                reference_data.union,
+                polygonal_reference_union,
                 mitre_limit,
                 correction_distance,
             )
@@ -2374,7 +2876,7 @@ class AnchorGeometryProcessor(BaseProcessor):
                 GeometryCollection(),
                 GeometryCollection(),
                 relevant_distance,
-                reference_data.union,
+                polygonal_reference_union,
                 mitre_limit,
                 correction_distance,
             )
@@ -2425,7 +2927,7 @@ class AnchorGeometryProcessor(BaseProcessor):
             GeometryCollection(),
             GeometryCollection(),
             relevant_distance,
-            reference_data.union,
+            polygonal_reference_union,
             mitre_limit,
             correction_distance,
         )
@@ -2663,6 +3165,28 @@ class AlignerGeometryProcessor(BaseProcessor):
 
     processor_id = ProcessorID.ALIGNER
 
+    def uses_reference_elements(self, geometry: BaseGeometry) -> bool:
+        # Polygons go to the Dieussaert processor, which does not use them.
+        return not isinstance(geometry, (Polygon, MultiPolygon))
+
+    def preselect_reference_union(
+        self, reference_data, geometry, max_relevant_distance, correction_distance
+    ):
+        # Polygons: as the Dieussaert processor; others: Network (polygonal).
+        if isinstance(geometry, (Polygon, MultiPolygon)):
+            return DieussaertGeometryProcessor(
+                self.config, self.logger.feedback
+            ).preselect_reference_union(
+                reference_data, geometry, max_relevant_distance, correction_distance
+            )
+        return self.local_polygonal_reference_union(
+            reference_data,
+            geometry,
+            max_relevant_distance,
+            correction_distance,
+            self.config.buffer_multiplication_factor,
+        )
+
     def process(
         self,
         *,
@@ -2741,7 +3265,7 @@ class AlignerGeometryProcessor(BaseProcessor):
             return self._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=reference_data.union,
+                reference_data=reference_data,
                 relevant_distance=relevant_distance,
                 mitre_limit=mitre_limit,
                 correction_distance=correction_distance,
@@ -2772,27 +3296,6 @@ class AlignerGeometryProcessor(BaseProcessor):
                 process_result["result"] = input_geometry
                 process_result["properties"] = {REMARK_FIELD_NAME: remarks}
                 return union_process_result(process_result)
-
-            if kwargs.get("_force_network_for_polygons", False):
-                processor = NetworkGeometryProcessor(self.config, self.logger.feedback)
-                t_network = time.perf_counter()
-                result = processor.process(
-                    input_geometry=input_geometry,
-                    reference_data=reference_data,
-                    relevant_distance=relevant_distance,
-                    mitre_limit=mitre_limit,
-                    correction_distance=correction_distance,
-                    **kwargs,
-                )
-                if perf_collector is not None:
-                    perf_collector.add(
-                        "processor.dispatch.network",
-                        time.perf_counter() - t_network,
-                    )
-                    perf_collector.add(
-                        "processor.dispatch.total", time.perf_counter() - t_total
-                    )
-                return result
 
             try:
                 processor = DieussaertGeometryProcessor(
@@ -2951,7 +3454,7 @@ class TopologyProcessor(BaseProcessor):
             return self._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=reference_data.union,
+                reference_data=reference_data,
                 relevant_distance=relevant_distance,
                 mitre_limit=mitre_limit,
                 correction_distance=correction_distance,

@@ -5,7 +5,9 @@ This page gets you from zero to a first aligned result in a few minutes.
 ## Prerequisites
 
 1. Use a projected CRS with meter units.
-2. Ensure thematic and reference data are in the same CRS.
+2. Always pass the CRS of your data to the `Aligner` (`Aligner(crs=...)`, there
+   is no default). Thematic and reference data must be in that CRS: brdr does
+   not reproject. See [Data In & Out](data-guide.qmd).
 3. Start with a small subset of features before scaling.
 
 ## A first complete example
@@ -82,11 +84,16 @@ shortcuts around one unified `aligner_result.export(...)` entry point.
 project area) should be touched.
 
 - Default: `None` (fully backward compatible, the whole geometry is processed).
-- When set: only the intersecting part of each thematic geometry is processed;
-  the rest is kept unchanged and merged back into the final result.
-- Reference preselection still uses a buffered search area around the scoped
-  part, so nearby boundaries just outside the scope can still influence
-  snapping/alignment inside the scope without changing geometry outside it.
+- When set: only the part of each thematic geometry inside the area changes;
+  the rest is kept unchanged. Inside the area the result matches what a full
+  run gives there: the processor works on the area plus a context band, with
+  the reference polygons that cross the area boundary taken whole, and the
+  result is clipped back to the area.
+- Lines are reconnected at the area boundary: where the aligned part and the
+  original part don't meet, their ends are joined (moved together when closer
+  than `correction_distance`, otherwise with a short connector along the area
+  boundary). Aligned fragments that run from boundary to boundary without
+  connecting to the original line are dropped.
 
 ```python
 from shapely.geometry import box
@@ -144,7 +151,7 @@ class NoopDescriptor(BaseDescriptor):
         return None
 
 
-aligner = Aligner(descriptor=NoopDescriptor())
+aligner = Aligner(crs="EPSG:31370", descriptor=NoopDescriptor())
 ```
 
 ### Topology note

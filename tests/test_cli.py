@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -6,7 +7,26 @@ typer_testing = pytest.importorskip("typer.testing")
 
 from brdr.cli.app import app  # noqa: E402  (import after importorskip)
 
-CliRunner = typer_testing.CliRunner
+_ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
+
+
+class CliRunner(typer_testing.CliRunner):
+    """CliRunner whose results contain plain text.
+
+    Typer/rich force colored output when e.g. GITHUB_ACTIONS or FORCE_COLOR is
+    set (decided at import time), which puts escape codes in the middle of
+    words like ``--crs``. Strip them so the assertions do not depend on the
+    environment the tests run in.
+    """
+
+    def invoke(self, *args, **kwargs):
+        result = super().invoke(*args, **kwargs)
+        for attr in ("stdout_bytes", "stderr_bytes", "output_bytes"):
+            value = getattr(result, attr, None)
+            if value:
+                setattr(result, attr, _ANSI_ESCAPE.sub(b"", value))
+        return result
+
 
 THEMATIC_FC = {
     "type": "FeatureCollection",
@@ -103,6 +123,8 @@ def test_align_command_writes_geojson_and_prints_summary(
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -123,6 +145,8 @@ def test_align_command_unknown_reference_fails_cleanly(runner, thematic_path, tm
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -145,6 +169,8 @@ def test_evaluate_command_writes_geojson(
         app,
         [
             "evaluate",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -167,6 +193,8 @@ def test_evaluate_command_accepts_prediction_strategy(
         app,
         [
             "evaluate",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -191,6 +219,8 @@ def test_align_command_accepts_processor_and_thematic_ids(
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -216,6 +246,8 @@ def test_align_command_unknown_processor_fails_cleanly(
         app,
         [
             "align",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -240,6 +272,8 @@ def test_predict_command_writes_geojson_and_prints_summary(
         app,
         [
             "predict",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -264,6 +298,8 @@ def test_predict_command_default_distances(
         app,
         [
             "predict",
+            "--crs",
+            "EPSG:31370",
             "--thematic",
             thematic_path,
             "--reference",
@@ -334,6 +370,8 @@ def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_res
             "theme_identifier",
             "--metadata-field",
             "brdr_base_formula",
+            "--crs",
+            "EPSG:31370",
             "--output",
             str(out_dir),
         ],
@@ -341,3 +379,106 @@ def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_res
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "actualize-grb_result.geojson").exists()
     assert '"feature_count": 1' in result.stdout
+
+
+def _base_args(thematic_path, reference_path, out_dir):
+    return [
+        "--thematic",
+        thematic_path,
+        "--reference",
+        f"geojson:{reference_path}",
+        "--output",
+        str(out_dir),
+    ]
+
+
+def test_align_command_requires_crs(runner, thematic_path, reference_path, tmp_path):
+    result = runner.invoke(
+        app,
+        ["align", "--relevant-distances", "1"]
+        + _base_args(thematic_path, reference_path, tmp_path / "out"),
+    )
+    assert result.exit_code == 2
+    assert "--crs" in result.output
+
+
+def test_align_command_missing_thematic_file_fails_cleanly(
+    runner, reference_path, tmp_path
+):
+    result = runner.invoke(
+        app,
+        ["align", "--relevant-distances", "1", "--crs", "EPSG:31370"]
+        + _base_args(str(tmp_path / "nope.geojson"), reference_path, tmp_path),
+    )
+    assert result.exit_code == 1
+    assert "Error:" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_predict_command_exports_predictions_by_default(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out = tmp_path / "out"
+    args = ["predict", "--crs", "EPSG:31370"] + _base_args(
+        thematic_path, reference_path, out
+    )
+    default = runner.invoke(app, args)
+    assert default.exit_code == 0, default.output
+    n_predictions = len(
+        json.loads((out / "predict_result.geojson").read_text())["features"]
+    )
+    full = runner.invoke(app, args + ["--result-type", "processresults"])
+    assert full.exit_code == 0, full.output
+    n_all = len(json.loads((out / "predict_result.geojson").read_text())["features"])
+    assert 0 < n_predictions < n_all
+
+
+def test_align_command_config_yaml_and_typo(
+    runner, thematic_path, reference_path, tmp_path
+):
+    good = tmp_path / "good.yaml"
+    good.write_text("aligner:\n  line_stability_tolerance: 1.0\n", encoding="utf-8")
+    args = ["align", "--relevant-distances", "1", "--crs", "EPSG:31370"] + _base_args(
+        thematic_path, reference_path, tmp_path / "out"
+    )
+    assert runner.invoke(app, args + ["--config", str(good)]).exit_code == 0
+
+    typo = tmp_path / "typo.yaml"
+    typo.write_text("aligner:\n  line_stabilty_tolerance: 1.0\n", encoding="utf-8")
+    result = runner.invoke(app, args + ["--config", str(typo)])
+    assert result.exit_code == 1
+    assert "line_stabilty_tolerance" in result.output
+
+
+def test_align_command_attributes_and_metadata_flags(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out = tmp_path / "out"
+    args = ["align", "--relevant-distances", "1", "--crs", "EPSG:31370"] + _base_args(
+        thematic_path, reference_path, out
+    )
+    result = runner.invoke(app, args + ["--metadata"])
+    assert result.exit_code == 0, result.output
+    props = json.loads((out / "align_result.geojson").read_text())["features"][0][
+        "properties"
+    ]
+    assert "brdr_metadata" in props
+    assert props["id"] == "t1"
+
+
+def test_align_command_gpkg_output(runner, thematic_path, reference_path, tmp_path):
+    out = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        ["align", "--relevant-distances", "1", "--crs", "EPSG:31370"]
+        + _base_args(thematic_path, reference_path, out)
+        + ["--format", "gpkg"],
+    )
+    assert result.exit_code == 0, result.output
+    assert (out / "align.gpkg").exists()
+
+
+def test_config_show_prints_enum_names(runner):
+    result = runner.invoke(app, ["config", "show"])
+    assert "OpenDomainStrategy." not in result.stdout
+    assert "'SNAP_ALL_SIDE'" in result.stdout

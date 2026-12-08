@@ -30,9 +30,9 @@ Typical scenarios:
 
 - `processing_area=None`: default behavior (full geometry processing).
 - `processing_area=<geometry>`:
-  - inside scope: normal alignment
-  - outside scope: unchanged, then reattached to final output
-  - aligned output is clipped back to the scope before merging
+  - inside the area: the same result as a full run gives there
+  - outside the area: unchanged
+  - lines are reconnected at the area boundary
 
 ## Example code
 

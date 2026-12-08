@@ -10,10 +10,10 @@ if __name__ == "__main__":
     """
     # Create a featurecollection (aligned on 2022), to use for the 'update_to_actual_grb'
     base_year = "2022"
-    base_aligner = Aligner()
+    base_aligner = Aligner(crs="EPSG:31370")
     name_thematic_id = "ID"
     loader = GeoJsonLoader(
-        _input={
+        data={
             "type": "FeatureCollection",
             "name": "extract",
             "crs": {
@@ -66,10 +66,10 @@ if __name__ == "__main__":
         GRBFiscalParcelLoader(year=base_year, aligner=base_aligner)
     )
     aligner_result_base = base_aligner.process(relevant_distances=[2])
-    fcs = aligner_result_base.get_results_as_geojson(
-        aligner=base_aligner, add_metadata=True, add_original_attributes=True
+    fcs = aligner_result_base.to_geojson(
+        aligner=base_aligner, include_metadata=True, add_original_attributes=True
     )
-    featurecollection_base_result = fcs["result"]
+    featurecollection_base_result = fcs
     print(featurecollection_base_result)
     # Update Featurecollection to actual version
     featurecollection = update_featurecollection_to_actual_grb(
@@ -77,6 +77,7 @@ if __name__ == "__main__":
         id_theme_fieldname="ID",
         base_metadata_field=OBSERVATION_FIELD_NAME,
         max_distance_for_actualisation=3,
+        crs="EPSG:31370",
     )
     if len(featurecollection) == 0:
         print("empty featurecolection, no updates")
@@ -96,6 +97,7 @@ if __name__ == "__main__":
         id_theme_fieldname="ID",
         base_metadata_field=OBSERVATION_FIELD_NAME,
         max_distance_for_actualisation=0,
+        crs="EPSG:31370",
     )
     if len(featurecollection) == 0:
         print("empty featurecolection, no updates")
@@ -114,6 +116,7 @@ if __name__ == "__main__":
         featurecollection_base_result,
         id_theme_fieldname="ID",
         max_distance_for_actualisation=3,
+        crs="EPSG:31370",
     )
     if len(featurecollection) == 0:
         print("empty featurecolection, no updates")

@@ -8,7 +8,7 @@ from brdr.viz import print_observation_of_aligner_results, show_map
 if __name__ == "__main__":
     """Example: load thematic GeoJSON and align it to GRB reference data."""
 
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
 
     # Thematic input geometry.
     thematic_json = {
@@ -46,7 +46,7 @@ if __name__ == "__main__":
     }
 
     aligner.load_thematic_data(
-        GeoJsonLoader(_input=thematic_json, id_property="theme_identifier")
+        GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
     )
     aligner.load_reference_data(
         GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
     relevant_distance = 5
     aligner_result = aligner.process(relevant_distances=[relevant_distance])
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
 
     thematic_geometries = {
         key: feat.geometry for key, feat in aligner.thematic_data.features.items()
@@ -65,7 +65,7 @@ if __name__ == "__main__":
     show_map(aligner_result.results, thematic_geometries, reference_geometries)
     print_observation_of_aligner_results(aligner_result.results, aligner)
 
-    geojson_results = aligner_result.get_results_as_geojson(
+    geojson_results = aligner_result.to_geojson(
         result_type=AlignerResultType.PROCESSRESULTS, aligner=aligner
     )
-    print(geojson_results["result"])
+    print(geojson_results)

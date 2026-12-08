@@ -1,4 +1,5 @@
-﻿import unittest
+﻿import pytest
+import unittest
 from unittest.mock import patch
 
 import numpy as np
@@ -41,7 +42,7 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {"ref_id": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")}
         # LOAD THEMATIC DICTIONARY
         processor = NetworkGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         # LOAD REFERENCE DICTIONARY
         aligner.load_reference_data(DictLoader(reference_dict))
@@ -60,7 +61,6 @@ class TestProcessor(unittest.TestCase):
         result = processor._process_with_processing_area(
             input_geometry=input_geometry,
             processing_area=processing_area,
-            reference_union=GeometryCollection(),
             relevant_distance=1.0,
             mitre_limit=10.0,
             correction_distance=0.01,
@@ -88,7 +88,6 @@ class TestProcessor(unittest.TestCase):
             result = processor._process_with_processing_area(
                 input_geometry=input_geometry,
                 processing_area=processing_area,
-                reference_union=GeometryCollection(),
                 relevant_distance=1.0,
                 mitre_limit=10.0,
                 correction_distance=0.01,
@@ -114,7 +113,6 @@ class TestProcessor(unittest.TestCase):
         result = processor._process_with_processing_area(
             input_geometry=input_geometry,
             processing_area=processing_area,
-            reference_union=GeometryCollection(),
             relevant_distance=1.0,
             mitre_limit=10.0,
             correction_distance=0.01,
@@ -134,7 +132,10 @@ class TestProcessor(unittest.TestCase):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         scope = from_wkt("POLYGON ((0 0, 0 6, 3 6, 3 0, 0 0))")
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -155,7 +156,10 @@ class TestProcessor(unittest.TestCase):
     def test_aligner_processor_empty_processing_area_matches_unscoped_processing(self):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -180,7 +184,10 @@ class TestProcessor(unittest.TestCase):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         scope = from_wkt("POLYGON ((0 0, 0 6, 3 6, 3 0, 0 0))")
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -195,7 +202,10 @@ class TestProcessor(unittest.TestCase):
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
         # Non-polygon scope: generic scoped flow should handle this.
         scope = from_wkt("LINESTRING (0 0, 6 6)")
-        aligner = Aligner(processor=AlignerGeometryProcessor(config=ProcessorConfig()))
+        aligner = Aligner(
+            crs="EPSG:31370",
+            processor=AlignerGeometryProcessor(config=ProcessorConfig()),
+        )
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 
@@ -359,18 +369,20 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {"ref_id": reference_polygon}
 
         aligner_exclude = Aligner(
+            crs="EPSG:31370",
             processor=NetworkGeometryProcessor(
                 config=ProcessorConfig(od_strategy=OpenDomainStrategy.EXCLUDE)
-            )
+            ),
         )
         aligner_exclude.load_thematic_data(DictLoader(thematic_dict))
         aligner_exclude.load_reference_data(DictLoader(reference_dict))
         exclude_result = aligner_exclude.process([1]).results["theme_id"][1]["result"]
 
         aligner_as_is = Aligner(
+            crs="EPSG:31370",
             processor=NetworkGeometryProcessor(
                 config=ProcessorConfig(od_strategy=OpenDomainStrategy.AS_IS)
-            )
+            ),
         )
         aligner_as_is.load_thematic_data(DictLoader(thematic_dict))
         aligner_as_is.load_reference_data(DictLoader(reference_dict))
@@ -385,9 +397,10 @@ class TestProcessor(unittest.TestCase):
 
         for od_strategy in OpenDomainStrategy:
             aligner = Aligner(
+                crs="EPSG:31370",
                 processor=NetworkGeometryProcessor(
                     config=ProcessorConfig(od_strategy=od_strategy)
-                )
+                ),
             )
             aligner.load_thematic_data(DictLoader(thematic_dict))
             aligner.load_reference_data(DictLoader(reference_dict))
@@ -399,7 +412,7 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {"ref_id": from_wkt("LINESTRING (0 0, 10 0)")}
 
         processor = AnchorGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -665,7 +678,7 @@ class TestProcessor(unittest.TestCase):
             "far": from_wkt("LINESTRING (100 100, 110 100)"),
         }
         processor = DirectedAnchorGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -703,7 +716,7 @@ class TestProcessor(unittest.TestCase):
         reference_dict = {
             "ref1": from_wkt("LINESTRING (0 0, 10 0)"),
         }
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader({"theme_id": thematic}))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -722,7 +735,7 @@ class TestProcessor(unittest.TestCase):
             "near": from_wkt("LINESTRING (0 0, 10 0)"),
             "far": from_wkt("LINESTRING (100 100, 110 100)"),
         }
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -808,7 +821,7 @@ class TestProcessor(unittest.TestCase):
             "top": from_wkt("LINESTRING (0 5, 10 5)"),
         }
         processor = AnchorGeometryProcessor(config=ProcessorConfig())
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
@@ -874,3 +887,198 @@ class TestProcessor(unittest.TestCase):
         assert (6.0, 0.0) in anchor_coords
         assert (12.0, 0.0) in anchor_coords
         assert (18.0, 0.0) in anchor_coords
+
+
+@pytest.mark.parametrize(
+    "processor_name",
+    ["aligner", "snap", "network"],
+)
+@pytest.mark.parametrize(
+    "od_strategy",
+    [
+        OpenDomainStrategy.EXCLUDE,
+        OpenDomainStrategy.AS_IS,
+        OpenDomainStrategy.SNAP_ALL_SIDE,
+    ],
+)
+@pytest.mark.parametrize("relevant_distances", [[1], [1, 2]])
+def test_local_reference_union_matches_global_union(
+    monkeypatch, processor_name, od_strategy, relevant_distances
+):
+    """The local reference union/elements (performance) give the same results as
+    the complete reference layer, also without reference nearby, for polygons
+    and lines."""
+    from shapely.geometry import LineString, box
+
+    from brdr.loader import DictLoader
+    from brdr.processor import (
+        BaseProcessor,
+        NetworkGeometryProcessor,
+        SnapGeometryProcessor,
+    )
+
+    processors = {
+        "aligner": AlignerGeometryProcessor,
+        "snap": SnapGeometryProcessor,
+        "network": NetworkGeometryProcessor,
+    }
+    thematic = {
+        "near": box(0, 0, 10, 10),
+        "line": LineString([(-1, 5), (6, 5.5), (15, 4.5)]),
+        "far": box(1000, 1000, 1005, 1005),  # no reference within reach
+    }
+    reference = {f"r{i}": box(i * 4, -2, i * 4 + 4.2, 12) for i in range(4)}
+    reference["other"] = box(500, 500, 520, 520)
+
+    def run():
+        config = ProcessorConfig()
+        config.od_strategy = od_strategy
+        aligner = Aligner(
+            crs="EPSG:31370", processor=processors[processor_name](config=config)
+        )
+        aligner.load_thematic_data(DictLoader(thematic))
+        aligner.load_reference_data(DictLoader(reference))
+        result = aligner.process(relevant_distances=relevant_distances)
+        return {
+            (tid, rd): r["result"]
+            for tid, by_rd in result.results.items()
+            for rd, r in by_rd.items()
+        }
+
+    local = run()
+
+    def global_union(reference_data, *args, **kwargs):
+        return reference_data.union
+
+    def global_polygonal(reference_data, *args, **kwargs):
+        return BaseProcessor._get_polygonal_reference_union(reference_data.union)
+
+    def global_elements(reference_data, ids):
+        return reference_data.elements
+
+    monkeypatch.setattr(
+        BaseProcessor, "local_reference_union", staticmethod(global_union)
+    )
+    monkeypatch.setattr(
+        BaseProcessor, "local_polygonal_reference_union", staticmethod(global_polygonal)
+    )
+    monkeypatch.setattr(
+        BaseProcessor, "reference_elements_for_ids", staticmethod(global_elements)
+    )
+    global_ = run()
+    assert local.keys() == global_.keys()
+    for key in local:
+        assert local[key].equals(global_[key]), key
+
+
+@pytest.mark.parametrize(
+    "od_strategy",
+    [
+        OpenDomainStrategy.EXCLUDE,
+        OpenDomainStrategy.AS_IS,
+        OpenDomainStrategy.SNAP_ALL_SIDE,
+        OpenDomainStrategy.SNAP_PREFER_VERTICES,
+    ],
+)
+def test_large_and_multipart_features_match_global_union(monkeypatch, od_strategy):
+    """Large features (reference union only around the outer band) and
+    multi-part features (per-part references) give the same results as with
+    the union of the complete reference layer."""
+    import math
+
+    from shapely.geometry import MultiPolygon, Polygon, box
+
+    from brdr.loader import DictLoader
+    from brdr.processor import BaseProcessor
+
+    # 30 x 30 grid of 10 m reference parcels with 1 m "streets" (open domain).
+    reference = {
+        f"r{i}_{j}": box(i * 11, j * 11, i * 11 + 10, j * 11 + 10)
+        for i in range(30)
+        for j in range(30)
+    }
+    big = Polygon(
+        [
+            (
+                165 + (120 + 4 * math.sin(9 * a)) * math.cos(a),
+                165 + (120 + 4 * math.sin(9 * a)) * math.sin(a),
+            )
+            for a in (2 * math.pi * k / 400 for k in range(400))
+        ]
+    )
+    multi = MultiPolygon(
+        [box(0.4, 0.3, 20.6, 10.2), box(44.5, 0.2, 54.4, 21.5), box(300, 300, 310, 309)]
+    )
+    thematic = {"big": big, "multi": multi}
+
+    def run():
+        config = ProcessorConfig()
+        config.od_strategy = od_strategy
+        aligner = Aligner(
+            crs="EPSG:31370", processor=AlignerGeometryProcessor(config=config)
+        )
+        aligner.load_thematic_data(DictLoader(thematic))
+        aligner.load_reference_data(DictLoader(reference))
+        result = aligner.process(relevant_distances=[2, 6])
+        return {
+            (tid, rd): r["result"]
+            for tid, by_rd in result.results.items()
+            for rd, r in by_rd.items()
+        }
+
+    local = run()
+
+    def global_union(reference_data, *args, **kwargs):
+        return reference_data.union
+
+    monkeypatch.setattr(
+        BaseProcessor, "local_reference_union", staticmethod(global_union)
+    )
+    global_ = run()
+    assert local.keys() == global_.keys()
+    for key in local:
+        assert local[key].equals(global_[key]), key
+
+
+def test_local_clipper_gives_identical_intersections():
+    import math
+
+    from shapely import intersection
+    from shapely.geometry import Polygon, box
+
+    from brdr.geometry_utils import LocalClipper
+
+    ring = Polygon(
+        [
+            (
+                (500 + 5 * math.sin(13 * a)) * math.cos(a),
+                (500 + 5 * math.sin(13 * a)) * math.sin(a),
+            )
+            for a in (2 * math.pi * k / 3000 for k in range(3000))
+        ],
+        holes=[
+            [
+                (480 * math.cos(a), 480 * math.sin(a))
+                for a in (2 * math.pi * k / 3000 for k in range(3000))
+            ]
+        ],
+    )
+    clipper = LocalClipper(ring, min_vertices=1000)
+    assert clipper.enabled
+    others = [
+        box(
+            500 * math.cos(a) - 7,
+            500 * math.sin(a) - 9,
+            500 * math.cos(a) + 8,
+            500 * math.sin(a) + 6,
+        )
+        for a in (2 * math.pi * k / 97 for k in range(97))
+    ]
+    others.append(box(-600, -20, 600, 20))  # too large for one cell: fallback
+    for other in others:
+        local = clipper.local(other)
+        assert intersection(local, other).equals(intersection(ring, other))
+    assert clipper.local(others[-1]) is ring
+    assert len(clipper._pieces) > 1
+    # Small geometries are not cut.
+    assert not LocalClipper(box(0, 0, 1, 1)).enabled

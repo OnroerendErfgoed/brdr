@@ -17,6 +17,7 @@ if __name__ == "__main__":
     """
     # Example (ErfgoedObject): https://inventaris.onroerenderfgoed.be/erfgoedobjecten/305858
     loader = OnroerendErfgoedLoader(
+        crs="EPSG:31370",
         objectids=["https://id.erfgoed.net/erfgoedobjecten/305858"],
         oetype=OEType.EO,
     )
@@ -29,6 +30,7 @@ if __name__ == "__main__":
     aligner_config = AlignerConfig()
     aligner_config.multi_as_single_modus = False
     aligner = Aligner(
+        crs="EPSG:31370",
         config=aligner_config,
     )
     aligner.load_thematic_data(loader)
@@ -36,7 +38,7 @@ if __name__ == "__main__":
         GRBActualLoader(aligner=aligner, grb_type=GRBType.ADP, partition=1000)
     )
     aligner_result = aligner.process(relevant_distances=[relevant_distance])
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
     print_observation_of_aligner_results(
         aligner_result.get_results(aligner=aligner), aligner
     )
@@ -53,6 +55,7 @@ if __name__ == "__main__":
     aligner_config = AlignerConfig()
     aligner_config.multi_as_single_modus = True
     aligner = Aligner(
+        crs="EPSG:31370",
         config=aligner_config,
     )
     aligner.load_thematic_data(loader)
@@ -60,7 +63,7 @@ if __name__ == "__main__":
         GRBActualLoader(aligner=aligner, grb_type=GRBType.ADP, partition=1000)
     )
     aligner_result = aligner.process(relevant_distances=[relevant_distance])
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
 
     print_observation_of_aligner_results(
         aligner_result.get_results(aligner=aligner), aligner

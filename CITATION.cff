@@ -26,19 +26,21 @@ authors:
 repository-code: 'https://github.com/OnroerendErfgoed/brdr'
 url: 'https://github.com/OnroerendErfgoed/brdr'
 abstract: >-
-  a Python library to assist in realigning (multi-)polygons
-  (OGC Simple Features) to reference borders 
+  a Python library to assist in realigning geometries
+  (OGC Simple Features) to reference borders
+version: 0.18.0
+doi: 10.5281/zenodo.11385644
 references:
   - doi: 10.55465/SXCW6218
     type: report
-    date-release: 2024-06-24
+    date-released: 2024-06-24
     title: 'Grenzen verleggen. Automatische correcties van geografische afbakeningen op verschuivende onderlagen'
     collection-title: 'Onderzoeksrapporten agentschap Onroerend Erfgoed'
     number: 332
     authors:
       - given-names: Karel
         family-names: Dieussaert
-      - given-name: Monique
+      - given-names: Monique
         family-names: Vanvinckenroye
         affiliation: Agentschap Onroerend Erfgoed
       - given-names: Maarten
@@ -58,4 +60,3 @@ keywords:
   - GIS
   - Geodata
   - Geodata management
-license: MIT

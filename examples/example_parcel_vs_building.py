@@ -19,7 +19,7 @@ if __name__ == "__main__":
     parcel_vs_building_path = (
         base_dir.parent / "tests" / "testdata" / "test_parcel_vs_building.geojson"
     )
-    aligner_x = Aligner()
+    aligner_x = Aligner(crs="EPSG:31370")
     # Load thematic data & reference data (parcels)
     aligner_x.load_thematic_data(
         GeoJsonFileLoader(str(parcel_vs_building_path), "theme_id")
@@ -28,7 +28,7 @@ if __name__ == "__main__":
         GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner_x)
     )  # use current ADP parcels (ADP = administrative parcels)
 
-    aligner_y = Aligner()
+    aligner_y = Aligner(crs="EPSG:31370")
     # Load thematic data & reference data (buildings)
     aligner_y.load_thematic_data(
         GeoJsonFileLoader(str(parcel_vs_building_path), "theme_id")

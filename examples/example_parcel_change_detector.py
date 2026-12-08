@@ -42,10 +42,10 @@ max_distance_for_actualisation = 2
 # =====
 # Initiate an Aligner to create a themeset that is base-referenced on a specific
 # base_year
-base_aligner = Aligner()
+base_aligner = Aligner(crs="EPSG:31370")
 print("start loading OE-objects")
 # Load the thematic data to evaluate
-loader = OnroerendErfgoedLoader(bbox=bbox, partition=1000)
+loader = OnroerendErfgoedLoader(crs="EPSG:31370", bbox=bbox, partition=1000)
 # loader = OnroerendErfgoedLoader(objectids= [276,120380])
 base_aligner.load_thematic_data(loader)
 
@@ -75,13 +75,13 @@ print("Process base objects")
 starttime = datetime.now()
 base_process_result = base_aligner.process(relevant_distances=[base_correction])
 # get resulting aligned features on Adpfxxxx, with observation
-processresults = base_process_result.get_results_as_geojson(
-    aligner=base_aligner, add_metadata=True
+processresults = base_process_result.to_geojson(
+    aligner=base_aligner, include_metadata=True
 )
-if len(processresults) == 0:
+if not processresults["features"]:
     print("empty processresults")
     exit()
-featurecollection_base_result = processresults["result"]
+featurecollection_base_result = processresults
 
 # Update Featurecollection to actual version
 starttime = datetime.now()
@@ -92,6 +92,7 @@ fcs = update_featurecollection_to_actual_grb(
     # base_aligner.name_thematic_id,
     base_metadata_field=OBSERVATION_FIELD_NAME,
     max_distance_for_actualisation=max_distance_for_actualisation,
+    crs="EPSG:31370",
 )
 
 write_featurecollection_to_geojson(

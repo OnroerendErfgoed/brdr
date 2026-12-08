@@ -30,9 +30,10 @@ class TestExamples:
             status=200,
         )
         # EXAMPLE
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         thematic_loader = OnroerendErfgoedLoader(
-            objectids=["https://id.erfgoed.net/aanduidingsobjecten/131635"]
+            crs="EPSG:31370",
+            objectids=["https://id.erfgoed.net/aanduidingsobjecten/131635"],
         )
         reference_loader = GRBActualLoader(
             grb_type=GRBType.ADP, aligner=aligner, partition=1000
@@ -81,9 +82,9 @@ class TestExamples:
         gdf = gpd.GeoDataFrame.from_features(geojson["features"])
         gdf.set_crs(epsg=31370, inplace=True)
 
-        thematic_loader = GeoDataFrameLoader(_input=gdf, id_property="theme_identifier")
+        thematic_loader = GeoDataFrameLoader(data=gdf, id_property="theme_identifier")
 
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         aligner.thematic_data = thematic_loader.load_data()
         assert aligner.thematic_data.features["4"].geometry == shape(
             geojson["features"][0]["geometry"]
@@ -92,7 +93,7 @@ class TestExamples:
     # @pytest.mark.usefixtures("callback_grb_response")
     def test_ogcfeaturapiloader(self):
         # Initiate brdr
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         # Load thematic data
         thematic_json = {
             "type": "FeatureCollection",
@@ -131,7 +132,7 @@ class TestExamples:
             ],
         }
 
-        loader = GeoJsonLoader(_input=thematic_json, id_property="theme_identifier")
+        loader = GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
         aligner.load_thematic_data(loader)
 
         # Load reference data: The actual GRB-parcels
@@ -155,7 +156,7 @@ class TestExamples:
     # @pytest.mark.usefixtures("mock_grb_wfs_responses")
     def test_wfsloader(self):
         # Initiate brdr
-        aligner = Aligner()
+        aligner = Aligner(crs="EPSG:31370")
         # Load thematic data
         thematic_json = {
             "type": "FeatureCollection",
@@ -194,7 +195,7 @@ class TestExamples:
             ],
         }
 
-        loader = GeoJsonLoader(_input=thematic_json, id_property="theme_identifier")
+        loader = GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
         aligner.load_thematic_data(loader)
         # Load reference data: The actual GRB-parcels
         wfs_url = "https://geo.api.vlaanderen.be/GRB/wfs"
@@ -220,7 +221,7 @@ def test_load_thematic_data_by_url(requests_mock, haspengouw_geojson):
         json=haspengouw_geojson,
         status=200,
     )
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         GeoJsonUrlLoader("https://mock.com/haspengouw.geojson", "Id")
     )
@@ -234,7 +235,7 @@ def test_load_reference_data_url(requests_mock, haspengouw_geojson):
         json=haspengouw_geojson,
         status=200,
     )
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
 
     aligner.load_reference_data(
         GeoJsonUrlLoader("https://mock.com/haspengouw.geojson", "Id")
@@ -259,7 +260,7 @@ def test_feature_collection_geodataframe_roundtrip():
         is_reference=False,
     ).load_data()
 
-    gdf = original.to_geodataframe()
+    gdf = original.to_gdf()
     reconstructed = type(original).from_geodataframe(
         gdf,
         id_fieldname=original.id_fieldname,
@@ -300,7 +301,7 @@ def test_geodataframeloader_equivalent_to_dictloader():
         gdf_rows.append(row)
     gdf = gpd.GeoDataFrame(gdf_rows, geometry="geometry", crs="EPSG:31370")
     gdf_loaded = GeoDataFrameLoader(
-        _input=gdf,
+        data=gdf,
         id_property="my_id",
         is_reference=True,
     ).load_data()
@@ -313,3 +314,88 @@ def test_geodataframeloader_equivalent_to_dictloader():
         assert (
             gdf_loaded.features[key].properties == dict_loaded.features[key].properties
         )
+
+
+def _fc(features):
+    return {"type": "FeatureCollection", "features": features}
+
+
+def _feat(fid, wkt_box):
+    from shapely.geometry import box, mapping
+
+    return {
+        "type": "Feature",
+        "properties": {"id": fid},
+        "geometry": mapping(box(*wkt_box)),
+    }
+
+
+def test_geojson_duplicate_ids_with_different_geometries_raise():
+    from brdr.aligner import Aligner
+    from brdr.loader import GeoJsonLoader
+
+    fc = _fc([_feat("a", (0, 0, 1, 1)), _feat("a", (0, 0, 2, 2))])
+    aligner = Aligner(crs="EPSG:3812")
+    with pytest.raises(ValueError, match="Duplicate feature id 'a'"):
+        aligner.load_thematic_data(GeoJsonLoader(id_property="id", data=fc))
+
+
+def test_geojson_identical_duplicates_are_kept_once():
+    from brdr.aligner import Aligner
+    from brdr.loader import GeoJsonLoader
+
+    fc = _fc([_feat("a", (0, 0, 1, 1)), _feat("a", (0, 0, 1, 1))])
+    aligner = Aligner(crs="EPSG:3812")
+    aligner.load_thematic_data(GeoJsonLoader(id_property="id", data=fc))
+    assert list(aligner.thematic_data.features) == ["a"]
+
+
+def test_geodataframe_duplicate_ids_raise_with_relevant_distance_hint():
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    from brdr.aligner import Aligner
+    from brdr.loader import GeoDataFrameLoader
+
+    gdf = gpd.GeoDataFrame(
+        {"id": ["a", "a"], "relevant_distance": [1, 2]},
+        geometry=[box(0, 0, 1, 1), box(0, 0, 2, 2)],
+    )
+    aligner = Aligner(crs="EPSG:3812")
+    with pytest.raises(ValueError, match="relevant_distance"):
+        aligner.load_thematic_data(GeoDataFrameLoader(id_property="id", data=gdf))
+
+
+def test_input_keyword_is_deprecated_alias_of_data():
+    from brdr.loader import GeoJsonLoader
+
+    fc = _fc([_feat("a", (0, 0, 1, 1))])
+    with pytest.warns(DeprecationWarning, match="_input"):
+        loader = GeoJsonLoader(id_property="id", _input=fc)
+    assert list(loader.load_data().features) == ["a"]
+
+
+def test_thematic_data_is_never_marked_as_reference():
+    from shapely.geometry import box
+
+    from brdr.aligner import Aligner
+    from brdr.loader import DictLoader
+
+    aligner = Aligner(crs="EPSG:3812")
+    aligner.load_thematic_data(DictLoader({"a": box(0, 0, 1, 1)}, is_reference=True))
+    assert aligner.thematic_data.is_reference is False
+
+
+def test_oe_loader_takes_aligner_crs_and_rejects_a_different_one():
+    from brdr.aligner import Aligner
+    from brdr.be.oe.loader import OnroerendErfgoedLoader
+
+    aligner = Aligner(crs="EPSG:31370")
+    loader = OnroerendErfgoedLoader(objectids=[1])
+    assert loader.crs is None
+    aligner._check_loader_crs(loader)
+    assert loader.crs == aligner.crs
+
+    mismatch = OnroerendErfgoedLoader(objectids=[1], crs="EPSG:3812")
+    with pytest.raises(ValueError, match="CRS mismatch"):
+        aligner.load_thematic_data(mismatch)

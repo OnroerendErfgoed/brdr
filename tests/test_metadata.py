@@ -19,7 +19,7 @@ def test_metadata():
         log_metadata=True,
         add_observations=True,
     )
-    aligner = Aligner(config=config)
+    aligner = Aligner(crs="EPSG:31370", config=config)
     aligner.load_thematic_data(
         DictLoader({"theme_id_1": from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
     )
@@ -119,7 +119,7 @@ def test_metadata_observations_preserve_zero_and_false_values():
 
 
 def test_compare_to_reference_point_uses_count_metric():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(DictLoader({"theme_id_1": from_wkt("POINT (0 0)")}))
     aligner.load_reference_data(
         DictLoader({"ref_id_1": from_wkt("POLYGON ((-1 -1,-1 1,1 1,1 -1,-1 -1))")})
@@ -132,7 +132,7 @@ def test_compare_to_reference_point_uses_count_metric():
 
 
 def test_compare_to_reference_line_uses_length_metric():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id_1": from_wkt("LINESTRING (0 0,2 0)")})
     )
@@ -147,7 +147,7 @@ def test_compare_to_reference_line_uses_length_metric():
 
 
 def test_compare_to_reference_polygon_against_line_uses_line_metric():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id_1": from_wkt("POLYGON ((0 0,0 2,2 2,2 0,0 0))")})
     )
@@ -163,7 +163,7 @@ def test_compare_to_reference_polygon_against_line_uses_line_metric():
 
 
 def test_compare_to_reference_line_against_polygon_uses_length_metric():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id_1": from_wkt("LINESTRING (0 0,4 0)")})
     )
@@ -177,7 +177,7 @@ def test_compare_to_reference_line_against_polygon_uses_length_metric():
 
 
 def test_compare_to_reference_adds_de9im_per_reference_feature():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_id_1": from_wkt("POLYGON ((0 0,0 2,2 2,2 0,0 0))")})
     )
@@ -215,7 +215,7 @@ def test_descriptor_decodes_base_observation_from_metadata_dict():
 
 
 def test_evaluator_reads_base_observation_via_descriptor():
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
         DictLoader({"theme_1": from_wkt("POLYGON ((0 0,0 1,1 1,1 0,0 0))")})
     )

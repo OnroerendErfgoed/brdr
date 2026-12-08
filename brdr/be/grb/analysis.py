@@ -7,11 +7,12 @@ import numpy as np
 import pandas as pd
 from shapely import wkt, GeometryCollection
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.loader import GRBActualLoader
 from brdr.configs import AlignerConfig
-from brdr.constants import RELEVANT_DISTANCE_DECIMALS, DEFAULT_CRS
+from brdr.constants import RELEVANT_DISTANCE_DECIMALS
 from brdr.enums import AlignerResultType
 from brdr.geometry_utils import (
     buffer_neg,
@@ -89,7 +90,7 @@ def get_false_positive_grb_parcels_dataframe(
     tablename="adp",
     ref_id_name="capakey",
     geometry_name="geom",
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
 ):
     """
     Processes features to find false positives and logs processing metrics.
@@ -284,7 +285,7 @@ def get_false_positive_grb_parcels_dataframe(
 
         except Exception as e:
             if key is None:
-                raise KeyError(f"Error - No key found")
+                raise KeyError("Error - No key found")
             metrics["failed_ids"].append(key)
             print(f"Error processing feature {key}: {e}")
             dict_prediction_wkt[key] = GeometryCollection().wkt
@@ -341,7 +342,7 @@ def export_wkt_columns_to_geojson(
     df,
     path,
     wkt_columns=[ORIGINAL_WKT, BRDR_WKT, FALSE_POSITIVE_WKT, DOUBT_WKT],
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
 ):
     """
     Exports multiple WKT columns from a DataFrame to separate GeoJSON files,
@@ -356,7 +357,8 @@ def export_wkt_columns_to_geojson(
     path : str or Path
         The directory where the GeoJSON files will be saved.
     crs : str, optional
-        The coordinate reference system for the GeoJSON.
+        The coordinate reference system for the GeoJSON. Defaults to
+        GRB_DEFAULT_CRS (EPSG:3812).
     """
     output_path = Path(path)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -521,6 +523,7 @@ def export_analysis_results(
     column_name=FP_ESTIMATION_COLUMN_NAME,
     tolerance=2,
     wkt_columns=[ORIGINAL_WKT, BRDR_WKT, FALSE_POSITIVE_WKT, DOUBT_WKT],
+    crs=GRB_DEFAULT_CRS,
 ):
     if df is None:
         df = pd.read_csv(path / FP_ANALYSIS_CSV_NAME)
@@ -532,6 +535,6 @@ def export_analysis_results(
     if metrics:
         export_metrics(metrics=metrics, path=path, filename=METRICS_TXT)
     export_stats(df=df, column_name=column_name, tolerance=tolerance, path=path)
-    export_wkt_columns_to_geojson(df=df, wkt_columns=wkt_columns, path=path)
+    export_wkt_columns_to_geojson(df=df, wkt_columns=wkt_columns, path=path, crs=crs)
     export_boxplot(df=df, path=path, column_name=column_name)
     export_histogram(df=df, path=path, column_name=column_name)

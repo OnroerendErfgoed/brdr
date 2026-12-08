@@ -313,6 +313,170 @@
 
 # 0.18.0
 
+- ! No default CRS anymore: `Aligner(crs=...)` is required, so the CRS is always a
+  conscious choice (e.g. `"EPSG:3812"` Belgian Lambert 2008 or `"EPSG:31370"`
+  Belgian Lambert72). The same holds for the generic entry points:
+  `brdr.ops.run_alignment/run_prediction/run_evaluation`, the CLI `--crs`
+  option of `align`/`predict`/`evaluate`, the MCP tools
+  `align_geometry`/`predict_alignment`/`evaluate_alignment`,
+  `brdr.utils.get_collection_by_partition` and `brdr.viz.export_to_geopackage`.
+  `brdr.constants.DEFAULT_CRS` is removed. brdr never reprojects.
+- GRB/Belgium-specific code keeps a default, now `EPSG:3812` (Belgian Lambert
+  2008, the upcoming standard in Flanders) instead of `EPSG:31370`:
+  `GRB_DEFAULT_CRS` (`brdr.be.grb.constants`, used by the GRB helpers,
+  `update_featurecollection_to_actual_grb`, `run_grb_actualisation`, CLI
+  `actualize-grb`, MCP `actualize_grb`) and `BE_DEFAULT_CRS`
+  (`brdr.be.constants`, used by `OnroerendErfgoedLoader`). Pass
+  `crs="EPSG:31370"` there for Lambert72 data.
+- Fixed `ProcessorConfig` docstring defaults for `angle_threshold_degrees`
+  (120.0) and `max_anchor_distance` (100.0).
+- Loading data with duplicate feature ids now raises a `ValueError` when the
+  geometries differ, instead of silently keeping the last feature (e.g. when
+  re-loading an export with several relevant distances per id). Identical
+  duplicates are still loaded once.
+- `OnroerendErfgoedLoader(crs=None)` (new default) takes the CRS of the Aligner
+  that loads it; an explicit `crs` that differs from the Aligner's raises a
+  `ValueError`. Called directly via `load_data()` it falls back to `EPSG:3812`.
+- `Aligner.load_thematic_data` always marks the data as thematic
+  (`is_reference=False`), like `load_reference_data` always marks it as
+  reference. Passing `is_reference=True` to a thematic loader no longer changes
+  the id field name.
+- `GeoDataFrameLoader` and `GeoJsonLoader` take their input as `data=`; `_input=`
+  still works but is deprecated (DeprecationWarning).
+- Performance: the Dieussaert/Aligner processor now works with a *local*
+  reference union (only the reference features near each thematic geometry)
+  instead of the union of the complete reference layer, computed once per
+  feature and reused for all relevant distances. The reference preselection
+  runs in the worker threads, and linear reference elements are only
+  preselected (from the candidates) for processors that use them. On the
+  Leuven test set (200 parcels, 48k reference parcels) `process` is 11-21x and
+  `predict` 6x faster, with identical results (SNAP_PREFER_VERTICES can differ
+  marginally through vertex-order tie-breaking).
+- Performance: the Snap and Network processors (and line alignment via the
+  Aligner processor) use the same local (polygonal) reference union, and the
+  Network processor builds its reference network from the nearby reference
+  features instead of from the complete reference layer. Network/line
+  alignment is 3.6-5.6x faster, Snap ~1.25x (dominated by the snapping itself).
+  New helpers on `BaseProcessor`: `local_reference_union`,
+  `local_polygonal_reference_union`, `reference_elements_for_ids`,
+  `uses_reference_elements` and `preselect_reference_union`;
+  `AlignerFeatureCollection.has_polygons`.
+- Performance: geometry validity is no longer re-checked and repaired over and
+  over. `brdr.geometry_utils` keeps a per-object validity cache
+  (`is_valid_cached`), marks GEOS overlay results and `make_valid` output as
+  valid, and replaces the unconditional `make_valid` calls by `ensure_valid`
+  (repair only when invalid). Invalid intermediate geometries are still
+  repaired before every overlay (with the existing buffer fallback on a
+  `GEOSException`), and every output geometry gets a real, uncached validity
+  check (`ensure_valid_output`), so results are always valid.
+- The lazily built structures of `AlignerFeatureCollection` (`union`, `tree`,
+  `items`, `elements`, `reference_lookup`, `has_polygons`) are now thread-safe:
+  when worker threads hit them simultaneously they are built once instead of
+  once per thread (double-checked locking, one lock per structure). The
+  collection stays picklable/copyable.
+- Performance (loading): `Loader.load_data` validates/repairs geometries in
+  batch (`brdr.geometry_utils.normalize_geometries`): valid 2D geometries are
+  checked with a few vectorized calls, only the others go through the
+  per-feature repair (same results, warnings and errors).
+  `AlignerFeatureCollection.from_geodataframe` (GeoDataFrameLoader) no longer
+  uses `iterrows()`; property values are now plain Python values.
+- Performance (large thematic features, Dieussaert/Aligner processor):
+  - the local reference union is built only from the reference features near
+    the outer band of the geometry (the inner part is kept as is); EXCLUDE,
+    which also uses the inside, keeps the full local union;
+  - the parts of a MultiPolygon (`multi_as_single_modus`) each get their own
+    reference candidates and local union instead of those of the whole
+    geometry;
+  - reference features are intersected with the local piece of the outer and
+    inner geometry (`brdr.geometry_utils.LocalClipper`, identical result)
+    instead of the whole geometry, which kept this loop quadratic in the
+    geometry size.
+- Open-domain snapping (SNAP_PREFER_* / SNAP_NO_PREFERENCE / SNAP_ONLY_VERTICES)
+  normalizes the snap reference first, so equidistant snap candidates are
+  chosen deterministically (independent of how the reference union was built).
+  In such tie cases results can differ marginally from earlier versions.
+- Predictions for lines: new `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`, the
+  default stability measure for lines in `predict`/`evaluate`. It compares the
+  results of the relevant distances with each other (each result with the
+  start of the current plateau; length lying more than the new
+  `AlignerConfig.line_stability_tolerance`, default 0.5 m, away) instead of
+  each result with the original within 1 cm, which saturated and
+  jumped, and broke plateaus on the small per-distance variations of the
+  network processor. One-off outliers (a single distance whose result
+  deviates while the next one is back on the plateau, e.g. a fallback to the
+  input line) do not break a plateau, but are themselves marked as not stable
+  (`brdr_stability = False`). Lines now give fewer, longer plateaus with distinct
+  candidates and higher prediction scores. An explicitly configured length
+  metric is still respected for lines (before, lines were always forced to
+  `LENGTH_ADDED_AND_REMOVED`).
+- `predict` and `Aligner.get_difference_metrics_for_thematic_data` only build
+  the union of the complete reference layer for `DiffMetric.REFERENCE_USAGE`.
+- A feature whose processing fails (e.g. larger than `area_limit`) is now
+  handled the same with and without threads: a warning and a `None` result.
+  Before, a threaded run (the default) stopped with the error. `predict` skips
+  such a feature and `evaluate` returns it with
+  `Evaluation.TO_CHECK_NO_PREDICTION` (both used to crash on it).
+- `Aligner.get_difference_metrics_for_thematic_data` works on the features in
+  `dict_processresults` (it raised a `KeyError` when they were only part of
+  the thematic data) and defaults to the aligner's `diff_metric`.
+- `update_featurecollection_to_actual_grb` (`actualize-grb`): the GRB change
+  window no longer depends on the feature order. When any feature has no
+  usable `last_version_date`, all features are re-evaluated; otherwise the
+  changes since the earliest date are checked.
+- `AlignerResult.export(crs=...)` raises a `ValueError` for file formats,
+  where it was silently ignored (it only reprojects `format="gdf"`).
+  `to_gdf` also accepts `include_metadata`, like the other exports.
+- `write_featurecollection_to_geopackage` (and GeoPackage output of the CLI)
+  writes an empty FeatureCollection, e.g. a GRB update without changes, as an
+  empty layer with a geometry column and CRS; depending on the geopandas
+  version this used to fail.
+- A missing feature identifier (`id_property` not in the data) raises
+  `brdr.utils.MissingIdError`, a subclass of both `KeyError` (as before) and
+  `ValueError`, so the CLI reports it as a short error message.
+- `GeoDataFrameLoader` raises a clear `ValueError` when `id_property` is
+  missing. `DictLoader` no longer shares mutable default arguments between
+  instances. `BRKLoader` stores its URL as `source_url` in the metadata, like
+  the other loaders.
+- Docstrings corrected: `partition` is a grid cell size in meters (not a
+  number of features), `area_limit`, `correction_distance`, `diff_metric`
+  (which metric applies to lines and points), `max_workers` (-1 is serial),
+  `line_stability_tolerance` and `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`
+  (compared with the start of the stable stretch).
+- Removed dead code: `brdr.utils.determine_stability2`,
+  `GeoDataFrameLoader._load_geodataframe`, an unused processor dispatch
+  branch and commented-out code in `brdr.graph_utils`.
+- ! Removed unused functions from `brdr.graph_utils`:
+  `prune_graph_for_input_geometry`, `find_best_path_in_network_k`,
+  `find_best_path_in_network_weighted`,
+  `find_best_path_in_network_branch_and_bound`,
+  `bridge_with_straight_line` and `clean_pseudo_nodes_by_snap_strategy`;
+  and `shortest_simple_paths` from `brdr.graph_backend`.
+- Performance: the Anchor processor routes over the reference network within
+  `relevant_distance * buffer_multiplication_factor + max_outer_buffer` of
+  the geometry (the network the Aligner preselects for the largest relevant
+  distance) and uses a local reference union, instead of the complete
+  reference layer. With a single relevant distance this can change a route
+  that used to make a detour over far-away reference lines; with several
+  distances the routing network is unchanged.
+- `processing_area` (process/predict/evaluate): the part inside the area now matches what
+  a full run gives there, and the part outside stays untouched. Without a
+  `processing_area` nothing changes.
+  - Reference polygons that cross the area boundary are now taken whole into
+    the work area. Before, the processor only saw the part of such a parcel up
+    to the artificial cut line, which could flip the decision for the whole
+    parcel; polygon results inside the area deviated from a full run by up
+    to tens of m².
+  - Lines are reconnected at the area boundary. The aligned inside part is
+    joined to the original outside part: endpoints closer than
+    `correction_distance` are moved together, otherwise a connector segment
+    is added. Before, lines almost always came back broken at the boundary.
+    Aligned fragments that run from area boundary to area boundary without
+    connecting to the original line are dropped.
+  - With a `processing_area`, `predict` no longer skips features through the
+    "unchanged at the largest distance" preselection, which looked at the
+    whole geometry instead of the area.
+  - The union of the complete reference layer is no longer computed for this
+    (it was unused).
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by
@@ -320,8 +484,8 @@
   logic.
 - Added an optional `brdr` CLI (`pip install brdr[cli]`), with `brdr align`,
   `brdr evaluate`, `brdr sources`, `brdr config init` and `brdr config show`.
-  First step towards AI/tool-enablement (CLI now, MCP server planned next);
-  see `AI_ENABLEMENT_PLAN.md` for the roadmap.
+  Errors a user can cause (bad input, a missing file, a failing web service)
+  are reported as a short message instead of a traceback.
 - Closed a brdrQ-vs-CLI capability gap found by auditing the `brdrQ` QGIS plugin:
   added `brdr predict` (`Aligner.predict`) and `brdr actualize-grb`
   (`update_featurecollection_to_actual_grb`); added `--processor`,
@@ -336,7 +500,20 @@
   the CLI, so behavior matches exactly. `resolve_thematic_loader`/
   `resolve_reference_loader` in `brdr.ops` now also accept an inline GeoJSON
   `FeatureCollection` object directly, not just a file path/URL/prefixed
-  string spec. See `AI_ENABLEMENT_PLAN.md` / `docs/mcp.qmd`.
+  string spec. Every tool parameter has a description in the JSON schema, and
+  parameters with a fixed set of values are enums. See `docs/mcp.qmd`.
+- CLI and MCP output options: `align`/`predict`/`evaluate` keep the original
+  thematic attributes (`--no-attributes` / `attributes=false` to leave them
+  out) and can add the alignment metadata (`--metadata` / `metadata=true`).
+  `predict` exports only the stable candidates by default (`--result-type
+  processresults` / `result_type="processresults"` for every distance);
+  `align` always exports the results of every distance. The summary also
+  counts the results and, for `evaluate`, the `Evaluation` labels. MCP
+  `actualize_grb` accepts `max_workers`.
+- Config files and `processor_config`/`aligner_config` overrides reject
+  unknown fields and sections (e.g. a typo) with an error listing the valid
+  ones, instead of silently ignoring them. `brdr config show` prints enum
+  defaults by name.
 - Added two Claude Code skills (`.claude/skills/brdr-usage/SKILL.md`,
   `.claude/skills/brdr-mcp-ops/SKILL.md`) that ship with this repo: the
   first steers Claude toward the right loader/processor/operation/config and
@@ -376,3 +553,30 @@
   - Subgraph views no longer answer from a stale rustworkx cache after their
     base graph changed; graphs can be pickled/deep-copied again.
   - CI job `without-rustworkx` runs the tests with the fallback.
+- Fixed WFS bounding-box filtering (e.g. `OnroerendErfgoedLoader`, the
+  Belgian cadastral WFS loader): the bbox was sent as OGC API Features
+  `bbox`/`bbox-crs`, which WFS servers ignore, so loaders returned no
+  features or downloaded far too much. WFS requests now use
+  `BBOX=minx,miny,maxx,maxy,<crs>`.
+- Export API (`AlignerResult` / `AlignerFeatureCollection`):
+  - **Changed:** `AlignerResult.to_geojson()` (and `to_geojson_file()`,
+    `export(format="geojson")`) now always returns/writes **one** GeoJSON
+    FeatureCollection. In 0.17.4 the default `profile="full"` returned a dict
+    with one FeatureCollection per result geometry, so `to_geojson_file()`
+    wrote invalid GeoJSON. Use the new `geometry=` argument to pick
+    `result` (default), `result_diff`, `result_diff_plus`, `result_diff_min`,
+    `result_relevant_intersection` or `result_relevant_diff`.
+  - Fixed `to_geojson(profile="analysis")` crashing on the extra geometry
+    columns, and Parquet export of the `full`/`analysis` profiles (extra
+    geometry columns are now written as GeoParquet geometry columns).
+  - New optional extra `brdr[parquet]` (pyarrow); `to_parquet` raises a clear
+    error explaining how to install it.
+  - `fields=` also accepts the flattened `to_gdf` names (`properties__...`).
+  - `AlignerFeatureCollection.to_geojson_dict(include_geometry=False)` now
+    returns valid GeoJSON features (with a `null` geometry).
+  - **Deprecated** (emit `DeprecationWarning`, still work):
+    `AlignerResult.get_results_as_geojson`, `get_results_as_geodataframe`,
+    `save_results`, `AlignerFeatureCollection.to_geojson`,
+    `to_geodataframe`. See the replacement table in `docs/export-guide.qmd`.
+  - The CLI, MCP server, `brdr.ops`, `update_featurecollection_to_actual_grb`,
+    all examples and the docs now use the new export API.

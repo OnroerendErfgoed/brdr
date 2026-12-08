@@ -87,9 +87,9 @@ thematic_json = {
 # 4001 will give a result, 4002 &4009 should also give the original geometry
 
 
-aligner = Aligner()
+aligner = Aligner(crs="EPSG:31370")
 
-loader = GeoJsonLoader(_input=thematic_json, id_property="fid")
+loader = GeoJsonLoader(data=thematic_json, id_property="fid")
 aligner.load_thematic_data(loader)
 # Load reference data: The actual GRB-parcels
 loader = GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)

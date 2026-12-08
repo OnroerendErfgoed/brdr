@@ -34,14 +34,14 @@ if __name__ == "__main__":
         full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
     )
 
-    geojson_results = aligner_result.get_results_as_geojson(
+    geojson_results = aligner_result.to_geojson(
         result_type=AlignerResultType.EVALUATED_PREDICTIONS,
-        add_metadata=True,
+        include_metadata=True,
         add_original_attributes=True,
         aligner=aligner,
     )
 
-    for feature in geojson_results["result"]["features"]:
+    for feature in geojson_results["features"]:
         print(
             feature["properties"][aligner.thematic_data.id_fieldname]
             + ": "

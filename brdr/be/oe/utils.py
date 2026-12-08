@@ -2,8 +2,9 @@ import logging
 
 from shapely import box
 
+from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
-from brdr.constants import DOWNLOAD_LIMIT, DEFAULT_CRS
+from brdr.constants import DOWNLOAD_LIMIT
 from brdr.geometry_utils import to_crs, from_crs
 from brdr.utils import get_collection_by_partition
 
@@ -16,21 +17,29 @@ def get_collection_oe_objects(
     bbox=None,
     limit=DOWNLOAD_LIMIT,
     partition=-1,
-    crs=DEFAULT_CRS,
+    crs=BE_DEFAULT_CRS,
 ):
     """
-    Fetches GeoJSON data for designated heritage objects (aanduidingsobjecten) within
-    a bounding box.
+    Fetches GeoJSON data for heritage objects of Onroerend Erfgoed
+    (aanduidingsobjecten or erfgoedobjecten), filtered by object ids or by a
+    bounding box.
 
-    This function retrieves information about aanduidingsobjecten from the Flemish
-    Mercator public WFS service using a bounding box (bbox) as a filter. The bbox should
-    be provided in the format "xmin,ymin,xmax,ymax" (EPSG:31370 projection).
+    This function retrieves the objects from the Flemish Mercator public WFS
+    service.
 
     Args:
-        bbox (str): A comma-separated string representing the bounding box in EPSG:31370
-                   projection (e.g., "100000,500000,200000,600000").
-        limit (int, optional): The maximum number of features to retrieve per request.
-                              Defaults to 1000.
+        oetype (OEType, optional): Type of object: OEType.AO
+            (aanduidingsobjecten, default) or OEType.EO (erfgoedobjecten).
+        objectids (list, optional): Ids of the objects to retrieve.
+        bbox (str, optional): A comma-separated string "xmin,ymin,xmax,ymax"
+            in `crs` (e.g., "650000,650000,660000,660000").
+        limit (int, optional): The maximum number of features to retrieve per
+            request. Defaults to DOWNLOAD_LIMIT.
+        partition (int, optional): Grid cell size (m) used to split the
+            area into separate requests; < 1 (default -1) disables the
+            splitting.
+        crs (str, optional): CRS of the bbox and the result. Defaults to
+            BE_DEFAULT_CRS (EPSG:3812).
 
     Returns:
         dict: A dictionary containing the retrieved GeoJSON feature collection. This

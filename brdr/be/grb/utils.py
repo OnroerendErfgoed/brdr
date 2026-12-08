@@ -9,6 +9,7 @@ from shapely import intersects
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.be.grb.constants import (
     GRB_FEATURE_URL,
     GRB_FISCAL_PARCELS_URL,
@@ -18,7 +19,7 @@ from brdr.be.grb.constants import (
     GRB_GENERIC_ID,
 )
 from brdr.be.grb.enums import GRBType
-from brdr.constants import DOWNLOAD_LIMIT, DEFAULT_CRS, DATE_FORMAT
+from brdr.constants import DOWNLOAD_LIMIT, DATE_FORMAT
 from brdr.geometry_utils import (
     buffer_pos,
     safe_intersection,
@@ -45,7 +46,7 @@ def is_grb_changed(
     date_start=date.today(),
     date_end=date.today(),
     border_distance=0,
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
 ):
     """
        checks if a geometry is possibly affected by changes in the reference layer
@@ -84,7 +85,7 @@ def get_affected_ids_by_grb_change(
     one_by_one=False,
     border_distance=0,
     geometry_thematic_union=None,
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
 ) -> list:
     """
     Get a list of affected IDs by GRB-changes in a
@@ -113,7 +114,12 @@ def get_affected_ids_by_grb_change(
         for key in thematic_geometries:
             geom = thematic_geometries[key]
             if is_grb_changed(
-                geom, grb_type, date_start, date_end, border_distance=border_distance
+                geom,
+                grb_type,
+                date_start,
+                date_end,
+                border_distance=border_distance,
+                crs=crs,
             ):
                 affected.append(key)
         return affected
@@ -170,7 +176,7 @@ def get_affected_ids_by_grb_change(
 def get_last_version_date(
     geometry,
     grb_type=GRBType.ADP,
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
     limit=DOWNLOAD_LIMIT,
     border_distance=0,
 ):
@@ -226,7 +232,7 @@ def get_collection_grb_actual(
     grb_type=GRBType.ADP,
     partition=1000,
     limit=DOWNLOAD_LIMIT,
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
     date_start=None,
     date_end=None,
     request_timeout=DEFAULT_REQUEST_TIMEOUT,
@@ -276,7 +282,7 @@ def get_collection_grb_fiscal_parcels(
     year=str(datetime.now().year),
     partition=1000,
     limit=DOWNLOAD_LIMIT,
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
     request_timeout=DEFAULT_REQUEST_TIMEOUT,
     session: Session | None = None,
 ):
@@ -299,7 +305,7 @@ def get_collection_grb_parcels_by_date(
     date,
     partition=1000,
     limit=DOWNLOAD_LIMIT,
-    crs=DEFAULT_CRS,
+    crs=GRB_DEFAULT_CRS,
     request_timeout=DEFAULT_REQUEST_TIMEOUT,
     session: Session | None = None,
 ):

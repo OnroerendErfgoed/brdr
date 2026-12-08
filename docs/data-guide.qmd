@@ -1,0 +1,171 @@
+# Data In & Out
+
+This page shows how data goes **into** brdr (loaders) and how results come
+**out** (export API). Both sides follow the same few rules. For all export
+options, see the [Export Guide](export-guide.qmd).
+
+## The flow in one picture
+
+```text
+          ┌──────────── Aligner(crs=...) ────────────┐
+input  →  │ load_thematic_data(loader)                │
+          │ load_reference_data(loader)   ──► process / predict / evaluate
+          └───────────────────────────────────────────┘
+                                   │
+                                   ▼
+             AlignerResult.to_gdf / to_geojson / to_geojson_file /
+                           to_gpkg / to_parquet / export
+```
+
+```python
+from brdr.aligner import Aligner
+from brdr.be.grb.enums import GRBType
+from brdr.be.grb.loader import GRBActualLoader
+from brdr.loader import GeoJsonFileLoader
+
+aligner = Aligner(crs="EPSG:3812")                      # 1. pick the working CRS
+aligner.load_thematic_data(                             # 2. thematic data first
+    GeoJsonFileLoader("input/parcels.geojson", id_property="parcel_id")
+)
+aligner.load_reference_data(                            # 3. then the reference
+    GRBActualLoader(grb_type=GRBType.ADP, aligner=aligner, partition=1000)
+)
+result = aligner.process(relevant_distances=[1, 2])     # 4. align
+
+result.to_geojson_file(aligner, "output/aligned.geojson")   # 5. export
+```
+
+## Rule 1: the Aligner's CRS is the CRS of everything
+
+You choose the CRS once, when you create the `Aligner`. Everything uses it:
+the input coordinates, the requests to reference services, and the exported
+results.
+
+- **`crs` is required.** There is no default, so you always choose it
+  consciously: for example `"EPSG:3812"` (Belgian Lambert 2008) or
+  `"EPSG:31370"` (Belgian Lambert72). `Aligner()` without `crs` raises a
+  `TypeError`.
+- Use a projected CRS with meter units. Relevant distances are in CRS units.
+- **brdr does not reproject.** A loader gives the coordinates as they are.
+  The CRS stored in a GeoDataFrame (`gdf.crs`) or in a GeoJSON `crs` member
+  is ignored. Reproject your data yourself first, for example with
+  `gdf.to_crs(aligner.crs)`.
+
+```python
+import geopandas as gpd
+from brdr.loader import GeoDataFrameLoader
+
+gdf = gpd.read_file("input/parcels.gpkg")
+aligner = Aligner(crs="EPSG:3812")
+aligner.load_thematic_data(
+    GeoDataFrameLoader(id_property="parcel_id", data=gdf.to_crs(aligner.crs))
+)
+```
+
+Reference loaders that query a service (GRB, WFS, OGC API Features, BE/NL
+loaders) take the CRS from `aligner=`. They request the data in that CRS and
+raise a `ValueError` if the service does not support it.
+
+`OnroerendErfgoedLoader` has its own `crs` argument. Leave it out and it uses
+the CRS of the Aligner that loads it. If you set a different CRS than the
+Aligner, `load_thematic_data` raises a `ValueError` (CRS mismatch).
+
+GRB/Belgium-specific helpers that do not use an Aligner
+(`update_featurecollection_to_actual_grb`, CLI `actualize-grb`, ...) default to
+`EPSG:3812`.
+
+## Rule 2: load thematic data first, then reference data
+
+Reference loaders with an `aligner=` argument download only what covers the
+loaded thematic features, so the thematic data must already be loaded. If it
+is not, they raise `ValueError("Thematic data not loaded")`.
+
+`load_thematic_data` always marks the collection as thematic data and
+`load_reference_data` always marks it as reference data. You never need to pass
+`is_reference` to a loader yourself.
+
+## Rule 3: every feature needs a unique id
+
+| Input | How the id is chosen |
+|---|---|
+| `DictLoader` | the keys of the dictionary |
+| `GeoDataFrameLoader`, `GeoJsonLoader`, `GeoJsonFileLoader`, `GeoJsonUrlLoader` | `id_property=`: the column or property that holds the id |
+| `WFSReferenceLoader`, `OGCFeatureAPIReferenceLoader` | `id_property=` (a property of the service) |
+| GRB, BE, NL, OSM, Onroerend Erfgoed loaders | set by the loader |
+
+Ids must be unique. Features with the same id and the same geometry are
+loaded once. The same id with a different geometry raises a `ValueError`.
+
+The id comes back in every export, so you can join the results to your source
+data.
+
+## Choosing a loader
+
+| You have... | Loader | Typical use |
+|---|---|---|
+| shapely geometries in a dict | `brdr.loader.DictLoader` | tests, scripts, small data |
+| a GeoDataFrame | `brdr.loader.GeoDataFrameLoader(id_property=, data=)` | GeoPandas workflows, any file GDAL reads |
+| a GeoJSON dict | `brdr.loader.GeoJsonLoader(id_property=, data=)` | API payloads |
+| a GeoJSON file / URL | `GeoJsonFileLoader(path, id_property)` / `GeoJsonUrlLoader(url, id_property)` | files, simple web sources |
+| a WFS 2.0 service | `WFSReferenceLoader(url=, typename=, id_property=, aligner=)` | own reference data |
+| an OGC API Features service | `OGCFeatureAPIReferenceLoader(url=, collection=, id_property=, aligner=)` | own reference data |
+| Flemish GRB (current) | `brdr.be.grb.loader.GRBActualLoader(grb_type=, aligner=)` | standard reference in Flanders |
+| GRB on a date / fiscal parcels | `GRBSpecificDateParcelLoader`, `GRBFiscalParcelLoader` | historical reference |
+| Belgian cadastre / admin boundaries | `brdr.be.be.BeCadastralParcelLoader`, `BeAdministrativeBoundaryLoader` | Belgium-wide reference |
+| Dutch BRK | `brdr.nl.loader.BRKLoader` | the Netherlands |
+| OpenStreetMap | `brdr.osm.loader.OSMLoader` | worldwide reference |
+| Onroerend Erfgoed objects | `brdr.be.oe.loader.OnroerendErfgoedLoader` | thematic data |
+
+Every loader can be used for thematic data and for reference data. What
+counts is whether you pass it to `load_thematic_data` or `load_reference_data`.
+
+## What comes out
+
+Exports mirror the input:
+
+- **Same CRS.** Results are in the Aligner's CRS. GeoJSON files get a `crs`
+  member and GeoDataFrames get `gdf.crs`.
+- **Same ids.** The id column or property holds the id from the loader.
+- **One row per (id, relevant distance).** If you process several relevant
+  distances, every input feature appears once for each distance.
+
+| Need | Call |
+|---|---|
+| GeoDataFrame for analysis | `result.to_gdf(aligner)` |
+| GeoJSON dict (one FeatureCollection) | `result.to_geojson(aligner)` |
+| GeoJSON file | `result.to_geojson_file(aligner, path)` |
+| GeoPackage | `result.to_gpkg(aligner, path, layer=...)` |
+| Parquet (`pip install brdr[parquet]`) | `result.to_parquet(aligner, path)` |
+| the loaded input itself | `aligner.thematic_data.to_gdf()` / `.to_geojson_dict()` / `.export(...)` |
+
+The [Export Guide](export-guide.qmd) explains profiles (`minimal`, `full`,
+`analysis`), the `geometry=` choice (`result`, `result_diff_plus`, ...), and
+field filters.
+
+## Round trip: export → load again
+
+An export can be loaded again as input, for example to align the result to a
+newer reference. First keep **one** relevant distance, because the id must be
+unique:
+
+```python
+gdf = result.to_gdf(aligner)
+chosen = gdf[gdf["relevant_distance"] == 2]
+
+next_aligner = Aligner(crs=aligner.crs)
+next_aligner.load_thematic_data(
+    GeoDataFrameLoader(id_property=aligner.thematic_data.id_fieldname, data=chosen)
+)
+```
+
+If you load an export with several distances per id, the loader raises a
+`ValueError` (duplicate feature id) that tells you to keep one distance.
+
+## Checklist
+
+1. `Aligner(crs=...)`: the CRS of your data (required, no default).
+2. Reproject the input yourself if it is in another CRS.
+3. Load thematic data before reference data.
+4. Give every feature a unique id (`id_property`).
+5. Export with `to_gdf` / `to_geojson` / `to_geojson_file` / `to_gpkg` /
+   `to_parquet` / `export`.

@@ -8,7 +8,7 @@ if __name__ == "__main__":
     """
 
     # Initiate brdr
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     # Load thematic data
     thematic_json = {
         "type": "FeatureCollection",
@@ -44,7 +44,7 @@ if __name__ == "__main__":
         ],
     }
 
-    loader = GeoJsonLoader(_input=thematic_json, id_property="theme_identifier")
+    loader = GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
     aligner.load_thematic_data(loader)
     # Load reference data: The actual GRB-parcels
     wfs_url = "https://geo.api.vlaanderen.be/GRB/wfs"
@@ -61,7 +61,7 @@ if __name__ == "__main__":
     aligner_result = aligner.process(relevant_distances=[3])
 
     # show results
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
     thematic_geometries = {
         key: feat.geometry for key, feat in aligner.thematic_data.features.items()
     }

@@ -21,7 +21,7 @@ if __name__ == "__main__":
     """
     # Initiate brdr
     base_dir = Path(__file__).resolve().parent
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
 
     # Load thematic data & reference data
     loader = GeoJsonFileLoader(
@@ -51,7 +51,7 @@ if __name__ == "__main__":
 
     rel_dist = 2
     aligner_result = aligner.process(relevant_distances=[rel_dist])
-    aligner_result.save_results(path="output/", aligner=aligner)
+    aligner_result.to_geojson_file(aligner, "output/processresults_result.geojson")
     thematic_geometries = {
         key: feat.geometry for key, feat in aligner.thematic_data.features.items()
     }
@@ -61,9 +61,9 @@ if __name__ == "__main__":
     show_map(aligner_result.results, thematic_geometries, reference_geometries)
     print_observation_of_aligner_results(aligner_result.results, aligner)
 
-    fcs = aligner_result.get_results_as_geojson(
+    fcs = aligner_result.to_geojson(
         result_type=AlignerResultType.PROCESSRESULTS, aligner=aligner
     )
-    print(fcs["result"])
+    print(fcs)
 
-    print(aligner.thematic_data.to_geojson())
+    print(aligner.thematic_data.to_geojson_dict())

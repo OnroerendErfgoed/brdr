@@ -4,6 +4,7 @@ from typing import Optional
 
 import requests
 
+from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.constants import BE_SUPPORTED_CRS
 from brdr.be.enums import VRBGType
 from brdr.constants import (
@@ -24,10 +25,10 @@ from brdr.utils import deduplicate_features, get_collection_by_partition
 
 
 # https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&TYPENAMES=CL:Cadastral_parcel&SRSNAME=urn:ogc:def:crs:EPSG::3812&BBOX=673571.04613103601150215,670958.87597115384414792,674256.50507965590804815,671696.05491833412088454,urn:ogc:def:crs:EPSG::3812
-def get_collection_cadastral(geometry, crs="EPSG:3812", partition=1000):
+def get_collection_cadastral(geometry, crs=BE_DEFAULT_CRS, partition=1000):
     crs = to_crs(crs)
     name_reference_id = "CaPaKey"
-    url = f"https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?"
+    url = "https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?"
 
     params = {
         "SERVICE": "WFS",
@@ -35,7 +36,7 @@ def get_collection_cadastral(geometry, crs="EPSG:3812", partition=1000):
         "VERSION": "2.0.0",
         "TYPENAMES": "CL:Cadastral_parcel",
         "SRSNAME": from_crs(crs),
-        "limit": 10000,
+        "limit": DOWNLOAD_LIMIT,
         # "outputFormat": "application/json" #not available in json for this WFS, only returning XML/GML
     }
     collection = get_collection_by_partition(

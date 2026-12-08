@@ -17,7 +17,9 @@ here.
 ## The non-negotiable basics
 
 1. **CRS must be projected, meter units**, and thematic + reference data
-   must share the same CRS (default `EPSG:31370`, Belgian Lambert72).
+   must share the same CRS. `Aligner(crs=...)` is **required** (no default), e.g.
+   `"EPSG:3812"` (Belgian Lambert 2008) or `"EPSG:31370"` (Lambert72); brdr does
+   not reproject. GRB/Belgian helpers default to `EPSG:3812`.
    `relevant_distance` is expressed in CRS units -- a degree-based CRS makes
    it meaningless.
 2. Every thematic feature needs a **stable unique id** (the loader's
@@ -37,18 +39,22 @@ from brdr.geometry_utils import geom_from_wkt
 
 aligner = Aligner(crs="EPSG:31370")
 aligner.load_thematic_data(DictLoader({"t1": geom_from_wkt("POLYGON (...)")}))
-aligner.load_reference_data(DictLoader({"r1": geom_from_wkt("POLYGON (...)")}, is_reference=True))
+aligner.load_reference_data(DictLoader({"r1": geom_from_wkt("POLYGON (...)")}))
 
 result = aligner.process(relevant_distances=[1])   # or .predict(...) / .evaluate(...)
 
 gdf = result.to_gdf(aligner, profile="analysis")   # or .to_gpkg(...)/.to_geojson_file(...)
 ```
 
-Do **not** teach or write `result.get_results_as_geojson(...)`/
-`result.save_results(...)` as the primary export path -- those still work
-but are the deprecated predecessor of `to_gdf`/`to_geojson`/`to_gpkg`/
-`to_parquet`/the unified `result.export(...)`. Use the new API unless the
-surrounding code already standardizes on the old one.
+Do **not** write `result.get_results_as_geojson(...)`,
+`result.get_results_as_geodataframe(...)`, `result.save_results(...)` or
+`collection.to_geojson()`/`to_geodataframe()`: they are deprecated (they emit
+a `DeprecationWarning`). Use `to_gdf`/`to_geojson`/`to_geojson_file`/
+`to_gpkg`/`to_parquet` or the unified `result.export(...)`. `to_geojson`
+returns one FeatureCollection; the old `get_results_as_geojson(...)["result"]`
+is `to_geojson(aligner)`, other result geometries via
+`to_geojson(aligner, geometry="result_diff_plus")` etc. Parquet needs
+`pip install brdr[parquet]`.
 
 ## Which operation: `process` / `predict` / `evaluate`
 
@@ -86,7 +92,7 @@ incremental-migration scenarios.
 | A GeoPandas `GeoDataFrame` already in memory | `brdr.loader.GeoDataFrameLoader` |
 | A local GeoJSON file | `brdr.loader.GeoJsonFileLoader` |
 | GeoJSON behind an http(s) URL | `brdr.loader.GeoJsonUrlLoader` |
-| An inline GeoJSON `FeatureCollection` dict | `brdr.loader.GeoJsonLoader(_input=...)` |
+| An inline GeoJSON `FeatureCollection` dict | `brdr.loader.GeoJsonLoader(data=...)` |
 | A WFS 2.0.0 endpoint (reference only) | `brdr.loader.WFSReferenceLoader` |
 | An OGC API - Features endpoint (reference only) | `brdr.loader.OGCFeatureAPIReferenceLoader` |
 | Flemish GRB, current (reference only) | `brdr.be.grb.loader.GRBActualLoader(grb_type=GRBType.ADP/GBG/...)` |
@@ -130,6 +136,14 @@ constructor.
 - `correction_distance` (`AlignerConfig`): technical cleanup tolerance in
   post-processing. Keep small relative to data resolution -- too large
   over-smooths valid small features.
+- `diff_metric` (`AlignerConfig`): how `predict`/`evaluate` measure change
+  over the distances. Applies to polygons; lines use
+  `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES` unless a length metric is set,
+  with `line_stability_tolerance` (default 0.5 m) as tolerance; points use
+  `TOTAL_DISTANCE`.
+- `processing_area` (argument of `process`/`predict`/`evaluate`): only the
+  part inside the area changes; inside it the result matches a full run, and
+  lines are reconnected at the area boundary.
 - `threshold_overlap_percentage`: % threshold to decide whether a candidate
   reference polygon should be included when no relevant intersection/diff
   exists.
@@ -172,7 +186,8 @@ automated pipeline.
 | Nothing changes | `relevant_distance` too small, or reference features not close enough |
 | Too much changes | `relevant_distance` too large for the intended business rule |
 | Results look shifted | Thematic/reference not in the same CRS |
-| IDs missing/duplicated | Check the loader's `id_property` |
+| IDs missing/duplicated | Check the loader's `id_property`; duplicate ids with different geometries raise a `ValueError` (e.g. re-loading an export with several distances per id) |
+| A feature has result `None` | Its processing failed (warning logged), e.g. larger than `ProcessorConfig.area_limit` |
 
 ## Related, deeper material (don't duplicate, link instead)
 

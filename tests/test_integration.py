@@ -48,7 +48,7 @@ class TestExamples(unittest.TestCase):
             area_limit=100000, od_strategy=OpenDomainStrategy.SNAP_INNER_SIDE
         )
         processor = AlignerGeometryProcessor(config)
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
 
         geometry = shape(contour)
 

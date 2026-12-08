@@ -13,7 +13,11 @@ import sys
 def main() -> None:
     try:
         from brdr.mcp_server.server import main as server_main
-    except ImportError:
+    except ModuleNotFoundError as exc:
+        # Only a missing optional dependency gets the install hint; any other
+        # import error is a real bug and must surface as-is.
+        if (exc.name or "").split(".")[0] not in ("mcp",):
+            raise
         sys.stderr.write(
             "The brdr MCP server requires the optional 'mcp' dependencies.\n"
             "Install them with: pip install brdr[mcp]\n"

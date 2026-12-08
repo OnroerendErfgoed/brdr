@@ -26,7 +26,7 @@ from brdr.topo_utils import _generate_topo
 class TestTopology(unittest.TestCase):
     def setUp(self):
         # Create a sample geometry for testing
-        self.sample_aligner = Aligner()
+        self.sample_aligner = Aligner(crs="EPSG:31370")
         self.sample_geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
 
     @pytest.mark.usefixtures("callback_grb_response")
@@ -147,7 +147,7 @@ class TestTopology(unittest.TestCase):
 
         processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
         aligner = Aligner(crs="EPSG:31370", processor=processor)
-        loader = GeoJsonLoader(_input=geojson, id_property="CAPAKEY")
+        loader = GeoJsonLoader(data=geojson, id_property="CAPAKEY")
         aligner.load_thematic_data(loader)
         aligner.load_reference_data(
             GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)

@@ -24,7 +24,7 @@ if __name__ == "__main__":
 
     for strategy in strategies:
         processor = SnapGeometryProcessor(config=ProcessorConfig(od_strategy=strategy))
-        aligner = Aligner(processor=processor)
+        aligner = Aligner(crs="EPSG:31370", processor=processor)
         aligner.load_thematic_data(DictLoader(thematic))
         aligner.load_reference_data(DictLoader(reference))
 

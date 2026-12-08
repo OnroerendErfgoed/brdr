@@ -13,7 +13,11 @@ import sys
 def main() -> None:
     try:
         from brdr.cli.app import main as app_main
-    except ImportError:
+    except ModuleNotFoundError as exc:
+        # Only a missing optional dependency gets the install hint; any other
+        # import error is a real bug and must surface as-is.
+        if (exc.name or "").split(".")[0] not in ("typer", "yaml", "click", "rich"):
+            raise
         sys.stderr.write(
             "The brdr CLI requires the optional 'cli' dependencies.\n"
             "Install them with: pip install brdr[cli]\n"

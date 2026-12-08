@@ -19,7 +19,7 @@ if __name__ == "__main__":
 
     # Start an aligner to align thematic objects on the actual parcels
     base_dir = Path(__file__).resolve().parent
-    actual_aligner = Aligner()
+    actual_aligner = Aligner(crs="EPSG:31370")
     loader = GeoJsonFileLoader(
         str(base_dir / "input" / "themelayer.geojson"), "theme_identifier"
     )
@@ -33,15 +33,15 @@ if __name__ == "__main__":
         relevant_distances=None, thematic_ids=None, metadata_field=None
     )
     # SHOW the EVALUATED results
-    fc = aligner_result.get_results_as_geojson(
+    fc = aligner_result.to_geojson(
         result_type=AlignerResultType.EVALUATED_PREDICTIONS,
-        add_metadata=True,
+        include_metadata=True,
         add_original_attributes=True,
         aligner=actual_aligner,
     )
-    print(fc["result"])
+    print(fc)
 
-    for feature in fc["result"]["features"]:
+    for feature in fc["features"]:
         print(
             feature["properties"][actual_aligner.thematic_data.id_fieldname]
             + ": "

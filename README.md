@@ -56,8 +56,8 @@ In the animated gif below you can see the core of 'brdr' in action:
   * A reference layer (yellow-black).
   * The resulting geometry after alignment with ``brdr`` (green)**
 * The graphic on the right:
-  * X-as: Relevant distance (~distance that change is allowed), that increases
-  * Y-as: Change (%) of the resulting geometry
+  * X-axis: Relevant distance (~distance that change is allowed), that increases
+  * Y-axis: Change (%) of the resulting geometry
 
 **brdr** will 'detect' stable situations that result in one or more predictions.
 This is one of `brdr`'s core strengths -- you don't need to hand-pick the right
@@ -100,9 +100,11 @@ You can install the latest release of `brdr` from
 [GitHub](https://github.com/OnroerendErfgoed/brdr/) or
 [PyPi](https://pypi.org/project/brdr/):
 
-``` python
+```bash
 pip install brdr
 ```
+
+`brdr` supports Python 3.11 to 3.15.
 
 An optional command-line interface is available via the `cli` extra
 (`pip install brdr[cli]`); see the
@@ -174,11 +176,14 @@ and a fully worked, copy-paste-ready walkthrough is in
 
 To use `brdr`, follow these steps:
 
-* Create a Aligner-class with specific parameters:
-    * od_strategy (enum, `ProcessorConfig`, default: `SNAP_ALL_SIDE`): Strategy to align geodata in open domain
-      (not covered by reference polygons).
-    * threshold_overlap_percentage (%)(0-100) (default 50)
-    * crs: The Coordinate Reference System (CRS) (default: EPSG:31370 - Belgian Lambert72)
+* Create an `Aligner`: `Aligner(crs=..., processor=SomeProcessor(ProcessorConfig(...)))`
+    * crs (required): the Coordinate Reference System of your data, e.g. EPSG:3812 (Belgian Lambert 2008) or EPSG:31370 (Belgian Lambert72). There is no default and brdr does not reproject.
+    * processor settings in `ProcessorConfig`, e.g.:
+        * od_strategy (enum, default: `SNAP_ALL_SIDE`): Strategy to align geodata in open domain
+          (not covered by reference polygons).
+        * threshold_overlap_percentage (%)(0-100) (default 50)
+    * aligner settings in `AlignerConfig` (`config=`), see the
+      [Parameter Guide](https://onroerenderfgoed.github.io/brdr/parameter-cookbook.html)
 * Load thematic data
 * Load reference data
 * Process (align) the thematic data with `relevant_distance` values passed to `process(...)`, `predict(...)` or `evaluate(...)`
@@ -186,7 +191,7 @@ To use `brdr`, follow these steps:
     * Resulting geometry
     * Differences: parts that are 'different' from the original geometry (positive or negative)
     * Positive differences: parts that are added to the original geometry
-    * Negative differences: parts that are removed form the original geometry
+    * Negative differences: parts that are removed from the original geometry
     * Relevant intersections: relevant intersecting parts of the reference geometries
     * Relevant differences: relevant differences of the reference geometries
 

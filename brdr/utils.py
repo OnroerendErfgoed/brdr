@@ -5,11 +5,13 @@ import math
 import os.path
 import tempfile
 import uuid
+import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, date
 from decimal import Decimal
 
 import geopandas as gpd
+import numpy as np
 import requests
 from geojson import Feature
 from geojson import FeatureCollection
@@ -32,8 +34,8 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import Polygon
 from urllib3.util.retry import Retry
 
+from brdr.geometry_utils import require_crs
 from brdr.constants import AREA_ATTRIBUTE
-from brdr.constants import DEFAULT_CRS
 from brdr.constants import DOWNLOAD_LIMIT
 from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
@@ -52,14 +54,26 @@ from brdr.geometry_utils import get_bbox
 from brdr.geometry_utils import get_partitions
 from brdr.geometry_utils import get_shape_index
 from brdr.geometry_utils import normalize_geometry
+from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
-from brdr.geometry_utils import safe_unary_union
+from brdr.geometry_utils import ensure_valid_output, safe_unary_union
 from brdr.geometry_utils import to_crs
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
 
 DEFAULT_REQUEST_TIMEOUT = 60
 _HTTP_SESSION: Session | None = None
+
+
+class MissingIdError(KeyError, ValueError):
+    """The input has no (or not the given) feature identifier.
+
+    A KeyError for backwards compatibility and a ValueError because it is an
+    input problem; the message is shown as is (KeyError would quote it).
+    """
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""
 
 
 def get_http_session() -> Session:
@@ -225,6 +239,12 @@ def get_geojsons_from_process_results(
                     )
                 features_list_dict[results_type].append(feature)
 
+    if crs is None:
+        # No CRS known: write plain FeatureCollections without a crs member.
+        return {
+            result_type: FeatureCollection(features)
+            for result_type, features in features_list_dict.items()
+        }
     crs_geojson = {"type": "name", "properties": {"name": from_crs(crs)}}
     geojsons = {
         result_type: FeatureCollection(features, crs=crs_geojson)
@@ -413,7 +433,12 @@ def write_featurecollection_to_geopackage(
 ):
     # 1. Change to GeoDataFrame
     crs_name = featurecollection.get("crs", {}).get("properties", {}).get("name")
-    gdf = gpd.GeoDataFrame.from_features(featurecollection, crs=crs_name)
+    if featurecollection.get("features"):
+        gdf = gpd.GeoDataFrame.from_features(featurecollection, crs=crs_name)
+    else:
+        # Without features geopandas creates no geometry column (and, depending
+        # on the version, fails on it): write an empty layer with one.
+        gdf = gpd.GeoDataFrame(geometry=gpd.GeoSeries([], crs=crs_name), crs=crs_name)
 
     if "geometry" in gdf.columns:
         id_field = next(
@@ -448,7 +473,9 @@ def write_featurecollection_to_geopackage(
 
     # 2. Set CRS
     if gdf.crs is None:
-        gdf.set_crs(DEFAULT_CRS, inplace=True)
+        LOGGER.warning(
+            "FeatureCollection has no 'crs' member: GeoPackage is written without CRS."
+        )
 
     # 3. serialize dicts and lists to string
     for col in gdf.columns:
@@ -590,8 +617,10 @@ def polygonize_reference_data(dict_ref):
 
 
 def coverage_ratio(values, min_val=0, bin_count=10):
+    if len(values) == 0:
+        return 0.0
     max_val = max(values)
-    if len(values) == 0 or max_val <= 0:
+    if max_val <= 0:
         return 0.0
     bin_size = round((max_val - min_val) / bin_count, 2)
     bins = np.arange(min_val, max_val + bin_size, bin_size)
@@ -604,123 +633,18 @@ def coverage_ratio(values, min_val=0, bin_count=10):
     return filled_bins / total_bins
 
 
-import numpy as np
-
-
-def determine_stability2(
-    x_coords, y_coords, max_derivative_threshold=100, num_plateaus=10
-):
-    """
-    Determine the stability and indicators ('zero_streaks') based on the derivative of the difference measurement (y) of a xy-plot
-
-    Args:
-        x_coords (numpy.ndarray): The x values of the plot: relevant distances
-        y_coords (numpy.ndarray): The y values of the plot: diffence measurement
-
-    Returns:
-        tuple: A tuple containing:
-            - list: List of breakpoints (extremes).
-            - list: List of zero_streaks.
-    """
-
-    # Calculate derivatives (slopes)
-    dx = np.diff(x_coords)
-    dy = np.diff(y_coords)
-    slopes = dy / dx
-
-    found_segments = []
-
-    # 1. Search for the best plateaus
-    for i in range(1, len(slopes)):
-        slope_before = slopes[i - 1]
-        best_score_for_i = -1
-        best_seg_for_i = None
-
-        # Scan forward to find the optimal end point for a plateau starting at x[i]
-        for j in range(i, len(slopes)):
-            avg_slope_seg = (y_coords[j + 1] - y_coords[i]) / (
-                x_coords[j + 1] - x_coords[i]
-            )
-            length_seg = x_coords[j + 1] - x_coords[i]
-
-            # Condition: Average slope must stay below threshold and show significant deceleration
-            if (
-                avg_slope_seg > max_derivative_threshold
-                or avg_slope_seg > slope_before * 0.7
-            ):
-                break
-
-            # Score Calculation (Max 100)
-            # Flatness (50pts): Derivative 0 = 50pts, Derivative at threshold = 0pts
-            flatness_score = max(
-                0,
-                (max_derivative_threshold - avg_slope_seg)
-                / max_derivative_threshold
-                * 50,
-            )
-
-            # Length (50pts): Normalized to 1.0 unit of x for full score
-            length_score = min(50, (length_seg / 1.0) * 50)
-
-            total_score = flatness_score + length_score
-
-            if total_score > best_score_for_i:
-                best_score_for_i = total_score
-                best_seg_for_i = (x_coords[i], x_coords[j + 1], total_score)
-
-        if best_seg_for_i:
-            found_segments.append(best_seg_for_i)
-
-    # Filter overlapping segments and keep only the top ones
-    found_segments = sorted(found_segments, key=lambda k: k[2], reverse=True)
-    top_plateaus = {}
-    chosen_areas = []
-
-    for start, stop, score in found_segments:
-        # Avoid overlapping: a new plateau cannot overlap with a better one already chosen
-        if not any(not (stop <= u[0] or start >= u[1]) for u in chosen_areas):
-            top_plateaus[start] = (start, stop, score)
-            chosen_areas.append((start, stop))
-            if len(top_plateaus) >= num_plateaus:
-                break
-
-    # 2. Build the final dictionary for ALL x-values
-    output = {}
-    for val_x in x_coords:
-        is_stability_point = val_x in top_plateaus
-
-        if is_stability_point:
-            start, stop, score = top_plateaus[val_x]
-            center_value = round(start + (stop - start) / 2, 2)
-            streak_tuple = (
-                round(start, 2),  # start_value
-                round(stop, 2),  # end_value
-                center_value,  # center_center value
-                round(score, 2),  # score
-            )
-        else:
-            streak_tuple = None
-
-        output[val_x] = {
-            "brdr_stability": is_stability_point,
-            "brdr_zero_streak": streak_tuple,
-        }
-
-    return output
-
-
 def determine_stability(x, y):
     """
     Determine the stability and indicators ('zero_streaks') based on the derivative of the difference measurement (y) of a xy-plot
 
     Args:
         x (numpy.ndarray): The x values of the plot: relevant distances
-        y (numpy.ndarray): The y values of the plot: diffence measurement
+        y (numpy.ndarray): The y values of the plot: difference measurement
 
     Returns:
-        tuple: A tuple containing:
-            - list: List of breakpoints (extremes).
-            - list: List of zero_streaks.
+        dict: Per relevant distance a dict with `STABILITY` (bool) and
+        `ZERO_STREAK` (None, or the streak info whose last item is the
+        prediction score).
     """
     derivative = _numerical_derivative(x, y)
     max_zero_streak_score = x[-1] - x[0]
@@ -784,43 +708,166 @@ def _numerical_derivative(x, y):
     return derivative
 
 
+DEFAULT_LINE_STABILITY_TOLERANCE = 0.5
+
+# Metrics that are meaningful for line geometries; others (area-based) are
+# replaced by LINE_CHANGE_BETWEEN_DISTANCES for lines.
+_LINE_METRICS = {
+    DiffMetric.LENGTH_CHANGE,
+    DiffMetric.LENGTH_PERCENTAGE_CHANGE,
+    DiffMetric.LENGTH_ADDED_AND_REMOVED,
+    DiffMetric.LENGTH_REMOVED,
+    DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES,
+}
+
+
+def _line_change(geom_a, geom_b, tolerance: float) -> float:
+    """Length of each line outside the `tolerance` buffer of the other, summed."""
+    empty_a = geom_a is None or geom_a.is_empty
+    empty_b = geom_b is None or geom_b.is_empty
+    if empty_a and empty_b:
+        return 0.0
+    if empty_a or empty_b:
+        return (0.0 if empty_a else geom_a.length) + (0.0 if empty_b else geom_b.length)
+    return (
+        safe_difference(geom_a, buffer_pos(geom_b, tolerance)).length
+        + safe_difference(geom_b, buffer_pos(geom_a, tolerance)).length
+    )
+
+
+def line_change_between_distances(
+    dict_processresult: dict[float, ProcessResult],
+    tolerance: float = DEFAULT_LINE_STABILITY_TOLERANCE,
+) -> dict[float, float]:
+    """
+    Series of `line_change_series` without the outliers; see there.
+    """
+    return line_change_series(dict_processresult, tolerance)[0]
+
+
+def line_change_series(
+    dict_processresult: dict[float, ProcessResult],
+    tolerance: float = DEFAULT_LINE_STABILITY_TOLERANCE,
+) -> tuple[dict[float, float], set[float]]:
+    """
+    Cumulative change of the result line over increasing relevant distances.
+
+    The network-based alignment of a line gives slightly different geometries
+    for every relevant distance (clip points and connectors depend on it), even
+    when it follows the same route. Comparing every result with the original
+    (with a 1 cm tolerance) therefore hardly ever gives equal values, so few
+    stable stretches are found. This measure compares the results with each
+    other instead: each result is compared with the first result of the current
+    stable stretch (the anchor), as the length of each line outside the
+    `tolerance` buffer of the other. While that stays below 0.1 the value stays
+    flat; otherwise the change is added and the result becomes the new anchor.
+    Comparing with the anchor (not with the previous result) also catches
+    gradual drift, e.g. an end point that moves a little with every distance.
+
+    `tolerance` is a distance between geometries, not a step in relevant
+    distance: a stretch stays stable for as long as the line stays within
+    `tolerance` of its anchor.
+
+    One-off outliers are ignored: a result that deviates from the anchor while
+    the result of the next relevant distance is back within `tolerance` of it
+    (e.g. a single distance where no network path was found and the input was
+    returned) does not end the stretch. Two or more deviating results in a row
+    count as a real change. The outliers are returned separately, so they can
+    be marked as not stable themselves.
+
+    Returns
+    -------
+    tuple
+        ``(diffs, outliers)``: the cumulative change per relevant distance and
+        the set of relevant distances that were ignored as one-off outliers.
+    """
+    distances = sorted(dict_processresult)
+    outliers = set()
+    results = [(dict_processresult.get(d) or {}).get("result") for d in distances]
+    diffs = {}
+    cumulative = 0.0
+    anchor = results[0] if results else None
+    for i, rel_dist in enumerate(distances):
+        if i > 0:
+            change = round(_line_change(anchor, results[i], tolerance), 1)
+            if change > 0:
+                is_outlier = (
+                    i + 1 < len(results)
+                    and round(_line_change(anchor, results[i + 1], tolerance), 1) == 0
+                )
+                if is_outlier:
+                    outliers.add(rel_dist)
+                else:
+                    cumulative = round(cumulative + change, 1)
+                    anchor = results[i]
+        diffs[rel_dist] = cumulative
+    return diffs, outliers
+
+
+def resolve_diff_metric(
+    geom_thematic: BaseGeometry, diff_metric: DiffMetric
+) -> DiffMetric:
+    """
+    The metric actually used for `geom_thematic`: lines use
+    LINE_CHANGE_BETWEEN_DISTANCES unless a length metric is given, points always
+    use TOTAL_DISTANCE, and LINE_CHANGE_BETWEEN_DISTANCES on polygons falls back
+    to SYMMETRICAL_AREA_CHANGE.
+    """
+    if geom_thematic.geom_type in ("LineString", "MultiLineString"):
+        if diff_metric not in _LINE_METRICS:
+            return DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES
+        return diff_metric
+    if geom_thematic.geom_type in ("Point", "MultiPoint"):
+        return DiffMetric.TOTAL_DISTANCE
+    if diff_metric == DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES:
+        return DiffMetric.SYMMETRICAL_AREA_CHANGE
+    return diff_metric
+
+
 def get_geometry_difference_metrics_from_processresults(
     dict_processresult: dict[float, ProcessResult],
     geom_thematic: BaseGeometry,
     reference_union: BaseGeometry,
     diff_metric: DiffMetric = DiffMetric.SYMMETRICAL_AREA_CHANGE,
+    line_stability_tolerance: float = DEFAULT_LINE_STABILITY_TOLERANCE,
 ):
     """
-    Calculates a dictionary containing difference metrics for thematic geometry based on a distance series.
+    Calculates the difference metric of one thematic geometry for each
+    relevant distance of a series.
 
-    Parameters:
-    dict_processresult (dict): A dictionary where keys are thematic IDs and values are dictionaries mapping relevant distances to ProcessResult objects.
-    geom_thematic (BaseGeometry): A dictionary where keys are thematic IDs and values are BaseGeometry objects representing the original geometries.
-    reference_union (BaseGeometry): unioned reference geometries
-    diff_metric (DiffMetric, optional): The metric to use for calculating differences. Default is DiffMetric.CHANGES_AREA.
+    Parameters
+    ----------
+    dict_processresult : dict
+        The `ProcessResult` per relevant distance (a failed result may be None).
+    geom_thematic : BaseGeometry
+        The original thematic geometry.
+    reference_union : BaseGeometry
+        Union of the reference geometries (only used for
+        `DiffMetric.REFERENCE_USAGE`).
+    diff_metric : DiffMetric, default DiffMetric.SYMMETRICAL_AREA_CHANGE
+        The metric to use. Lines use `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`
+        unless a length metric is given; points always use
+        `DiffMetric.TOTAL_DISTANCE`.
+    line_stability_tolerance : float, default 0.5
+        Tolerance (m) for `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`.
 
-    Returns:
-    dict: A dictionary where keys are relevant distances to calculated difference metrics.
+    Returns
+    -------
+    dict
+        The metric value per relevant distance.
     """
+    diff_metric = resolve_diff_metric(geom_thematic, diff_metric)
+    if diff_metric == DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES:
+        return line_change_between_distances(
+            dict_processresult, tolerance=line_stability_tolerance
+        )
 
     diffs = {}
-
     for rel_dist in dict_processresult:
-        processresult = dict_processresult.get(rel_dist, {})
-        if geom_thematic.geom_type in (
-            "LineString",
-            "MultiLineString",
-        ):
-            diff_metric = DiffMetric.LENGTH_ADDED_AND_REMOVED
-        elif geom_thematic.geom_type in (
-            "Point",
-            "MultiPoint",
-        ):
-            diff_metric = DiffMetric.TOTAL_DISTANCE
+        processresult = dict_processresult.get(rel_dist) or {}
         diff = get_geometry_difference_metrics_from_processresult(
             processresult, geom_thematic, reference_union, diff_metric
         )
-
         diffs[rel_dist] = diff
     return diffs
 
@@ -1118,6 +1165,14 @@ def geojson_geometry_to_shapely(geojson_geometry):
     return shape(geojson_geometry)
 
 
+def _same_geometry(a, b) -> bool:
+    """True when two geometries are equal (identical duplicates are harmless)."""
+    try:
+        return a.equals(b)
+    except Exception:
+        return False
+
+
 def geojson_to_dicts(collection, id_property=None):
     """
     Converts a GeoJSON collection into dictionaries of geometries and properties.
@@ -1140,23 +1195,49 @@ def geojson_to_dicts(collection, id_property=None):
             if "id" in f:
                 key = f["id"]
             else:
-                raise KeyError(
+                raise MissingIdError(
                     "Feature-identifier 'id' not found in GeoJson FeatureCollection. Please provide a Geojson with feature-identifiers or define id_property (name of attribute with unique ids) from the properties"
                 )
         else:
             if "properties" in f and id_property in f["properties"]:
                 key = f["properties"][id_property]
             else:
-                raise KeyError(
+                raise MissingIdError(
                     f"Identifier '{id_property}' not found in properties of GeoJson FeatureCollection"
                 )
         try:
             geom = shape(f["geometry"])
-        except:
+        except Exception as exc:
+            # A missing (null) geometry becomes an empty polygon; anything
+            # else that can't be read is reported.
+            if f.get("geometry") is not None:
+                logging.warning(f"Invalid geometry for feature {key!r}: {exc}")
             geom = Polygon()
+        if key in data_dict and not _same_geometry(data_dict[key], geom):
+            raise ValueError(
+                f"Duplicate feature id {key!r} with different geometries. "
+                "Feature ids must be unique. If this is a brdr export with several relevant distances (one row per id and distance), keep one distance first, e.g. gdf[gdf['relevant_distance'] == 2]."
+            )
         data_dict[key] = geom
         data_dict_properties[key] = f["properties"]
     return data_dict, data_dict_properties
+
+
+def _warn_deprecated(old: str, new: str) -> None:
+    warnings.warn(
+        f"{old} is deprecated and will be removed in a future release; use {new} instead.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+
+
+def _require_pyarrow() -> None:
+    try:
+        import pyarrow  # noqa: F401
+    except ImportError as exc:
+        raise ImportError(
+            "Parquet export requires 'pyarrow'. Install it with: pip install brdr[parquet]"
+        ) from exc
 
 
 def _is_wfs_request(params: dict) -> bool:
@@ -1189,7 +1270,7 @@ def get_collection_by_partition(
     params,
     geometry,
     partition=1000,
-    crs=DEFAULT_CRS,
+    crs=None,
     max_workers=None,
     max_pages=math.inf,
     request_timeout=DEFAULT_REQUEST_TIMEOUT,
@@ -1211,13 +1292,20 @@ def get_collection_by_partition(
         The geometric area (Shapely object) to partition and retrieve data for.
         If None or empty, retrieves data for the entire area.
     partition : int, optional
-        The number of partitions to divide the geometry into. Default is 1000.
-        If less than 1, no partitioning is performed.
-    crs : str, optional
-        The coordinate reference system to use. Default is DEFAULT_CRS.
+        Grid cell size (m) used to split the geometry into separate requests.
+        Default is 1000. If less than 1, no partitioning is performed.
+    crs : str
+        The coordinate reference system of the geometry and the request
+        (required, despite the None default).
     max_workers : int, optional
         The maximum number of concurrent threads to use for parallel requests.
         Default is None.
+    max_pages : int, optional
+        Maximum number of pages fetched per partition. Default: no limit.
+    request_timeout : float, optional
+        Timeout (s) per HTTP request.
+    session : requests.Session, optional
+        Session to reuse for the requests.
 
     Returns
     -------
@@ -1226,6 +1314,7 @@ def get_collection_by_partition(
         from all partitions.
     """
 
+    crs = require_crs(crs)
     crs = to_crs(crs)
     collection = {}
 
@@ -1286,10 +1375,11 @@ def get_collection_by_partition(
 
                     features_list.extend(coll["features"])
             except Exception as exc:
-                # Retrieve the specific geometry that caused the failure for debugging
-                geom_info = future_to_geom[future]
-                print(f"Partition request generated an exception: {exc}")
-                raise exc
+                logging.error(
+                    f"Partition request for {future_to_geom[future].bounds} "
+                    f"generated an exception: {exc}"
+                )
+                raise
 
     # Re-attach all collected features to the template
     if collection:
@@ -1430,7 +1520,8 @@ def union_process_result(process_result: ProcessResult) -> ProcessResult:
             continue
         value = process_result.get(key, GeometryCollection())  # noqa
         if isinstance(value, BaseGeometry):
-            value = safe_unary_union(value)
+            # Real (uncached) validity check: outputs are always valid.
+            value = ensure_valid_output(safe_unary_union(value))
         process_result[key] = value  # noqa
 
     return process_result

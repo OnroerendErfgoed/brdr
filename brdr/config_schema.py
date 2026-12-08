@@ -27,6 +27,9 @@ from brdr.configs import ProcessorConfig
 
 T = TypeVar("T")
 
+#: Top-level sections of a brdr config YAML file.
+CONFIG_SECTIONS = ("processor", "aligner")
+
 _FIELD_LINE_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?P<type>.+)$")
 
 
@@ -110,7 +113,9 @@ def describe_dataclass_fields(cls: Type[Any]) -> Tuple[FieldInfo, ...]:
         infos.append(
             FieldInfo(
                 name=f.name,
-                type=doc.get("type") or str(f.type),
+                # numpydoc puts the default on the type line ("int, default
+                # 3"); the default is reported separately.
+                type=re.split(r",\s*default\b", doc.get("type") or str(f.type))[0],
                 default=default,
                 description=doc.get("description", ""),
             )
@@ -151,10 +156,18 @@ def _coerce_value(value: Any, type_hint: Any) -> Any:
 
 def dataclass_from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
     """Builds a `cls` instance from a plain dict, converting enum members (by
-    name or value) and list->tuple fields along the way. Unknown keys in
-    `data` are ignored; missing keys fall back to the dataclass defaults."""
+    name or value) and list->tuple fields along the way. Missing keys fall
+    back to the dataclass defaults; unknown keys (e.g. a typo) raise a
+    `ValueError` listing the valid field names."""
 
     hints = typing.get_type_hints(cls)
+    valid = [f.name for f in dataclasses.fields(cls)]
+    unknown = sorted(set(data) - set(valid))
+    if unknown:
+        raise ValueError(
+            f"Unknown {cls.__name__} field(s): {', '.join(unknown)}. "
+            f"Valid fields: {', '.join(valid)}."
+        )
     kwargs = {}
     for f in dataclasses.fields(cls):
         if f.name not in data:
@@ -208,7 +221,22 @@ def load_config_yaml(path: str) -> Dict[str, Any]:
         ) from exc
 
     with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        try:
+            data = yaml.safe_load(f) or {}
+        except yaml.YAMLError as exc:
+            raise ValueError(f"Invalid YAML in config file {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Config file {path} must contain a mapping with `processor` and/or "
+            "`aligner` sections."
+        )
+    unknown = sorted(set(data) - set(CONFIG_SECTIONS))
+    if unknown:
+        raise ValueError(
+            f"Unknown section(s) in config file {path}: {', '.join(unknown)}. "
+            f"Valid sections: {', '.join(CONFIG_SECTIONS)}."
+        )
+    return data
 
 
 def processor_config_from_yaml_file(path: str) -> Optional[ProcessorConfig]:

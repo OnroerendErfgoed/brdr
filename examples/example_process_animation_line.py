@@ -11,7 +11,7 @@ from brdr.viz import animated_map
 if __name__ == "__main__":
     # EXAMPLE to process a series of relevant distances
     # Initiate brdr
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     # Load thematic data
     geometry = {
         "coordinates": [
@@ -41,7 +41,7 @@ if __name__ == "__main__":
         ],
     }
 
-    loader = GeoJsonLoader(_input=thematic_json, id_property="theme_identifier")
+    loader = GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
     aligner.load_thematic_data(loader)
     # Load reference data: The actual GRB-parcels
     aligner.load_reference_data(

@@ -36,7 +36,7 @@ if __name__ == "__main__":
     """
     Compare NetworkGeometryProcessor output for:
     - SnapStrategy.PREFER_VERTICES
-    - SnapStrategy.PREFER_VERTICES_ENDS_AND_ANGLES
+    - SnapStrategy.PREFER_ENDS_AND_ANGLES
     """
     # Simple single thematic line with endpoints near multiple candidate vertices.
     thematic_wkt = "LINESTRING (18 0, 60 20)"
@@ -55,7 +55,7 @@ if __name__ == "__main__":
     print("PREFER_VERTICES result:")
     print(result_prefer_vertices.wkt)
     print()
-    print("PREFER_VERTICES_ENDS_AND_ANGLES result:")
+    print("PREFER_ENDS_AND_ANGLES result:")
     print(result_pref_vertices_ends_angles.wkt)
     print()
     print("Equal:", result_prefer_vertices.equals(result_pref_vertices_ends_angles))

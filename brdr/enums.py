@@ -105,6 +105,12 @@ class DiffMetric(str, Enum):
         Total displacement distance.
     REFERENCE_USAGE : str
         Amount of reference geometry used.
+    LINE_CHANGE_BETWEEN_DISTANCES : str
+        For lines: cumulative length that changes over the relevant
+        distances, each result compared with the first result of the current
+        stable stretch (changes within `AlignerConfig.line_stability_tolerance`
+        and one-off outliers are ignored). Flat stretches mean the aligned line
+        stays the same. Default for lines in `predict`/`evaluate`.
     """
 
     AREA_CHANGE = "AREA_CHANGE"
@@ -117,6 +123,7 @@ class DiffMetric(str, Enum):
     LENGTH_REMOVED = "LENGTH_REMOVED"
     TOTAL_DISTANCE = "TOTAL_DISTANCE"
     REFERENCE_USAGE = "REFERENCE_USAGE"
+    LINE_CHANGE_BETWEEN_DISTANCES = "LINE_CHANGE_BETWEEN_DISTANCES"
 
 
 class ProcessRemark(str, Enum):

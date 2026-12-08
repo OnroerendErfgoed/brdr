@@ -23,7 +23,7 @@ if __name__ == "__main__":
     """
     base_dir = Path(__file__).resolve().parent
     # initiate a base Aligner, to align thematic objects on an older version of the parcels (year 2022)
-    base_aligner = Aligner()
+    base_aligner = Aligner(crs="EPSG:31370")
     # Load thematic data
     loader = GeoJsonFileLoader(
         str(base_dir / "input" / "themelayer.geojson"), "theme_identifier"
@@ -61,6 +61,7 @@ if __name__ == "__main__":
         date_end=date.today(),
         one_by_one=False,
         border_distance=relevant_distance,
+        crs="EPSG:31370",
     )
     if len(affected) == 0:
         print("No affected dicts")
@@ -68,7 +69,7 @@ if __name__ == "__main__":
     print("Affected_IDs: " + str(affected))
 
     # Start an aligner to align thematic objects on the actual parcels
-    actual_aligner = Aligner()
+    actual_aligner = Aligner(crs="EPSG:31370")
     # Load the thematic objects (aligned on 2022) and also give the brdr_observation from 2022 as property
     actual_aligner.load_thematic_data(
         DictLoader(
@@ -88,15 +89,15 @@ if __name__ == "__main__":
         metadata_field=name_observation,
     )
     # SHOW the EVALUATED results
-    fc = aligner_result.get_results_as_geojson(
+    fc = aligner_result.to_geojson(
         result_type=AlignerResultType.EVALUATED_PREDICTIONS,
-        add_metadata=True,
+        include_metadata=True,
         add_original_attributes=True,
         aligner=actual_aligner,
     )
-    print(fc["result"])
+    print(fc)
 
-    for feature in fc["result"]["features"]:
+    for feature in fc["features"]:
         print(
             feature["properties"][actual_aligner.thematic_data.id_fieldname]
             + ": "

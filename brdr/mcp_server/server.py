@@ -33,26 +33,39 @@ Design notes
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import sys
 from enum import Enum
+from typing import Annotated
 from typing import Any
 from typing import Dict
 from typing import List
+from typing import Literal
 from typing import Optional
+from typing import Tuple
 from typing import Union
 
+from pydantic import Field
+
+from brdr.aligner import RESULT_GEOMETRY_NAMES
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.config_schema import aligner_config_from_dict
 from brdr.config_schema import describe_aligner_config
 from brdr.config_schema import describe_processor_config
 from brdr.config_schema import processor_config_from_dict
-from brdr.constants import DEFAULT_CRS
+from brdr.configs import AlignerConfig
+from brdr.configs import ProcessorConfig
 from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import PredictionStrategy
+from brdr.ops import DEFAULT_GRB_TYPE
+from brdr.ops import DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION
+from brdr.ops import DEFAULT_PARTITION
 from brdr.ops import AlignmentRun
 from brdr.ops import ProcessorChoice
+from brdr.ops import prediction_strategy_to_params
 from brdr.ops import resolve_processor_id
 from brdr.ops import run_alignment
 from brdr.ops import run_evaluation
@@ -65,6 +78,14 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 GeoSource = Union[str, Dict[str, Any]]
+ResultGeometry = Literal[RESULT_GEOMETRY_NAMES]  # type: ignore[valid-type]
+
+
+class PredictResultType(str, Enum):
+    """What `predict_alignment` returns."""
+
+    predictions = AlignerResultType.PREDICTIONS.value
+    processresults = AlignerResultType.PROCESSRESULTS.value
 
 
 def _tool_error(func):
@@ -100,11 +121,114 @@ mcp = MCPServer(
     instructions=(
         "Align, predict and evaluate thematic geometries against reference "
         "borders (e.g. Flemish GRB parcels/buildings, Belgian/Dutch cadastral "
-        "parcels, OpenStreetMap). Call `list_reference_sources`/"
+        "parcels, OpenStreetMap). `crs` is required on align/predict/evaluate "
+        "(no reprojection is done). Call `list_reference_sources`/"
         "`list_processors`/`describe_config` first if unsure which values "
         "`reference`/`processor`/config fields accept."
     ),
 )
+
+# Parameter descriptions shared by the tools (the JSON schema is all the
+# calling model sees, so every parameter gets one).
+Thematic = Annotated[
+    GeoSource,
+    Field(
+        description="Thematic data: an inline GeoJSON FeatureCollection, or a "
+        "GeoJSON file path/URL."
+    ),
+]
+Reference = Annotated[
+    GeoSource,
+    Field(
+        description="Reference data: an inline GeoJSON FeatureCollection, or a "
+        "string spec such as 'grb:ADP' (see `list_reference_sources`)."
+    ),
+]
+Crs = Annotated[
+    str,
+    Field(
+        description="CRS of the input data, e.g. 'EPSG:3812' (Belgian Lambert "
+        "2008) or 'EPSG:31370' (Belgian Lambert72). No reprojection is done."
+    ),
+]
+OptionalDistances = Annotated[
+    Optional[List[float]],
+    Field(
+        description="Relevant distances in meters. Default: 0.0-3.0 m in 0.1 m steps."
+    ),
+]
+IdProperty = Annotated[
+    str, Field(description="Thematic GeoJSON property used as the feature id.")
+]
+ReferenceIdProperty = Annotated[
+    str,
+    Field(
+        description="Reference GeoJSON property used as the feature id (ignored "
+        "by sources with their own id, e.g. GRB)."
+    ),
+]
+ThematicIds = Annotated[
+    Optional[List[str]],
+    Field(description="Only process these thematic ids. Default: all features."),
+]
+Processor = Annotated[
+    ProcessorChoice,
+    Field(
+        description="Processor class for the geometric alignment (see `list_processors`)."
+    ),
+]
+ProcessorConfigArg = Annotated[
+    Optional[Dict[str, Any]],
+    Field(
+        description="ProcessorConfig overrides, by field name (see `describe_config`)."
+    ),
+]
+AlignerConfigArg = Annotated[
+    Optional[Dict[str, Any]],
+    Field(
+        description="AlignerConfig overrides, by field name (see `describe_config`)."
+    ),
+]
+Partition = Annotated[
+    int,
+    Field(
+        description="Grid cell size (m) used to split the area into separate "
+        "requests to web-service reference sources (e.g. GRB)."
+    ),
+]
+Attributes = Annotated[
+    bool, Field(description="Include the original thematic attributes in the output.")
+]
+Metadata = Annotated[
+    bool,
+    Field(
+        description="Add the alignment metadata (brdr_metadata) to the output "
+        "(sets log_metadata in the aligner config)."
+    ),
+]
+Include = Annotated[
+    Optional[List[ResultGeometry]],
+    Field(
+        description="Result geometries to return. Default: result, "
+        "result_diff_plus, result_diff_min."
+    ),
+]
+MaxFeatures = Annotated[
+    int,
+    Field(description="Maximum number of features returned per result geometry."),
+]
+PredictionStrategyArg = Annotated[
+    PredictionStrategy,
+    Field(
+        description="all keeps every candidate, best keeps only the top-scoring "
+        "one, original keeps the original geometry when multiple candidates are "
+        "found."
+    ),
+]
+FullReferenceStrategyArg = Annotated[
+    FullReferenceStrategy,
+    Field(description="How strongly full-reference matches are preferred."),
+]
 
 
 def _jsonable(value: Any) -> Any:
@@ -145,53 +269,68 @@ def _truncate(
     return payload
 
 
-def _geojson_payload(
+def _run_payload(
     run: AlignmentRun,
     result_type: AlignerResultType,
+    *,
+    attributes: bool,
+    metadata: bool,
     include: Optional[List[str]],
     max_features: int,
 ) -> Dict[str, Any]:
-    return _truncate(run.to_geojson(result_type=result_type), include, max_features)
+    feature_collections = run.to_geojson(
+        result_type=result_type,
+        add_metadata=metadata,
+        add_original_attributes=attributes,
+    )
+    return {
+        "summary": run.summarize(result_type=result_type),
+        "geojson": _truncate(feature_collections, include, max_features),
+    }
 
 
 def _config_overrides(
-    processor_config: Optional[Dict[str, Any]], aligner_config: Optional[Dict[str, Any]]
-):
-    return (
-        processor_config_from_dict(processor_config) if processor_config else None,
-        aligner_config_from_dict(aligner_config) if aligner_config else None,
+    processor_config: Optional[Dict[str, Any]],
+    aligner_config: Optional[Dict[str, Any]],
+    metadata: bool = False,
+) -> Tuple[Optional[ProcessorConfig], Optional[AlignerConfig]]:
+    proc_cfg = (
+        processor_config_from_dict(processor_config) if processor_config else None
     )
+    align_cfg = aligner_config_from_dict(aligner_config) if aligner_config else None
+    if metadata:
+        align_cfg = dataclasses.replace(align_cfg or AlignerConfig(), log_metadata=True)
+    return proc_cfg, align_cfg
 
 
 @mcp.tool()
 @_tool_error
 def align_geometry(
-    thematic: GeoSource,
-    reference: GeoSource,
-    relevant_distances: List[float],
-    id_property: str = "id",
-    reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
-    thematic_ids: Optional[List[str]] = None,
-    processor: str = "aligner",
-    processor_config: Optional[Dict[str, Any]] = None,
-    aligner_config: Optional[Dict[str, Any]] = None,
-    partition: int = 1000,
-    result_type: str = "processresults",
-    include: Optional[List[str]] = None,
-    max_features: int = DEFAULT_MAX_FEATURES,
+    thematic: Thematic,
+    reference: Reference,
+    relevant_distances: Annotated[
+        List[float], Field(description="Relevant distances in meters, e.g. [1, 2].")
+    ],
+    crs: Crs,
+    id_property: IdProperty = "id",
+    reference_id_property: ReferenceIdProperty = "id",
+    thematic_ids: ThematicIds = None,
+    processor: Processor = ProcessorChoice.aligner,
+    processor_config: ProcessorConfigArg = None,
+    aligner_config: AlignerConfigArg = None,
+    partition: Partition = DEFAULT_PARTITION,
+    attributes: Attributes = True,
+    metadata: Metadata = False,
+    include: Include = None,
+    max_features: MaxFeatures = DEFAULT_MAX_FEATURES,
 ) -> Dict[str, Any]:
     """
-    Aligns thematic geometries to a reference layer across one or more
-    relevant distances (`Aligner.process`).
-
-    `thematic`/`reference` each accept an inline GeoJSON FeatureCollection
-    object, or a string spec (file path/URL, or a prefixed form like
-    `grb:ADP` -- see `list_reference_sources`). `processor` picks which
-    geometric processor class to use (see `list_processors`).
+    Aligns thematic geometries to a reference layer at one or more relevant
+    distances (`Aligner.process`) and returns the result of every distance.
+    Use `predict_alignment` when you don't know which distance to use.
     """
 
-    proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config)
+    proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config, metadata)
     run = run_alignment(
         thematic,
         reference,
@@ -205,39 +344,51 @@ def align_geometry(
         aligner_config=align_cfg,
         reference_kwargs={"partition": partition},
     )
-    rt = AlignerResultType(result_type)
-    return {
-        "summary": run.summarize(result_type=rt),
-        "geojson": _geojson_payload(run, rt, include, max_features),
-    }
+    return _run_payload(
+        run,
+        AlignerResultType.PROCESSRESULTS,
+        attributes=attributes,
+        metadata=metadata,
+        include=include,
+        max_features=max_features,
+    )
 
 
 @mcp.tool()
 @_tool_error
 def predict_alignment(
-    thematic: GeoSource,
-    reference: GeoSource,
-    relevant_distances: Optional[List[float]] = None,
-    id_property: str = "id",
-    reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
-    thematic_ids: Optional[List[str]] = None,
-    processor: str = "aligner",
-    processor_config: Optional[Dict[str, Any]] = None,
-    aligner_config: Optional[Dict[str, Any]] = None,
-    partition: int = 1000,
-    include: Optional[List[str]] = None,
-    max_features: int = DEFAULT_MAX_FEATURES,
+    thematic: Thematic,
+    reference: Reference,
+    crs: Crs,
+    relevant_distances: OptionalDistances = None,
+    id_property: IdProperty = "id",
+    reference_id_property: ReferenceIdProperty = "id",
+    thematic_ids: ThematicIds = None,
+    processor: Processor = ProcessorChoice.aligner,
+    processor_config: ProcessorConfigArg = None,
+    aligner_config: AlignerConfigArg = None,
+    partition: Partition = DEFAULT_PARTITION,
+    result_type: Annotated[
+        PredictResultType,
+        Field(
+            description="predictions: only the stable candidates (with "
+            "brdr_prediction_score and brdr_stability); processresults: the "
+            "result of every distance."
+        ),
+    ] = PredictResultType.predictions,
+    attributes: Attributes = True,
+    metadata: Metadata = False,
+    include: Include = None,
+    max_features: MaxFeatures = DEFAULT_MAX_FEATURES,
 ) -> Dict[str, Any]:
     """
-    Analyzes stability across a distance series and scores candidate
-    results (`Aligner.predict`), instead of just aligning at fixed
-    distances. Use this when you don't yet know which relevant distance(s)
-    to use. Omit `relevant_distances` to use `Aligner.predict`'s own
-    0.0-3.0m/0.1m default range.
+    Predicts the interesting relevant distances (`Aligner.predict`): aligns
+    over a range of distances and keeps the results that stay stable, each
+    with a prediction score. Use this when you don't yet know which relevant
+    distance to use.
     """
 
-    proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config)
+    proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config, metadata)
     run = run_prediction(
         thematic,
         reference,
@@ -251,48 +402,49 @@ def predict_alignment(
         aligner_config=align_cfg,
         reference_kwargs={"partition": partition},
     )
-    return {
-        "summary": run.summarize(),
-        "geojson": _geojson_payload(
-            run, AlignerResultType.PROCESSRESULTS, include, max_features
-        ),
-    }
+    return _run_payload(
+        run,
+        AlignerResultType(PredictResultType(result_type).value),
+        attributes=attributes,
+        metadata=metadata,
+        include=include,
+        max_features=max_features,
+    )
 
 
 @mcp.tool()
 @_tool_error
 def evaluate_alignment(
-    thematic: GeoSource,
-    reference: GeoSource,
-    relevant_distances: Optional[List[float]] = None,
-    id_property: str = "id",
-    reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
-    thematic_ids: Optional[List[str]] = None,
-    full_reference_strategy: str = "no_full_reference",
-    prediction_strategy: str = "all",
-    processor: str = "aligner",
-    processor_config: Optional[Dict[str, Any]] = None,
-    aligner_config: Optional[Dict[str, Any]] = None,
-    partition: int = 1000,
-    include: Optional[List[str]] = None,
-    max_features: int = DEFAULT_MAX_FEATURES,
+    thematic: Thematic,
+    reference: Reference,
+    crs: Crs,
+    relevant_distances: OptionalDistances = None,
+    id_property: IdProperty = "id",
+    reference_id_property: ReferenceIdProperty = "id",
+    thematic_ids: ThematicIds = None,
+    full_reference_strategy: FullReferenceStrategyArg = (
+        FullReferenceStrategy.NO_FULL_REFERENCE
+    ),
+    prediction_strategy: PredictionStrategyArg = PredictionStrategy.ALL,
+    processor: Processor = ProcessorChoice.aligner,
+    processor_config: ProcessorConfigArg = None,
+    aligner_config: AlignerConfigArg = None,
+    partition: Partition = DEFAULT_PARTITION,
+    attributes: Attributes = True,
+    metadata: Metadata = False,
+    include: Include = None,
+    max_features: MaxFeatures = DEFAULT_MAX_FEATURES,
 ) -> Dict[str, Any]:
     """
-    Evaluates/classifies predictions for thematic geometries against a
-    reference layer (`Aligner.evaluate`). `prediction_strategy` picks how
-    many candidates to keep: `all` (every candidate), `best` (only the
-    top-scoring one), or `original` (keep the original geometry when
-    multiple candidates are found). Omit `relevant_distances` to use
-    `Aligner.evaluate`'s own 0.0-3.0m default range.
+    Evaluates the predictions for thematic geometries (`Aligner.evaluate`):
+    every candidate gets an evaluation label (`brdr_evaluation`) and a
+    prediction score; the summary counts the labels.
     """
-
-    from brdr.ops import prediction_strategy_to_params
 
     max_predictions, multi_to_best_prediction = prediction_strategy_to_params(
         PredictionStrategy(prediction_strategy)
     )
-    proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config)
+    proc_cfg, align_cfg = _config_overrides(processor_config, aligner_config, metadata)
     run = run_evaluation(
         thematic,
         reference,
@@ -309,34 +461,72 @@ def evaluate_alignment(
         aligner_config=align_cfg,
         reference_kwargs={"partition": partition},
     )
-    rt = AlignerResultType.EVALUATED_PREDICTIONS
-    return {
-        "summary": run.summarize(result_type=rt),
-        "geojson": _geojson_payload(run, rt, include, max_features),
-    }
+    return _run_payload(
+        run,
+        AlignerResultType.EVALUATED_PREDICTIONS,
+        attributes=attributes,
+        metadata=metadata,
+        include=include,
+        max_features=max_features,
+    )
 
 
 @mcp.tool()
 @_tool_error
 def actualize_grb(
-    thematic: GeoSource,
-    grb_type: str = "ADP",
-    id_property: str = "id",
-    id_theme_fieldname: Optional[str] = None,
-    metadata_field: str = METADATA_FIELD_NAME,
-    max_distance: float = 2.0,
-    prediction_strategy: str = "all",
-    full_reference_strategy: str = "no_full_reference",
-    crs: str = DEFAULT_CRS,
-    attributes: bool = True,
-    include: Optional[List[str]] = None,
-    max_features: int = DEFAULT_MAX_FEATURES,
+    thematic: Annotated[
+        GeoSource,
+        Field(
+            description="A previous brdr result: inline GeoJSON or a GeoJSON "
+            "file path/URL, with its alignment observation in `metadata_field`."
+        ),
+    ],
+    grb_type: Annotated[
+        str, Field(description="GRB collection to align against, e.g. ADP, GBG.")
+    ] = DEFAULT_GRB_TYPE,
+    id_property: Annotated[
+        str,
+        Field(
+            description="Thematic GeoJSON property used as the feature id (also "
+            "the id field name unless `id_theme_fieldname` is given)."
+        ),
+    ] = "id",
+    id_theme_fieldname: Annotated[
+        Optional[str], Field(description="Overrides `id_property` as id field name.")
+    ] = None,
+    metadata_field: Annotated[
+        str,
+        Field(
+            description="Attribute holding the existing alignment observation (JSON)."
+        ),
+    ] = METADATA_FIELD_NAME,
+    max_distance: Annotated[
+        float,
+        Field(description="Maximum distance (m) to search, checked in 0.1 m steps."),
+    ] = DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION,
+    prediction_strategy: PredictionStrategyArg = PredictionStrategy.ALL,
+    full_reference_strategy: FullReferenceStrategyArg = (
+        FullReferenceStrategy.NO_FULL_REFERENCE
+    ),
+    crs: Annotated[
+        str,
+        Field(
+            description="CRS of the input data: 'EPSG:3812' (Lambert 2008, "
+            "default) or 'EPSG:31370' (Lambert72). No reprojection is done."
+        ),
+    ] = GRB_DEFAULT_CRS,
+    attributes: Attributes = True,
+    max_workers: Annotated[
+        Optional[int], Field(description="Number of parallel threads to use.")
+    ] = None,
+    include: Include = None,
+    max_features: MaxFeatures = DEFAULT_MAX_FEATURES,
 ) -> Dict[str, Any]:
     """
-    Re-evaluates a previous brdr result (a thematic GeoJSON carrying its
-    alignment observation in `metadata_field`) against the *current*
-    Flemish GRB, to detect and realign features affected by reference
-    updates since the last run. Needs network access to the GRB service.
+    Re-evaluates a previous brdr result against the *current* Flemish GRB:
+    detects the features affected by GRB changes since the last alignment and
+    proposes new, evaluated alignments for them. Needs network access. The
+    summary has a feature count and a count per evaluation label.
     """
 
     result = run_grb_actualisation(
@@ -350,6 +540,7 @@ def actualize_grb(
         full_reference_strategy=FullReferenceStrategy(full_reference_strategy),
         crs=crs,
         attributes=attributes,
+        max_workers=max_workers,
     )
     return {
         "summary": summarize_grb_actualisation(result),

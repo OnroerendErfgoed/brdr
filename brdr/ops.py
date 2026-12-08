@@ -4,9 +4,9 @@ High-level operations shared by brdr's user-facing tools (CLI, MCP server).
 `brdr` itself stays a plain Python library with no required dependency on this
 module: ``Aligner``/``Loader``/``ProcessorConfig`` usage from Python code is
 unaffected by anything in here. This module exists so the CLI (``brdr/cli``)
-and, later, an MCP server can share one implementation of "load thematic data,
-load reference data, run the alignment/evaluation" instead of each
-reimplementing it.
+and the MCP server (``brdr/mcp_server``) share one implementation of "load
+thematic data, load reference data, run the alignment/evaluation" instead of
+each reimplementing it.
 
 Only simple, JSON/YAML-friendly inputs are used (plain strings for data
 sources, dicts for config overrides) so that non-Python callers (a CLI flag,
@@ -24,6 +24,7 @@ workflow) so the CLI/MCP surface does not lag behind a real-world consumer of
 from __future__ import annotations
 
 import dataclasses
+import os
 from enum import Enum
 from typing import Any
 from typing import Dict
@@ -32,12 +33,15 @@ from typing import List
 from typing import Optional
 from typing import Tuple
 from typing import Type
+from typing import Union
 
+from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.aligner import Aligner
 from brdr.aligner import AlignerResult
+from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
-from brdr.constants import DEFAULT_CRS
+from brdr.constants import EVALUATION_FIELD_NAME
 from brdr.constants import METADATA_FIELD_NAME
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import AlignerResultType
@@ -59,6 +63,14 @@ from brdr.processor import NetworkGeometryProcessor
 from brdr.processor import SnapGeometryProcessor
 from brdr.processor import TopologyProcessor
 from brdr.typings import InputId
+
+# Defaults shared by the CLI and the MCP server, so both stay in line.
+DEFAULT_PARTITION = 1000
+DEFAULT_GRB_TYPE = "ADP"
+DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION = 2.0
+
+#: A data source: a string spec (path, URL, prefixed form) or inline GeoJSON.
+Source = Union[str, Dict[str, Any]]
 
 
 class UnknownThematicSourceError(ValueError):
@@ -100,8 +112,8 @@ REFERENCE_SOURCES: Tuple[ReferenceSourceInfo, ...] = (
         description=(
             "Live Flemish GRB (Grootschalig Referentiebestand) collection, by "
             "id (e.g. ADP for administrative parcels, GBG for buildings). "
-            "Requires network access; the spatial extent is derived from the "
-            "thematic data, which must be resolved first."
+            "Requires network access and crs EPSG:31370 or EPSG:3812; the "
+            "spatial extent is derived from the thematic data."
         ),
         example="grb:ADP",
         requires_network=True,
@@ -110,7 +122,8 @@ REFERENCE_SOURCES: Tuple[ReferenceSourceInfo, ...] = (
         prefix="grb-fiscal:",
         description=(
             "Live Flemish fiscal/historic cadastral parcels (Adpf) for a given "
-            "year, e.g. `grb-fiscal:2023`. Requires network access."
+            "year, e.g. `grb-fiscal:2023`. Requires network access and crs "
+            "EPSG:31370 or EPSG:3812."
         ),
         example="grb-fiscal:2023",
         requires_network=True,
@@ -307,7 +320,7 @@ def resolve_thematic_loader(
     """
 
     if isinstance(spec, dict):
-        return GeoJsonLoader(_input=spec, id_property=id_property)
+        return GeoJsonLoader(data=spec, id_property=id_property)
     if not spec:
         raise UnknownThematicSourceError("Thematic source spec must not be empty.")
     path_or_url = spec.removeprefix("geojson:") if spec.startswith("geojson:") else spec
@@ -354,7 +367,7 @@ def resolve_reference_loader(
     """
 
     if isinstance(spec, dict):
-        return GeoJsonLoader(_input=spec, id_property=id_property, is_reference=True)
+        return GeoJsonLoader(data=spec, id_property=id_property, is_reference=True)
 
     if not spec:
         raise UnknownReferenceSourceError("Reference source spec must not be empty.")
@@ -377,7 +390,9 @@ def resolve_reference_loader(
 
         year = spec.removeprefix("grb-fiscal:").strip()
         return GRBFiscalParcelLoader(
-            year=year, aligner=aligner, partition=extra.get("partition", 1000)
+            year=year,
+            aligner=aligner,
+            partition=extra.get("partition", DEFAULT_PARTITION),
         )
 
     if spec.startswith("grb:"):
@@ -393,15 +408,19 @@ def resolve_reference_loader(
         return GRBActualLoader(
             grb_type=grb_type,
             aligner=aligner,
-            partition=extra.get("partition", 1000),
+            partition=extra.get("partition", DEFAULT_PARTITION),
         )
 
     if spec == "be-cadastral" or spec.startswith("be-cadastral:"):
+        if spec.removeprefix("be-cadastral").removeprefix(":").strip():
+            raise UnknownReferenceSourceError(
+                f"Unknown reference source {spec!r}: `be-cadastral` takes no " "suffix."
+            )
         from brdr.be.be import BeCadastralParcelLoader
 
         return BeCadastralParcelLoader(
             aligner=aligner,
-            partition=extra.get("partition", 1000),
+            partition=extra.get("partition", DEFAULT_PARTITION),
             service=extra.get("service", "arcgis"),
         )
 
@@ -412,7 +431,9 @@ def resolve_reference_loader(
         brk_type_name = spec.removeprefix("nl-brk:").strip()
         brk_type = _lookup_enum_member(BRKType, brk_type_name, label="BRK type")
         return BRKLoader(
-            brk_type=brk_type, aligner=aligner, partition=extra.get("partition", 1000)
+            brk_type=brk_type,
+            aligner=aligner,
+            partition=extra.get("partition", DEFAULT_PARTITION),
         )
 
     if spec.startswith("osm:"):
@@ -442,9 +463,9 @@ class AlignmentRun:
     """
     Bundles an `Aligner` with its `AlignerResult`.
 
-    `AlignerResult.get_results_as_geojson`/`save_results` both need the
-    originating `Aligner` instance for CRS/thematic-data context, so CLI and
-    MCP code would otherwise have to thread both objects around separately.
+    The `AlignerResult` export methods need the originating `Aligner`
+    instance for CRS/thematic-data context, so CLI and MCP code would
+    otherwise have to thread both objects around separately.
     """
 
     aligner: Aligner
@@ -456,12 +477,18 @@ class AlignmentRun:
         add_metadata: bool = False,
         add_original_attributes: bool = False,
     ) -> Dict[str, Any]:
-        return self.result.get_results_as_geojson(
-            aligner=self.aligner,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
+        """One GeoJSON FeatureCollection per result geometry (`result`,
+        `result_diff`, ...), keyed by its name."""
+        return {
+            name: self.result.to_geojson(
+                self.aligner,
+                result_type=result_type,
+                geometry=name,
+                include_metadata=add_metadata,
+                add_original_attributes=add_original_attributes,
+            )
+            for name in RESULT_GEOMETRY_NAMES
+        }
 
     def save(
         self,
@@ -470,47 +497,67 @@ class AlignmentRun:
         add_metadata: bool = False,
         add_original_attributes: bool = False,
     ) -> None:
-        self.result.save_results(
-            aligner=self.aligner,
-            path=path,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
+        """Writes one ``{result_type}_{geometry}.geojson`` file per result
+        geometry into the directory `path`."""
+        for name in RESULT_GEOMETRY_NAMES:
+            self.result.to_geojson_file(
+                self.aligner,
+                os.path.join(path, f"{result_type.value}_{name}.geojson"),
+                result_type=result_type,
+                geometry=name,
+                include_metadata=add_metadata,
+                add_original_attributes=add_original_attributes,
+            )
 
     def summarize(
         self, result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS
     ) -> Dict[str, Any]:
-        """Builds a small JSON-friendly summary (feature/remark counts) to show
-        alongside (not instead of) the full GeoJSON export."""
+        """Builds a small JSON-friendly summary to show alongside (not instead
+        of) the full GeoJSON export: the number of thematic features, the
+        relevant distances in the result, the number of results, and a count
+        per `ProcessRemark` and (for evaluated predictions) per `Evaluation`."""
 
         enriched = self.result.get_results(
             aligner=self.aligner, result_type=result_type
         )
         distances: set = set()
+        result_count = 0
         remarks: Dict[str, int] = {}
+        evaluations: Dict[str, int] = {}
         for distance_results in enriched.values():
             for distance, process_result in distance_results.items():
                 distances.add(distance)
                 if not process_result:
                     continue
+                result_count += 1
+                properties = process_result.get("properties", {})
                 # REMARK_FIELD_NAME holds a list of ProcessRemark values (or
                 # plain strings for custom processors), accumulated per step.
-                for remark in process_result.get("properties", {}).get(
-                    REMARK_FIELD_NAME, []
-                ):
-                    key = remark.value if hasattr(remark, "value") else str(remark)
+                for remark in properties.get(REMARK_FIELD_NAME, []):
+                    key = _label(remark)
                     remarks[key] = remarks.get(key, 0) + 1
-        return {
+                evaluation = properties.get(EVALUATION_FIELD_NAME)
+                if evaluation is not None:
+                    key = _label(evaluation)
+                    evaluations[key] = evaluations.get(key, 0) + 1
+        summary: Dict[str, Any] = {
             "thematic_feature_count": len(enriched),
             "relevant_distances": sorted(distances),
+            "result_count": result_count,
             "remarks": remarks,
         }
+        if evaluations:
+            summary["evaluations"] = evaluations
+        return summary
+
+
+def _label(value: Any) -> str:
+    return value.value if hasattr(value, "value") else str(value)
 
 
 def _load_thematic_and_reference(
-    thematic: str,
-    reference: str,
+    thematic: Source,
+    reference: Source,
     *,
     id_property: str,
     reference_id_property: str,
@@ -540,13 +587,13 @@ def _load_thematic_and_reference(
 
 
 def run_alignment(
-    thematic: str,
-    reference: str,
+    thematic: Source,
+    reference: Source,
     relevant_distances: Iterable[float],
     *,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
+    crs: str,
     thematic_ids: Optional[List[InputId]] = None,
     processor_id: ProcessorID = ProcessorID.ALIGNER,
     processor_config: Optional[ProcessorConfig] = None,
@@ -556,15 +603,15 @@ def run_alignment(
     """
     Loads thematic + reference data and runs `Aligner.process`, in one call.
 
-    This is the operation backing ``brdr align`` and, later, an MCP
+    This is the operation backing ``brdr align`` and the MCP
     ``align_geometry`` tool.
 
     Parameters
     ----------
-    thematic : str
-        Thematic-source spec, see `resolve_thematic_loader`.
-    reference : str
-        Reference-source spec, see `resolve_reference_loader` and
+    thematic : str or dict
+        Thematic-source spec or inline GeoJSON, see `resolve_thematic_loader`.
+    reference : str or dict
+        Reference-source spec or inline GeoJSON, see `resolve_reference_loader` and
         `list_reference_sources`.
     relevant_distances : Iterable[float]
         Distances (in meters) to align at. Must contain at least one value.
@@ -573,8 +620,9 @@ def run_alignment(
     reference_id_property : str, default "id"
         Identifier property for a GeoJSON-based reference source. Ignored by
         loaders that define their own identifier (e.g. GRB).
-    crs : str, default brdr.constants.DEFAULT_CRS
-        Working CRS; both inputs are assumed to share this CRS.
+    crs : str
+        Required working CRS (e.g. "EPSG:3812" or "EPSG:31370"); both inputs
+        are assumed to be in this CRS. No reprojection is done.
     thematic_ids : list, optional
         Specific thematic IDs to process. If None, every loaded thematic
         feature is processed.
@@ -614,13 +662,13 @@ def run_alignment(
 
 
 def run_prediction(
-    thematic: str,
-    reference: str,
+    thematic: Source,
+    reference: Source,
     relevant_distances: Optional[Iterable[float]] = None,
     *,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
+    crs: str,
     thematic_ids: Optional[List[InputId]] = None,
     diff_metric: Optional[DiffMetric] = None,
     processor_id: ProcessorID = ProcessorID.ALIGNER,
@@ -631,11 +679,12 @@ def run_prediction(
     """
     Loads thematic + reference data and runs `Aligner.predict`, in one call.
 
-    This is the operation backing ``brdr predict`` and, later, an MCP
-    ``predict_alignment`` tool. It mirrors brdrQ's default (non-"Predictions
-    checkbox") path, which calls `predict()` with a single relevant distance
-    and exports `AlignerResultType.PROCESSRESULTS` -- see `Aligner.predict`
-    for the stability/prediction-scoring semantics.
+    This is the operation backing ``brdr predict`` and the MCP
+    ``predict_alignment`` tool. See `Aligner.predict` for the
+    stability/prediction-scoring semantics: export with
+    `AlignerResultType.PREDICTIONS` for the stable candidates only, or
+    `AlignerResultType.PROCESSRESULTS` for the results of every distance.
+    `diff_metric` overrides `AlignerConfig.diff_metric` for this call.
     """
 
     aligner = _load_thematic_and_reference(
@@ -662,13 +711,13 @@ def run_prediction(
 
 
 def run_evaluation(
-    thematic: str,
-    reference: str,
+    thematic: Source,
+    reference: Source,
     relevant_distances: Optional[Iterable[float]] = None,
     *,
     id_property: str = "id",
     reference_id_property: str = "id",
-    crs: str = DEFAULT_CRS,
+    crs: str,
     thematic_ids: Optional[List[InputId]] = None,
     full_reference_strategy: FullReferenceStrategy = (
         FullReferenceStrategy.NO_FULL_REFERENCE
@@ -683,7 +732,7 @@ def run_evaluation(
     """
     Loads thematic + reference data and runs `Aligner.evaluate`, in one call.
 
-    This is the operation backing ``brdr evaluate`` and, later, an MCP
+    This is the operation backing ``brdr evaluate`` and the MCP
     ``evaluate_alignment`` tool. See `Aligner.evaluate` for the semantics of
     `relevant_distances`/`full_reference_strategy`/`max_predictions`/
     `multi_to_best_prediction` -- `prediction_strategy_to_params` offers a
@@ -717,36 +766,36 @@ def run_evaluation(
 
 
 def run_grb_actualisation(
-    thematic: str,
+    thematic: Source,
     *,
     id_property: str = "id",
     id_theme_fieldname: Optional[str] = None,
     base_metadata_field: str = METADATA_FIELD_NAME,
-    grb_type_name: str = "ADP",
-    max_distance_for_actualisation: float = 2.0,
+    grb_type_name: str = DEFAULT_GRB_TYPE,
+    max_distance_for_actualisation: float = DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION,
     prediction_strategy: PredictionStrategy = PredictionStrategy.ALL,
     full_reference_strategy: FullReferenceStrategy = (
         FullReferenceStrategy.NO_FULL_REFERENCE
     ),
-    crs: str = DEFAULT_CRS,
+    crs: str = GRB_DEFAULT_CRS,
     attributes: bool = True,
     max_workers: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Re-evaluates a thematic GeoJSON file/URL against the latest Flemish GRB.
+    Re-evaluates a thematic GeoJSON (file/URL or inline) against the latest
+    Flemish GRB.
 
     This is the operation backing ``brdr actualize-grb`` and wraps
     `brdr.be.grb.grb.update_featurecollection_to_actual_grb` -- the function
     behind brdrQ's "auto-update borders" algorithm. Unlike
     `run_alignment`/`run_prediction`/`run_evaluation`, the underlying brdr
     function builds its own `Aligner` internally (so there is no processor
-    selection here) and returns a single GeoJSON `FeatureCollection` dict
-    directly, not an `AlignmentRun`.
+    selection here) and returns plain GeoJSON, not an `AlignmentRun`.
 
     Parameters
     ----------
-    thematic : str
-        Thematic-source spec, see `resolve_thematic_loader`.
+    thematic : str or dict
+        Thematic-source spec or inline GeoJSON, see `resolve_thematic_loader`.
     id_property : str, default "id"
         Identifier property for the thematic GeoJSON; also used as
         `id_theme_fieldname` unless that is given explicitly.
@@ -766,7 +815,8 @@ def run_grb_actualisation(
         `prediction_strategy_to_params`.
     full_reference_strategy : FullReferenceStrategy, default NO_FULL_REFERENCE
         Prefers predictions backed by full-reference geometries when set.
-    crs : str, default brdr.constants.DEFAULT_CRS
+    crs : str, default GRB_DEFAULT_CRS (EPSG:3812, Belgian Lambert 2008)
+        CRS of the thematic data. No reprojection is done.
     attributes : bool, default True
         Whether to include the original thematic attributes in the result.
     max_workers : int, optional
@@ -775,8 +825,9 @@ def run_grb_actualisation(
     Returns
     -------
     dict
-        A GeoJSON-like `FeatureCollection` with evaluated predictions and
-        updated alignment observations.
+        One GeoJSON FeatureCollection per result geometry (`result`,
+        `result_diff`, ...), keyed by its name, with the evaluated
+        predictions and their metadata.
     """
 
     # Imported lazily: see the `grb:` branch in resolve_reference_loader.
@@ -820,14 +871,12 @@ def summarize_grb_actualisation(featurecollections: Dict[str, Any]) -> Dict[str,
     this operation's output carries `EVALUATION_FIELD_NAME` properties, not
     `REMARK_FIELD_NAME` ones)."""
 
-    from brdr.constants import EVALUATION_FIELD_NAME
-
     features = featurecollections.get("result", {}).get("features", [])
     evaluations: Dict[str, int] = {}
     for feature in features:
         label = feature.get("properties", {}).get(EVALUATION_FIELD_NAME)
         if label is None:
             continue
-        key = label.value if hasattr(label, "value") else str(label)
+        key = _label(label)
         evaluations[key] = evaluations.get(key, 0) + 1
     return {"feature_count": len(features), "evaluations": evaluations}

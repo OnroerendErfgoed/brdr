@@ -35,12 +35,12 @@ if __name__ == "__main__":
 
     aligner = Aligner(crs="EPSG:31370")
     aligner.load_thematic_data(
-        GeoDataFrameLoader(id_property="theme_id", _input=thematic_gdf)
+        GeoDataFrameLoader(id_property="theme_id", data=thematic_gdf)
     )
     aligner.load_reference_data(
         GeoDataFrameLoader(
             id_property="ref_id",
-            _input=reference_gdf,
+            data=reference_gdf,
             is_reference=True,
         )
     )
@@ -48,7 +48,7 @@ if __name__ == "__main__":
     relevant_distances = [0.5, 1.0]
     aligner_result = aligner.process(relevant_distances=relevant_distances)
 
-    result_gdf = aligner_result.get_results_as_geodataframe(
+    result_gdf = aligner_result.to_gdf(
         aligner=aligner,
         add_metadata=False,
         add_original_attributes=True,

@@ -53,7 +53,7 @@ at the full interpreter and use `args` instead:
 | Tool | Wraps | Use when |
 | --- | --- | --- |
 | `align_geometry` | `Aligner.process` | You already know the relevant distance(s). |
-| `predict_alignment` | `Aligner.predict` | You don't yet know which distance to use; detect stable candidates. |
+| `predict_alignment` | `Aligner.predict` | You don't yet know which distance to use; returns the stable candidates (`result_type="processresults"` for every distance). |
 | `evaluate_alignment` | `Aligner.evaluate` | You want scored/classified predictions, e.g. for QA. |
 | `actualize_grb` | `update_featurecollection_to_actual_grb` | Re-evaluate a previous result against the *current* Flemish GRB. |
 | `list_reference_sources` | `brdr.ops.list_reference_sources` | Discover the `reference` string-spec prefixes (`grb:`, `osm:`, ...). |
@@ -73,6 +73,13 @@ Both accept either:
 Call `list_reference_sources` if you (or the model) are unsure which prefix
 to use.
 
+### `crs`
+
+`align_geometry`, `predict_alignment` and `evaluate_alignment` require `crs`:
+the CRS of the input data, e.g. `"EPSG:3812"` (Belgian Lambert 2008) or
+`"EPSG:31370"` (Belgian Lambert72). There is no default and brdr does not
+reproject. `actualize_grb` is GRB-specific and defaults to `"EPSG:3812"`.
+
 ### Config overrides
 
 `align_geometry`/`predict_alignment`/`evaluate_alignment` accept optional
@@ -85,12 +92,26 @@ passed inline instead of as a file:
   "thematic": { "...": "..." },
   "reference": "grb:ADP",
   "relevant_distances": [1, 2],
+  "crs": "EPSG:3812",
   "processor_config": { "od_strategy": "EXCLUDE" }
 }
 ```
 
 Call `describe_config` to get every available field, its type, default and
-description without reading the source.
+description without reading the source. An unknown field (e.g. a typo) is
+reported as an error.
+
+### Output options
+
+- `attributes` (default `true`): keep the original thematic attributes.
+- `metadata` (default `false`): add the alignment metadata (`brdr_metadata`).
+- `predict_alignment` only: `result_type` -- `predictions` (default, the
+  stable candidates with `brdr_prediction_score`/`brdr_stability`) or
+  `processresults` (the result of every distance).
+
+Every parameter is described in the tool's JSON schema, and parameters with a
+fixed set of values (`processor`, `prediction_strategy`,
+`full_reference_strategy`, `result_type`, `include`) list them as an enum.
 
 ### Response shape and size limits
 
@@ -99,7 +120,13 @@ all return:
 
 ```jsonc
 {
-  "summary": { "...": "a few small, quick-to-read stats" },
+  "summary": {
+    "thematic_feature_count": 1,
+    "relevant_distances": [1.0, 2.0],
+    "result_count": 2,
+    "remarks": { "...": "count per ProcessRemark" },
+    "evaluations": { "...": "count per Evaluation (evaluate_alignment only)" }
+  },
   "geojson": {
     "result": { "type": "FeatureCollection", "...": "..." },
     "result_diff_plus": { "...": "..." },
@@ -113,7 +140,8 @@ By default only `result`/`result_diff_plus`/`result_diff_min` are included
 `result_relevant_intersection`, `result_relevant_diff` -- to get more), and
 each `FeatureCollection` is capped at `max_features` features (default 200)
 since MCP messages aren't meant to carry huge payloads; a truncated
-response is flagged under `geojson._truncated`.
+response is flagged under `geojson._truncated`. The `actualize_grb` summary
+has `feature_count` and a count per `Evaluation` label.
 
 ## Errors
 

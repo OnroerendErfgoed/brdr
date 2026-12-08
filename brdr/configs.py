@@ -42,12 +42,12 @@ class ProcessorConfig:
     snap_strategy : SnapStrategy, default SnapStrategy.PREFER_VERTICES
         The primary strategy used for snapping geometry vertices to the reference. When alignment is done by 'SnapGeometryProcessor', This strategy will be applied
     snap_max_segment_length : int, default 2
-        The maximum segment length allowed during the snapping process. When alignment is done by 'SnapGeometryProcessor', the input geometry (line, lineair ring,...) will be split up by default in parts of max X meter
-    angle_threshold_degrees : float, default 150.0
-        Angle threshold used by `SnapStrategy.PREFER_VERTICES_ENDS_AND_ANGLES`.
+        The maximum segment length allowed during the snapping process. When alignment is done by 'SnapGeometryProcessor', the input geometry (line, linear ring,...) will be split up by default in parts of max X meter
+    angle_threshold_degrees : float, default 120.0
+        Angle threshold used by `SnapStrategy.PREFER_ENDS_AND_ANGLES`.
         Vertices with an interior angle smaller than or equal to this threshold
         are considered angle-priority vertices.
-    max_anchor_distance : float, default 10.0
+    max_anchor_distance : float, default 100.0
         Maximum spacing (meters) for periodic anchor points on long, mostly
         straight thematic lines in AnchorGeometryProcessor.
     network_use_directed_graph : bool, default False
@@ -77,8 +77,9 @@ class ProcessorConfig:
     partial_snap_max_segment_length : int, default 2
         The maximum segment length allowed during partial snapping. When real snapping of vertices is used, the input geometry will be split up by default in parts of max X meter
     area_limit : int, optional
-        Maximum area for processing. If a polygon exceeds this limit, it may
-        be skipped or simplified.
+        Maximum area (m²) of a thematic geometry. A larger geometry is not
+        processed: a warning is logged and its result is None (in `evaluate`
+        it gets `Evaluation.TO_CHECK_NO_PREDICTION`).
     """
 
     multi_as_single_modus: bool = True
@@ -115,30 +116,41 @@ class AlignerConfig:
     Parameters
     ----------
     correction_distance : float, default 0.01
-        The maximum distance allowed for moving vertices during the
-        alignment/correction phase.
+        Small technical tolerance (m) used to clean up results (removing
+        slivers and noise with a negative/positive buffer) and in geometric
+        comparisons. Not the alignment distance (that is the relevant
+        distance).
     diff_metric : DiffMetric, default DiffMetric.SYMMETRICAL_AREA_CHANGE
-        The metric used to calculate the difference or distance between
-        the input geometry and the reference.
+        The metric used in `predict`/`evaluate` to measure the difference
+        between the original geometry and the result at each relevant
+        distance. Applies to polygons; lines use
+        `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES` unless a length metric is
+        set, and points always use `DiffMetric.TOTAL_DISTANCE`.
     mitre_limit : float, default 10
         The miter ratio limit for buffering. Controls the maximum length of
         join corners to prevent spikes in sharp angles. Corners exceeding
         this ratio are beveled.
     max_workers : int, optional
-        The maximum number of parallel worker threads/processes to use.
-        If None, the system determines the optimal count.
+        The maximum number of parallel worker threads. If None, Python's
+        default for a thread pool is used; -1 processes serially (no threads).
     log_metadata : bool, default False
         If True, detailed metadata about the alignment process will be added to ProcessResult
     add_observations : bool, default False
         If True, observations of the resulting geometry are added to metadata.
     profile_performance : bool, default False
         If True, collect lightweight runtime metrics during processing.
+    line_stability_tolerance : float, default 0.5
+        Tolerance (in CRS units) used to detect stable predictions for lines
+        (`DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`): each result is compared
+        with the first result of the current stable stretch, and counts as
+        unchanged while it stays within this distance of it.
     """
 
     correction_distance: float = 0.01
     diff_metric: DiffMetric = DiffMetric.SYMMETRICAL_AREA_CHANGE
     mitre_limit: float = 10
-    max_workers: int = None
+    max_workers: Optional[int] = None
     log_metadata: bool = False
     add_observations: bool = False
     profile_performance: bool = False
+    line_stability_tolerance: float = 0.5

@@ -1,13 +1,15 @@
 import json
 import os
+import threading
 from typing import Any, Dict
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 from geojson import FeatureCollection
 from pyproj import CRS
 from shapely import GeometryCollection
-from shapely import STRtree
+from shapely import MultiPolygon, Polygon, STRtree
 from shapely.geometry.base import BaseGeometry
 
 from brdr.constants import ID_REFERENCE_FIELD_NAME, ID_THEME_FIELD_NAME
@@ -20,7 +22,8 @@ from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import safe_unary_union
 from brdr.logger import LOGGER
 from brdr.typings import InputId
-from brdr.utils import _empty_geometry_like, _feature_from_geom
+from brdr.utils import MissingIdError, _empty_geometry_like, _feature_from_geom
+from brdr.utils import _require_pyarrow, _same_geometry, _warn_deprecated
 
 
 class AlignerFeature:
@@ -158,6 +161,45 @@ class AlignerFeatureCollection:
         self._items = None
         self._reference_lookup = None
         self._gdf_cache = None
+        self._has_polygons = None
+        self._lazy_locks = self._new_lazy_locks()
+
+    # Lazily built structures, guarded by one lock each so worker threads never
+    # build the same (expensive) structure twice, while building one (e.g. the
+    # union) does not block access to another (e.g. the tree).
+    _LAZY_ATTRIBUTES = (
+        "_union",
+        "_tree",
+        "_elements",
+        "_items",
+        "_reference_lookup",
+        "_has_polygons",
+    )
+
+    @classmethod
+    def _new_lazy_locks(cls) -> Dict[str, threading.Lock]:
+        return {name: threading.Lock() for name in cls._LAZY_ATTRIBUTES}
+
+    def _lazy(self, attribute: str, build):
+        """Return the cached value of `attribute`, building it at most once
+        (double-checked locking: no locking once the value exists)."""
+        value = getattr(self, attribute)
+        if value is None:
+            with self._lazy_locks[attribute]:
+                value = getattr(self, attribute)
+                if value is None:
+                    value = build()
+                    setattr(self, attribute, value)
+        return value
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state.pop("_lazy_locks", None)  # locks cannot be pickled or copied
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._lazy_locks = self._new_lazy_locks()
 
     def __getitem__(self, key: InputId):
         return self.features[key]
@@ -191,10 +233,21 @@ class AlignerFeatureCollection:
             A single geometry representing the combined extent of all features.
 
         """
-        if self._union is None:
-            geoms = [f.geometry for f in self.features.values()]
-            self._union = safe_unary_union(geoms)
-        return self._union
+        return self._lazy(
+            "_union",
+            lambda: safe_unary_union([f.geometry for f in self.features.values()]),
+        )
+
+    @property
+    def has_polygons(self) -> bool:
+        """True when at least one feature has a (Multi)Polygon geometry (cached)."""
+        return self._lazy(
+            "_has_polygons",
+            lambda: any(
+                isinstance(f.geometry, (Polygon, MultiPolygon))
+                for f in self.features.values()
+            ),
+        )
 
     @property
     def elements(self):
@@ -221,12 +274,12 @@ class AlignerFeatureCollection:
         """
         if not self.is_reference:
             raise ValueError("FeatureCollection is not a reference dataset")
-        if self._elements is None:
-            geoms = [f.geometry for f in self.features.values()]
-            self._elements = extract_points_lines_from_geometry(
-                GeometryCollection(geoms)
-            )
-        return self._elements
+        return self._lazy(
+            "_elements",
+            lambda: extract_points_lines_from_geometry(
+                GeometryCollection([f.geometry for f in self.features.values()])
+            ),
+        )
 
     @property
     def items(self):
@@ -262,9 +315,9 @@ class AlignerFeatureCollection:
         """
         if not self.is_reference:
             raise ValueError("FeatureCollection is not a reference dataset")
-        if self._items is None:
-            self._items = np.array(list(self.features.keys()), dtype=object)
-        return self._items
+        return self._lazy(
+            "_items", lambda: np.array(list(self.features.keys()), dtype=object)
+        )
 
     @property
     def tree(self) -> STRtree:
@@ -283,10 +336,9 @@ class AlignerFeatureCollection:
         """
         if not self.is_reference:
             raise ValueError("FeatureCollection is not a reference dataset")
-        if self._tree is None:
-            geoms = [f.geometry for f in self.features.values()]
-            self._tree = STRtree(geoms)
-        return self._tree
+        return self._lazy(
+            "_tree", lambda: STRtree([f.geometry for f in self.features.values()])
+        )
 
     @property
     def reference_lookup(self) -> Dict[Any, Any]:
@@ -305,13 +357,22 @@ class AlignerFeatureCollection:
         """
         if not self.is_reference:
             raise ValueError("FeatureCollection is not a reference dataset")
-        if self._reference_lookup is None:
-            self._reference_lookup = {
-                f.data_id: f.brdr_id for f in self.features.values()
-            }
-        return self._reference_lookup
+        return self._lazy(
+            "_reference_lookup",
+            lambda: {f.data_id: f.brdr_id for f in self.features.values()},
+        )
 
     def to_geojson(self, geom_attributes=False):
+        """
+        Deprecated: use ``to_geojson_dict(...)``.
+        """
+        _warn_deprecated(
+            "AlignerFeatureCollection.to_geojson()",
+            "AlignerFeatureCollection.to_geojson_dict()",
+        )
+        return self._to_geojson(geom_attributes=geom_attributes)
+
+    def _to_geojson(self, geom_attributes=False):
         """
         Converts the collection into a GeoJSON FeatureCollection format.
 
@@ -373,6 +434,16 @@ class AlignerFeatureCollection:
 
     def to_geodataframe(self) -> "gpd.GeoDataFrame":
         """
+        Deprecated: use ``to_gdf(...)``.
+        """
+        _warn_deprecated(
+            "AlignerFeatureCollection.to_geodataframe()",
+            "AlignerFeatureCollection.to_gdf()",
+        )
+        return self._to_geodataframe()
+
+    def _to_geodataframe(self) -> "gpd.GeoDataFrame":
+        """
         Convert this collection to a GeoDataFrame.
 
         Returns
@@ -432,7 +503,7 @@ class AlignerFeatureCollection:
         include_geometry : bool, optional
             Whether to keep the geometry column.
         """
-        gdf = self.to_geodataframe()
+        gdf = self._to_geodataframe()
         gdf = self._apply_profile_to_gdf(gdf, self.id_fieldname, profile)
         if fields is not None:
             wanted = set(fields) | {self.id_fieldname}
@@ -456,7 +527,7 @@ class AlignerFeatureCollection:
         Export the collection as a GeoJSON-like dictionary.
         """
         if profile == "full" and fields is None and include_geometry:
-            return self.to_geojson(geom_attributes=geom_attributes)
+            return self._to_geojson(geom_attributes=geom_attributes)
         gdf = self.to_gdf(
             profile=profile,
             fields=fields,
@@ -464,8 +535,15 @@ class AlignerFeatureCollection:
         )
         if include_geometry and "geometry" in gdf.columns:
             return geodataframe_to_geojson(gdf)
-        rows = gdf.to_dict(orient="records")
-        return {"type": "FeatureCollection", "features": rows}
+        # No geometry: still return valid GeoJSON features (geometry null).
+        properties = json.loads(
+            pd.DataFrame(gdf).to_json(orient="records", default_handler=str)
+        )
+        features = [
+            {"type": "Feature", "properties": row, "geometry": None}
+            for row in properties
+        ]
+        return {"type": "FeatureCollection", "features": features}
 
     def to_geojson_file(
         self,
@@ -495,8 +573,11 @@ class AlignerFeatureCollection:
         include_geometry: bool = True,
     ) -> dict:
         """
-        Write the collection to a Parquet file.
+        Write the collection to a (Geo)Parquet file.
+
+        Requires ``pyarrow`` (``pip install brdr[parquet]``).
         """
+        _require_pyarrow()
         gdf = self.to_gdf(
             profile=profile, fields=fields, include_geometry=include_geometry
         )
@@ -600,7 +681,7 @@ class AlignerFeatureCollection:
         Build an AlignerFeatureCollection from a GeoDataFrame.
         """
         if id_fieldname not in gdf.columns:
-            raise KeyError(f"Column '{id_fieldname}' not found in GeoDataFrame")
+            raise MissingIdError(f"Column '{id_fieldname}' not found in GeoDataFrame")
         features = {}
         geom_col = gdf.geometry.name
         prop_cols = [
@@ -608,19 +689,35 @@ class AlignerFeatureCollection:
             for c in gdf.columns
             if c not in {id_fieldname, "data_id", geom_col, "brdr_id"}
         ]
-        for _, row in gdf.iterrows():
-            data_id = row.get("data_id", None)
+        # Column-wise extraction instead of gdf.iterrows(), which builds a
+        # pandas Series per row (and upcasts mixed int/float rows).
+        n = len(gdf)
+        ids = gdf[id_fieldname].tolist()
+        data_ids = gdf["data_id"].tolist() if "data_id" in gdf.columns else [None] * n
+        brdr_ids = gdf["brdr_id"].tolist() if "brdr_id" in gdf.columns else [None] * n
+        geometries = list(gdf[geom_col].values)
+        prop_records = (
+            gdf[prop_cols].to_dict(orient="records") if prop_cols else [{}] * n
+        )
+        for data_id, fallback_id, brdr_id, geometry, props in zip(
+            data_ids, ids, brdr_ids, geometries, prop_records
+        ):
             if data_id is None:
-                data_id = row[id_fieldname]
-            props = {c: row[c] for c in prop_cols}
-            brdr_id = row.get("brdr_id", None)
+                data_id = fallback_id
+            if data_id in features and not _same_geometry(
+                features[data_id].geometry, geometry
+            ):
+                raise ValueError(
+                    f"Duplicate feature id {data_id!r} with different geometries. "
+                    "Feature ids must be unique. If this is a brdr export with several relevant distances (one row per id and distance), keep one distance first, e.g. gdf[gdf['relevant_distance'] == 2]."
+                )
             if brdr_id is None:
                 brdr_id = str(data_id)
             features[data_id] = AlignerFeature(
                 data_id=data_id,
                 brdr_id=brdr_id,
-                geometry=row[geom_col],
-                properties=props,
+                geometry=geometry,
+                properties=dict(props),
             )
         return cls(
             features=features,

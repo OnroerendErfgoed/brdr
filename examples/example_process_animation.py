@@ -8,7 +8,7 @@ from brdr.viz import animated_map
 
 if __name__ == "__main__":
     # Example: process a range of relevant distances and export animation.
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
 
     geometry = {  # noqa: F841 - kept for docs: alternative geometry candidate
         "coordinates": [
@@ -53,7 +53,7 @@ if __name__ == "__main__":
     }
 
     aligner.load_thematic_data(
-        GeoJsonLoader(_input=thematic_json, id_property="theme_identifier")
+        GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
     )
     aligner.load_reference_data(
         GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)

@@ -7,7 +7,7 @@ from brdr.enums import AlignerResultType
 from brdr.loader import DictLoader
 
 if __name__ == "__main__":
-    aligner = Aligner()
+    aligner = Aligner(crs="EPSG:31370")
     thematic_dict = {
         "theme_id_1": from_wkt(
             "MULTIPOINT ((174135.22472090268274769 179531.68224664646550082),(174121.19416637552785687 179537.99109039537142962),(174121.04699272679863498 179548.5385352322482504))"
@@ -22,6 +22,8 @@ if __name__ == "__main__":
     aligner_result = aligner.process(relevant_distances=[3])
     print(aligner_result.results["theme_id_1"][3]["result"])
     aligner_result = aligner.predict()
-    aligner_result.save_results(
-        path="output", result_type=AlignerResultType.PREDICTIONS, aligner=aligner
+    aligner_result.to_geojson_file(
+        aligner,
+        "output/predictions_result.geojson",
+        result_type=AlignerResultType.PREDICTIONS,
     )

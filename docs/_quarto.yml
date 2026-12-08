@@ -14,6 +14,8 @@ website:
         icon: house-fill
       - text: Getting Started
         href: getting-started.qmd
+      - text: Data In & Out
+        href: data-guide.qmd
       - text: Predict & Evaluate
         href: prediction-and-evaluation.qmd
       - text: How-to
@@ -147,7 +149,7 @@ quartodoc:
         - AlignerConfig
     - title: GRB (Flanders-specific)
       package: brdr.be.grb
-      desc: GRB (Flanders-specific) classes,methods, enumerators,...
+      desc: GRB (Flanders-specific) classes, methods, enumerators,...
       contents:
         - name: loader.GRBActualLoader
         - name: loader.GRBFiscalParcelLoader
@@ -156,14 +158,39 @@ quartodoc:
         - name: utils.is_grb_changed
         - name: utils.get_affected_ids_by_grb_change
         - name: enums.GRBType
+    - title: Belgium
+      package: brdr.be
+      desc: Loaders for Belgian reference and thematic data.
+      contents:
+        - name: be.BeCadastralParcelLoader
+        - name: be.BeAdministrativeBoundaryLoader
+        - name: oe.loader.OnroerendErfgoedLoader
+    - title: Netherlands
+      package: brdr.nl
+      desc: Loader for the Dutch cadastral map (BRK).
+      contents:
+        - name: loader.BRKLoader
     - title: OSM
       package: brdr.osm
-      desc: OpenStreetMap (OSM) classes,methods, enumerators,...
+      desc: OpenStreetMap (OSM) classes, methods, enumerators,...
       contents:
         - name: loader.OSMLoader
+    - title: Operations (CLI/MCP layer)
+      package: brdr
+      desc: High-level operations shared by the CLI and the MCP server, and the config (de)serialization.
+      contents:
+        - name: ops.run_alignment
+        - name: ops.run_prediction
+        - name: ops.run_evaluation
+        - name: ops.run_grb_actualisation
+        - name: ops.AlignmentRun
+        - name: ops.list_reference_sources
+        - name: config_schema.describe_processor_config
+        - name: config_schema.describe_aligner_config
+        - name: config_schema.generate_example_config_yaml
     - title: Visualization-functions (optional by pip install brdr[viz])
       package: brdr.viz
-      desc: OpenStreetMap (OSM) classes,methods, enumerators,...
+      desc: Functions to plot and animate alignment results.
       contents:
         - name: show_map
         - name: plot_difference_by_relevant_distance

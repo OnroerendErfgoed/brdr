@@ -70,8 +70,8 @@ class GRBActualLoader(GeoJsonLoader):
     aligner : Any
         The aligner object providing the spatial context, logger, and CRS.
     partition : int, optional
-        Number of features per request to handle large datasets,
-        by default 1000.
+        Grid cell size (m) used to split the area into separate requests,
+        by default 1000. Values < 1 disable the splitting.
 
     Attributes
     ----------
@@ -172,7 +172,8 @@ class GRBFiscalParcelLoader(GeoJsonLoader):
     aligner : Any
         The aligner object providing spatial context and CRS.
     partition : int, optional
-        Number of features per request, by default 1000.
+        Grid cell size (m) used to split the area into separate requests,
+        by default 1000. Values < 1 disable the splitting.
     """
 
     def __init__(
@@ -182,7 +183,7 @@ class GRBFiscalParcelLoader(GeoJsonLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        super().__init__(_input=None, id_property=GRB_PARCEL_ID)
+        super().__init__(data=None, id_property=GRB_PARCEL_ID)
         self.aligner = aligner
         check_crs(self.aligner)
         self.year = year
@@ -255,7 +256,8 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
     aligner : Any
         The aligner object providing spatial context.
     partition : int, optional
-        Number of features per request, by default 1000.
+        Grid cell size (m) used to split the area into separate requests,
+        by default 1000. Values < 1 disable the splitting.
 
     Raises
     ------
@@ -287,7 +289,7 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
                 f"No valid date, please provide a date in the format: {DATE_FORMAT}"
             )
 
-        super().__init__(_input=None, id_property=GRB_PARCEL_ID)
+        super().__init__(data=None, id_property=GRB_PARCEL_ID)
         self.aligner = aligner
         check_crs(self.aligner)
         self.date = date_obj

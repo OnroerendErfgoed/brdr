@@ -1,6 +1,8 @@
 # Export Guide
 
 This guide summarizes the new export API for `AlignerResult` and `AlignerFeatureCollection`.
+For loading data, the CRS rules, and how input and output relate, see
+[Data In & Out](data-guide.qmd).
 
 ## Unified export API
 
@@ -11,12 +13,22 @@ result.export(
     aligner=aligner,
     format="geojson",   # gdf | geojson | json | parquet | gpkg
     path=None,          # required for file formats
+    geometry="result",  # geojson/json: which result geometry to write
     profile="full",     # minimal | full | analysis
     fields=None,        # optional whitelist
     include_geometry=True,
     include_metadata=True,
 )
 ```
+
+`crs=...` is only accepted for `format="gdf"` and reprojects the returned
+GeoDataFrame on explicit request; files are always written in the CRS of the
+Aligner (brdr never reprojects during alignment). All exports take
+`include_metadata`; `to_gdf` also accepts the older name `add_metadata`
+(default `False` there).
+
+Parquet export needs the optional `pyarrow` dependency:
+`pip install brdr[parquet]`.
 
 For `AlignerFeatureCollection`:
 
@@ -41,6 +53,20 @@ result.to_parquet(aligner, "output/results.parquet")
 result.to_gpkg(aligner, "output/results.gpkg", layer="aligned")
 ```
 
+`to_geojson` always returns **one** GeoJSON FeatureCollection. Every feature
+is one (thematic id, relevant distance) combination. Its geometry is the
+aligned `result` by default; pick another result geometry with `geometry`:
+
+```python
+added = result.to_geojson(aligner, geometry="result_diff_plus")
+result.to_geojson_file(aligner, "output/removed.geojson", geometry="result_diff_min")
+```
+
+Available geometries: `result`, `result_diff`, `result_diff_plus`,
+`result_diff_min`, `result_relevant_intersection`, `result_relevant_diff`.
+`to_gdf`, `to_gpkg` and `to_parquet` keep all of them as columns (`full`/
+`analysis` profiles).
+
 ### `AlignerFeatureCollection`
 
 ```python
@@ -55,14 +81,22 @@ collection.to_gpkg("output/features.gpkg", layer="features")
 
 - `minimal`: id + geometry (compact transport format)
 - `full`: all default output columns
-- `analysis`: currently equivalent to `full` for feature collections, and keeps analysis columns for result exports
+- `analysis`: currently the same as `full`
 
-## Backward compatibility
+## Deprecated methods
 
-Existing methods continue to work:
+These older methods still work, but emit a `DeprecationWarning` and will be
+removed in a future release:
 
-- `AlignerResult.get_results_as_geojson(...)`
-- `AlignerResult.get_results_as_geodataframe(...)`
-- `AlignerResult.save_results(...)`
-- `AlignerFeatureCollection.to_geojson(...)`
-- `AlignerFeatureCollection.to_geodataframe()`
+| Deprecated | Use instead |
+|---|---|
+| `AlignerResult.get_results_as_geojson(...)["result"]` | `AlignerResult.to_geojson(aligner)` |
+| `AlignerResult.get_results_as_geojson(...)[name]` | `AlignerResult.to_geojson(aligner, geometry=name)` |
+| `AlignerResult.get_results_as_geodataframe(...)` | `AlignerResult.to_gdf(aligner)` |
+| `AlignerResult.save_results(aligner, path)` | `AlignerResult.to_geojson_file(aligner, path, geometry=...)` or `to_gpkg(...)` |
+| `AlignerFeatureCollection.to_geojson()` | `AlignerFeatureCollection.to_geojson_dict()` |
+| `AlignerFeatureCollection.to_geodataframe()` | `AlignerFeatureCollection.to_gdf()` |
+
+Note: in brdr 0.17.4, `to_geojson(profile="full")` returned a dict with one
+FeatureCollection per result geometry (like `get_results_as_geojson`). Since
+0.18.0 it returns a single FeatureCollection; use `geometry=` to select one.
