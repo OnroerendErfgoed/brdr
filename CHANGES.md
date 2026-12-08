@@ -426,6 +426,10 @@
 - `AlignerResult.export(crs=...)` raises a `ValueError` for file formats,
   where it was silently ignored (it only reprojects `format="gdf"`).
   `to_gdf` also accepts `include_metadata`, like the other exports.
+- `write_featurecollection_to_geopackage` (and GeoPackage output of the CLI)
+  writes an empty FeatureCollection, e.g. a GRB update without changes, as an
+  empty layer with a geometry column and CRS; depending on the geopandas
+  version this used to fail.
 - A missing feature identifier (`id_property` not in the data) raises
   `brdr.utils.MissingIdError`, a subclass of both `KeyError` (as before) and
   `ValueError`, so the CLI reports it as a short error message.
