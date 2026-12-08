@@ -1,6 +1,6 @@
 [project]
 name = "brdr"
-version = "0.17.4"
+version = "0.18.0"
 description = "BRDR - a Python library to assist in realigning geometries (OGC Simple Features) to reference borders "
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }
@@ -13,7 +13,7 @@ maintainers = [
     { name = "Koen Van Daele", email = "koen.vandaele@vlaanderen.be" },
     { name = "Vermeyen Maarten", email = "maarten.vermeyen@vlaanderen.be" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: MIT License",
@@ -22,6 +22,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: GIS",
 ]
 dependencies = [
@@ -30,19 +31,34 @@ dependencies = [
     "shapely~=2.1",
     "topojson~=1.10",
     "networkx~=3.6",
+    # Optional speed-up for graph path searches; brdr falls back to networkx
+    # where no rustworkx build exists (WebAssembly/Pyodide).
+    "rustworkx~=0.18; sys_platform != 'emscripten'",
     "pyproj~=3.7",
     "osmnx~=2.0",
     "geopandas~=1.1, >=1.1.2",
+        "pyogrio~=0.12",
 ]
 [project.urls]
 Documentation = "https://github.com/OnroerendErfgoed/brdr/blob/main/README.md"
 Repository = "https://github.com/OnroerendErfgoed/brdr"
 Issues = "https://github.com/OnroerendErfgoed/brdr/issues"
 
+[project.scripts]
+brdr = "brdr.cli.entry:main"
+brdr-mcp = "brdr.mcp_server.entry:main"
+
 [project.optional-dependencies]
 viz = [
     "matplotlib~=3.10",
-    "pillow~=13.0",
+    "pillow>=13.0",
+]
+cli = [
+    "typer~=0.15",
+    "pyyaml~=6.0",
+]
+mcp = [
+    "mcp~=2.0",
 ]
 test = [
     "pytest-cov==6.0.0",
@@ -52,11 +68,12 @@ test = [
 ]
 dev = [
     "brdr[viz]",
+    "brdr[cli]",
+    "brdr[mcp]",
     "brdr[test]",
-    "black~=26.3",
+    "black~=26.10",
     "flake8==7.1.1",
     "hatchling~=1.28",
-    "pyogrio~=0.12",
     "mypy~=1.14",
     "pip-tools~=7.5",
     "types-requests~=2.32",
@@ -70,7 +87,8 @@ build-backend = "hatchling.build"
 packages = ["brdr"]
 
 [tool.black]
-target-version = ['py311', 'py312', 'py313', 'py314']
+# Minimum supported version: output stays valid on all newer versions.
+target-version = ['py311']
 
 # Config for hatch environments
 [tool.hatch.envs.dev]
@@ -86,7 +104,7 @@ features = [
 ]
 
 [[tool.hatch.envs.hatch-test.matrix]]
-python = ['3.11', '3.12', '3.13', '3.14']
+python = ['3.11', '3.12', '3.13', '3.14', '3.15']
 
 [tool.pytest.ini_options]
 markers = [

@@ -1,0 +1,130 @@
+# MCP Server
+
+`brdr` ships an optional [MCP](https://modelcontextprotocol.io) (Model
+Context Protocol) server, so an LLM client -- Claude Desktop, Claude Code, or
+any other MCP client -- can align, predict and evaluate geometries directly,
+without you writing Python or shelling out to the [CLI](cli.qmd). Every tool
+is a thin wrapper around `brdr.ops` -- the exact same operations layer the
+CLI is built on, so behavior matches between the two exactly.
+
+## Installation
+
+```bash
+pip install brdr[mcp]
+```
+
+This pulls in the official [`mcp`](https://pypi.org/project/mcp/) SDK in
+addition to core `brdr`. A plain `pip install brdr` keeps working without
+it; running the `brdr-mcp` command without the `mcp` extra prints a short
+message pointing at this command instead of a raw import error.
+
+## Configuring a client
+
+The server speaks MCP over stdio. Point your client at the `brdr-mcp`
+console script. For Claude Desktop/Code (`.mcp.json` / the equivalent
+settings UI):
+
+```json
+{
+  "mcpServers": {
+    "brdr": {
+      "command": "brdr-mcp"
+    }
+  }
+}
+```
+
+If `brdr-mcp` isn't on `PATH` (e.g. a dedicated virtualenv), point `command`
+at the full interpreter and use `args` instead:
+
+```json
+{
+  "mcpServers": {
+    "brdr": {
+      "command": "/path/to/venv/bin/python",
+      "args": ["-m", "brdr.mcp_server.entry"]
+    }
+  }
+}
+```
+
+## Tools
+
+| Tool | Wraps | Use when |
+| --- | --- | --- |
+| `align_geometry` | `Aligner.process` | You already know the relevant distance(s). |
+| `predict_alignment` | `Aligner.predict` | You don't yet know which distance to use; detect stable candidates. |
+| `evaluate_alignment` | `Aligner.evaluate` | You want scored/classified predictions, e.g. for QA. |
+| `actualize_grb` | `update_featurecollection_to_actual_grb` | Re-evaluate a previous result against the *current* Flemish GRB. |
+| `list_reference_sources` | `brdr.ops.list_reference_sources` | Discover the `reference` string-spec prefixes (`grb:`, `osm:`, ...). |
+| `list_processors` | `brdr.ops.ProcessorChoice` | Discover the values accepted by `processor`. |
+| `describe_config` | `brdr.config_schema.describe_*_config` | Discover every `processor_config`/`aligner_config` field, its default and meaning. |
+
+### `thematic` / `reference`
+
+Both accept either:
+
+- an inline GeoJSON `FeatureCollection` object -- the common case, since a
+  model calling this server usually already holds the geometry in context;
+- a string spec, same as the CLI's `--reference` (see `brdr sources` /
+  [the CLI docs](cli.qmd#brdr-sources)): `geojson:<path_or_url>`, `grb:ADP`,
+  `grb-fiscal:2023`, `be-cadastral`, `nl-brk:perceel`, `osm:buildings`, ...
+
+Call `list_reference_sources` if you (or the model) are unsure which prefix
+to use.
+
+### Config overrides
+
+`align_geometry`/`predict_alignment`/`evaluate_alignment` accept optional
+`processor_config`/`aligner_config` objects -- the same fields as the CLI's
+`--config` YAML file (see the [Parameter Guide](parameter-cookbook.qmd)),
+passed inline instead of as a file:
+
+```json
+{
+  "thematic": { "...": "..." },
+  "reference": "grb:ADP",
+  "relevant_distances": [1, 2],
+  "processor_config": { "od_strategy": "EXCLUDE" }
+}
+```
+
+Call `describe_config` to get every available field, its type, default and
+description without reading the source.
+
+### Response shape and size limits
+
+`align_geometry`/`predict_alignment`/`evaluate_alignment`/`actualize_grb`
+all return:
+
+```jsonc
+{
+  "summary": { "...": "a few small, quick-to-read stats" },
+  "geojson": {
+    "result": { "type": "FeatureCollection", "...": "..." },
+    "result_diff_plus": { "...": "..." },
+    "result_diff_min": { "...": "..." }
+  }
+}
+```
+
+By default only `result`/`result_diff_plus`/`result_diff_min` are included
+(pass `include` with a list of keys -- also `result_diff`,
+`result_relevant_intersection`, `result_relevant_diff` -- to get more), and
+each `FeatureCollection` is capped at `max_features` features (default 200)
+since MCP messages aren't meant to carry huge payloads; a truncated
+response is flagged under `geojson._truncated`.
+
+## Errors
+
+Every tool surfaces `brdr`'s own clear error messages (an unknown
+`reference` spec, a CRS mismatch, a failed GRB/network request, ...) as the
+MCP tool error text, rather than a raw traceback or a generic failure
+message -- so a model calling this server can read why a call failed and
+retry with corrected arguments.
+
+## Using the same operations from Python
+
+Every tool calls into `brdr.ops`, exactly like the [CLI](cli.qmd) does --
+see its "Using the same operations from Python" section for direct,
+in-process usage without MCP at all.

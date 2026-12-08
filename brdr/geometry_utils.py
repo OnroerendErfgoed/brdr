@@ -61,6 +61,31 @@ ShapelyGeometry = Union[
 ]
 
 
+def _json_default(value):
+    """Fallback for ``json.dumps`` on values that geopandas leaves untouched.
+
+    Newer pyogrio/pandas versions return date/datetime attributes (e.g. GML
+    ``LastUpdDTS``) as ``pandas.Timestamp`` instead of strings; serialize
+    those as ISO 8601 strings and unwrap numpy scalars to plain Python values.
+    """
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(
+        f"Object of type {value.__class__.__name__} is not JSON serializable"
+    )
+
+
+def geodataframe_to_geojson(gdf: gpd.GeoDataFrame) -> dict:
+    """Convert a GeoDataFrame to a GeoJSON FeatureCollection ``dict``.
+
+    Unlike ``json.loads(gdf.to_json())`` this also handles date/datetime
+    columns, which are serialized as ISO 8601 strings.
+    """
+    return json.loads(gdf.to_json(default=_json_default))
+
+
 def _geometry_family(geometry: BaseGeometry) -> str | None:
     if isinstance(geometry, (Polygon, MultiPolygon)):
         return "polygon"
@@ -1983,7 +2008,7 @@ def gml_response_to_geojson(url, params, timeout=60):
     for kwargs in read_attempts:
         try:
             gdf = gpd.read_file(BytesIO(content), **kwargs)
-            return json.loads(gdf.to_json())
+            return geodataframe_to_geojson(gdf)
         except Exception as exc:
             last_exc = exc
 
@@ -1997,7 +2022,7 @@ def gml_response_to_geojson(url, params, timeout=60):
         for kwargs in read_attempts:
             try:
                 gdf = gpd.read_file(tmp_path, **kwargs)
-                return json.loads(gdf.to_json())
+                return geodataframe_to_geojson(gdf)
             except Exception as exc:
                 last_exc = exc
     finally:
@@ -2020,7 +2045,7 @@ def gml_response_to_geojson(url, params, timeout=60):
         for attempt in wfs_read_attempts:
             try:
                 gdf = gpd.read_file(attempt["path"], **attempt["kwargs"])
-                return json.loads(gdf.to_json())
+                return geodataframe_to_geojson(gdf)
             except Exception as exc:
                 last_exc = exc
     except Exception as exc:

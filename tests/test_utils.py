@@ -119,3 +119,31 @@ class TestUtils(unittest.TestCase):
         params = {"limit": limit, "crs": crs, "bbox-crs": crs, "bbox": bbox}
         collection = get_collection(url=ref_url, params=params)
         self.assertTrue("features" in collection.keys())
+
+
+def test_bbox_filter_uses_wfs_syntax_for_wfs_requests():
+    from shapely.geometry import box
+
+    from brdr.geometry_utils import to_crs
+    from brdr.utils import _with_bbox_filter
+
+    params = {"SERVICE": "WFS", "REQUEST": "GetFeature"}
+    result = _with_bbox_filter(params, box(1, 2, 3, 4), to_crs("EPSG:31370"))
+
+    assert result["BBOX"] == (
+        "1.0,2.0,3.0,4.0,http://www.opengis.net/def/crs/EPSG/0/31370"
+    )
+    assert "bbox-crs" not in result
+    assert "BBOX" not in params  # input is not mutated
+
+
+def test_bbox_filter_uses_ogc_api_syntax_otherwise():
+    from shapely.geometry import box
+
+    from brdr.geometry_utils import to_crs
+    from brdr.utils import _with_bbox_filter
+
+    result = _with_bbox_filter({"limit": 10}, box(1, 2, 3, 4), to_crs("EPSG:31370"))
+
+    assert result["bbox"] == "1.0,2.0,3.0,4.0"
+    assert result["bbox-crs"] == "http://www.opengis.net/def/crs/EPSG/0/31370"

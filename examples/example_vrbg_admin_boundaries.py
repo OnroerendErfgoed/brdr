@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import requests
 
 from brdr.aligner import Aligner
@@ -65,16 +67,17 @@ if __name__ == "__main__":
     print("result:", process_results[thematic_id][relevant_distance]["result"].wkt)
 
     # Example exports
+    output_dir = Path(__file__).resolve().parent / "output"
     aligner_result.export(
         aligner=aligner,
         format="geojson",
-        path="examples/output/vrbg_processresults.geojson",
+        path=str(output_dir / "vrbg_processresults.geojson"),
         profile="full",
     )
     aligner_result.export(
         aligner=aligner,
         format="gpkg",
-        path="examples/output/vrbg_processresults.gpkg",
+        path=str(output_dir / "vrbg_processresults.gpkg"),
         layer="vrbg_results",
         profile="full",
     )

@@ -14,6 +14,14 @@ website:
         icon: house-fill
       - text: Getting Started
         href: getting-started.qmd
+      - text: Predict & Evaluate
+        href: prediction-and-evaluation.qmd
+      - text: How-to
+        href: how-to.qmd
+      - text: CLI
+        href: cli.qmd
+      - text: MCP Server
+        href: mcp.qmd
       - text: Processor Guide
         href: processor-selection.qmd
       - text: Parameter Guide

@@ -57,6 +57,7 @@ from brdr.evaluator import BaseEvaluator
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import buffer_pos
+from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import safe_unary_union
@@ -534,7 +535,7 @@ class AlignerResult:
             add_original_attributes=add_original_attributes,
         )
         if include_geometry and gdf.geometry.name in gdf.columns:
-            return json.loads(gdf.to_json())
+            return geodataframe_to_geojson(gdf)
         return {"type": "FeatureCollection", "features": gdf.to_dict(orient="records")}
 
     def to_geojson_file(

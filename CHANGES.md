@@ -310,3 +310,69 @@
 # 0.17.3
 
 - Fixed mock-test
+
+# 0.18.0
+
+- Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
+  `Aligner` (string-based thematic/reference source resolution, YAML-friendly
+  `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by
+  user-facing tools instead of each reimplementing the alignment/evaluation
+  logic.
+- Added an optional `brdr` CLI (`pip install brdr[cli]`), with `brdr align`,
+  `brdr evaluate`, `brdr sources`, `brdr config init` and `brdr config show`.
+  First step towards AI/tool-enablement (CLI now, MCP server planned next);
+  see `AI_ENABLEMENT_PLAN.md` for the roadmap.
+- Closed a brdrQ-vs-CLI capability gap found by auditing the `brdrQ` QGIS plugin:
+  added `brdr predict` (`Aligner.predict`) and `brdr actualize-grb`
+  (`update_featurecollection_to_actual_grb`); added `--processor`,
+  `--thematic-ids` (align/predict/evaluate) and `--prediction-strategy`
+  (evaluate/actualize-grb); added `grb-fiscal:`, `be-cadastral`, `nl-brk:` and
+  `osm:` as `--reference` prefixes alongside the existing `geojson:`/`grb:`.
+- Added an optional `brdr-mcp` MCP (Model Context Protocol) server
+  (`pip install brdr[mcp]`), exposing `align_geometry`, `predict_alignment`,
+  `evaluate_alignment`, `actualize_grb`, `list_reference_sources`,
+  `list_processors` and `describe_config` as tools for Claude Desktop/Code or
+  any other MCP client -- built on the same `brdr.ops` operations layer as
+  the CLI, so behavior matches exactly. `resolve_thematic_loader`/
+  `resolve_reference_loader` in `brdr.ops` now also accept an inline GeoJSON
+  `FeatureCollection` object directly, not just a file path/URL/prefixed
+  string spec. See `AI_ENABLEMENT_PLAN.md` / `docs/mcp.qmd`.
+- Added two Claude Code skills (`.claude/skills/brdr-usage/SKILL.md`,
+  `.claude/skills/brdr-mcp-ops/SKILL.md`) that ship with this repo: the
+  first steers Claude toward the right loader/processor/operation/config and
+  the current (non-deprecated) export API when writing `brdr` code; the
+  second explains how to operate the `brdr-mcp` tools and when to fall back
+  to Python/the CLI instead.
+- Added a dedicated `docs/prediction-and-evaluation.qmd` guide explaining
+  `brdr`'s stability-detection mechanism behind `predict(...)`/`evaluate(...)`
+  (one of its core strengths, previously under-documented), with a verified
+  runnable example and `Evaluation`-label reference table; cross-linked
+  prominently from the homepage, Getting Started, How-to, the Parameter
+  Guide, README, and the `brdr-usage` skill.
+- Added Python 3.15 support (classifiers, hatch test matrix, CI full suite)
+  and dropped Python 3.10, which is end-of-life (`requires-python >= 3.11`).
+- Fixed `TypeError: Object of type Timestamp is not JSON serializable` when
+  GML/WFS responses contain date fields (e.g. `LastUpdDTS`) with newer
+  pyogrio/pandas versions: GeoDataFrame-to-GeoJSON conversion now goes
+  through `geometry_utils.geodataframe_to_geojson`, which writes ISO 8601
+  strings.
+- Graph backend (`brdr.graph_backend`): `rustworkx` is now optional.
+  - New default `network_graph_backend="auto"`: uses `rustworkx` when it is
+    installed and falls back to `networkx` otherwise (e.g. WebAssembly/Pyodide,
+    where the dependency is skipped via `sys_platform != 'emscripten'`). An
+    explicit `"rustworkx"` that is not installed falls back with one warning
+    instead of raising `ImportError`. The never-implemented `"igraph"` option
+    was removed.
+  - Both backends now return the same results (NetworkX semantics): fixed
+    `source == target` (rustworkx raised `NoPath`), missing source node in
+    `single_source_dijkstra_path_length`, the off-by-one `cutoff` of
+    `all_simple_paths` (now always the lazy NetworkX generator, avoiding an
+    eager, exponential enumeration with `cutoff=1000`), weight functions
+    returning `None`, and the direction of travel passed to weight functions on
+    undirected graphs. `has_path` returns `False` for missing nodes on both.
+  - `shortest_path_length` on rustworkx stops at the target instead of
+    computing distances to the whole graph (local queries were up to ~200x
+    slower than NetworkX).
+  - Subgraph views no longer answer from a stale rustworkx cache after their
+    base graph changed; graphs can be pickled/deep-copied again.
+  - CI job `without-rustworkx` runs the tests with the fallback.

@@ -15,6 +15,7 @@ from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import buffer_neg_pos
 from brdr.geometry_utils import buffer_pos
+from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import get_partitions
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
@@ -4051,3 +4052,24 @@ class TestGridBounds(unittest.TestCase):
         )
         result = longest_linestring_from_multilinestring(mls)
         assert isinstance(result, LineString)
+
+
+class TestGeodataframeToGeojson(unittest.TestCase):
+    def test_datetime_and_numpy_values_are_serialized(self):
+        import geopandas as gpd
+        import numpy as np
+        import pandas as pd
+
+        gdf = gpd.GeoDataFrame(
+            {
+                "LastUpdDTS": [pd.Timestamp("2018-10-06 15:27:28")],
+                "count": [np.int64(3)],
+            },
+            geometry=[Point(0, 0)],
+            crs="EPSG:31370",
+        )
+        result = geodataframe_to_geojson(gdf)
+        props = result["features"][0]["properties"]
+        assert result["type"] == "FeatureCollection"
+        assert props["LastUpdDTS"] == "2018-10-06T15:27:28"
+        assert props["count"] == 3

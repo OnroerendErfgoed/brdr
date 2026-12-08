@@ -1,0 +1,177 @@
+# Predicting Stable Alignments
+
+This is `brdr`'s core strength, and the thing most new users miss: **you
+don't have to guess the right `relevant_distance`.** `brdr` can sweep a
+range of distances itself and tell you where the result is *stable* --
+which is exactly what `predict(...)` and `evaluate(...)` are for. If you
+only ever call `process(...)` with one hand-picked distance, you're using a
+fraction of what this library does.
+
+## The idea in one picture
+
+The animation on the [home page](index.qmd#visual-intuition) shows this
+directly: as `relevant_distance` increases (x-axis), the resulting geometry
+does **not** change smoothly -- it jumps between flat plateaus where nothing
+changes, separated by sudden jumps where it does (y-axis: % change). `brdr`
+detects those flat plateaus ("zero-streaks") and the jumps between them
+("breakpoints"), and proposes the *start* of each plateau as a candidate
+result, because that is the smallest distance that achieves that particular
+stable outcome.
+
+## See it for yourself
+
+This runs with no network access -- a thematic polygon, a reference polygon
+offset from it, and a full sweep from 0 to 3 meters:
+
+```python
+import numpy as np
+
+from brdr.aligner import Aligner
+from brdr.enums import AlignerResultType
+from brdr.geometry_utils import geom_from_wkt
+from brdr.loader import DictLoader
+
+aligner = Aligner(crs="EPSG:31370")
+aligner.load_thematic_data(
+    DictLoader({"t1": geom_from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
+)
+aligner.load_reference_data(
+    DictLoader(
+        {"r1": geom_from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))")},
+        is_reference=True,
+    )
+)
+
+distances = list(np.arange(0, 3.1, 0.1).round(2))
+result = aligner.predict(relevant_distances=distances)
+
+predictions = result.get_results(aligner=aligner, result_type=AlignerResultType.PREDICTIONS)
+for distance, candidate in sorted(predictions["t1"].items()):
+    score = candidate["properties"]["brdr_prediction_score"]
+    print(f"relevant_distance={distance:>4}  prediction_score={score}")
+```
+
+```text
+relevant_distance= 0.0  prediction_score=22.5
+relevant_distance= 1.1  prediction_score=32.5
+relevant_distance= 2.5  prediction_score=37.5
+```
+
+Three candidates, not thirty-one -- even though 31 distances were swept.
+Looking at the full (non-filtered) series explains why: the change metric
+sits at `0` from `0.0` to `0.9`, jumps and then sits flat at `12.2` from
+`1.1` to `2.4`, jumps again and sits flat at `28.0` from `2.5` to `3.0`.
+`predict(...)` collapsed each flat stretch into its one representative
+candidate. A higher `prediction_score` means a more robust/longer-lived
+plateau -- not necessarily "more correct", just more stable, which is
+usually what you want for an automated pick.
+
+## `predict(...)`: get the candidates
+
+```python
+result = aligner.predict(relevant_distances=distances)
+```
+
+- Omit `relevant_distances` and it defaults to a `0.0`-`3.0`m sweep in
+  `0.1`m steps -- a reasonable starting range for most parcel-scale data.
+- Use `thematic_ids=[...]` to restrict the sweep to specific features.
+- Export with `result_type=AlignerResultType.PREDICTIONS` to get only the
+  candidates (as above), or `PROCESSRESULTS` for the full swept series if
+  you want to inspect the plateaus yourself.
+
+This is the right tool when **you** (a person, or a reviewing step) will
+look at the candidates and pick one, or when you simply don't know a
+reasonable `relevant_distance` for a new dataset yet.
+
+## `evaluate(...)`: get a QA-ready verdict
+
+`evaluate(...)` runs the same stability detection, then **classifies** the
+result so a pipeline can decide automatically whether to trust it:
+
+```python
+from brdr.enums import AlignerResultType
+
+result = aligner.evaluate(relevant_distances=distances)
+evaluated = result.get_results(aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS)
+for distance, candidate in sorted(evaluated["t1"].items()):
+    props = candidate["properties"]
+    print(distance, props["brdr_evaluation"], props["brdr_prediction_score"])
+```
+
+```text
+0.0 Evaluation.TO_CHECK_PREDICTION_MULTI 22.5
+1.1 Evaluation.TO_CHECK_PREDICTION_MULTI 32.5
+2.5 Evaluation.TO_CHECK_PREDICTION_MULTI_FULL 37.5
+```
+
+Here all three plateaus are still genuinely separate candidates (`TO_CHECK_*`
+-- a person should pick one), because nothing in the input disambiguates
+them. Two parameters change that behavior:
+
+- `max_predictions=1, multi_to_best_prediction=True`: collapse to a single
+  best-scoring candidate instead of returning every plateau. The label still
+  tells you whether that pick was confident or just the best of a crowded
+  field:
+  ```python
+  result = aligner.evaluate(
+      relevant_distances=distances, max_predictions=1, multi_to_best_prediction=True,
+  )
+  # -> {2.5: TO_CHECK_PREDICTION_MULTI_FULL, score 37.5}
+  ```
+- `full_reference_strategy`: prefer candidates whose shape is *fully*
+  explained by reference geometry (as opposed to partially open-domain) --
+  useful when a "fully-reference-backed" match is inherently more
+  trustworthy for your data.
+
+### Reading an `Evaluation` label
+
+| Label family | Meaning | Safe to automate? |
+|---|---|---|
+| `EQUALITY_BY_ID`, `EQUALITY_BY_ID_AND_FULL_REFERENCE`, `EQUALITY_BY_FULL_REFERENCE` | Matches a reference feature directly/unambiguously | Yes |
+| `PREDICTION_UNIQUE`, `PREDICTION_UNIQUE_AND_FULL_REFERENCE` | Exactly one confident candidate was found | Yes |
+| `NO_CHANGE` | Nothing meaningful changed | Yes |
+| `TO_CHECK_PREDICTION_FULL`, `TO_CHECK_PREDICTION_MULTI`, `TO_CHECK_PREDICTION_MULTI_FULL` | Multiple plausible candidates, no unique winner | No -- route to manual review |
+| `TO_CHECK_ORIGINAL`, `TO_CHECK_NO_PREDICTION` | No good candidate found; original kept | No -- route to manual review |
+| `NOT_EVALUATED` | Feature was out of scope for this run (e.g. not in `thematic_ids`) | N/A |
+
+In a batch/QA pipeline: auto-accept the first three families, queue
+everything else for a human to look at. Never silently accept a `TO_CHECK_*`
+result.
+
+## Which one do I call: `process`, `predict`, or `evaluate`?
+
+| You... | Call |
+|---|---|
+| Already know the relevant distance(s) to apply | `process(relevant_distances=[...])` |
+| Don't know the distance yet, and a person will review the candidates | `predict(relevant_distances=[...])` |
+| Don't know the distance yet, and a pipeline must decide automatically | `evaluate(relevant_distances=[...], ...)` |
+
+All three accept the same `relevant_distances`/`thematic_ids`/
+`processing_area` arguments and the same export API
+(`to_gdf`/`to_gpkg`/`to_geojson`/`export`, see the
+[Export Guide](export-guide.qmd)) -- switching between them is a one-word
+change, not a rewrite.
+
+## Choosing a distance range to sweep
+
+- Start wider and coarser than you think you need (e.g. `0` to `3`m in
+  `0.1`m steps for parcel-scale data) -- missing a plateau by sweeping too
+  narrow a range is a much easier mistake to make than sweeping too wide.
+- A finer step catches narrower plateaus but costs more computation; `brdr`
+  reuses reference candidates across distances in one run, so widening the
+  *range* is cheaper than it looks -- shrinking the *step* is what costs you.
+- Once you understand your data's typical deviation (from a `predict(...)`
+  run on a representative sample), narrow the range for production runs.
+
+## Try it without writing Python
+
+- CLI: `brdr predict`/`brdr evaluate` -- see the [CLI Guide](cli.qmd).
+- MCP: `predict_alignment`/`evaluate_alignment` tools -- see the
+  [MCP Guide](mcp.qmd).
+
+## Related
+
+- [Parameter Guide](parameter-cookbook.qmd) for `relevant_distance` tuning and
+  `full_reference_strategy`/other config details.
+- [How-to Recipes](how-to.qmd#how-to-discover-relevant-distances) for this
+  same workflow in the context of a two-layer production script.

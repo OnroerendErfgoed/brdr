@@ -195,3 +195,7 @@ tests/g_out.gpkg
 /.tmp_py/
 /output
 run_examples.ps1
+/geomanager
+/.agents/
+AI_ENABLEMENT_PLAN.md
+animation.gif

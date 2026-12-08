@@ -1,0 +1,343 @@
+import json
+
+import pytest
+
+typer_testing = pytest.importorskip("typer.testing")
+
+from brdr.cli.app import app  # noqa: E402  (import after importorskip)
+
+CliRunner = typer_testing.CliRunner
+
+THEMATIC_FC = {
+    "type": "FeatureCollection",
+    "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::31370"}},
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {"id": "t1"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]],
+            },
+        }
+    ],
+}
+
+REFERENCE_FC = {
+    "type": "FeatureCollection",
+    "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::31370"}},
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {"id": "r1"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [[0.5, 0.5], [0.5, 10.5], [10.5, 10.5], [10.5, 0.5], [0.5, 0.5]]
+                ],
+            },
+        }
+    ],
+}
+
+
+@pytest.fixture
+def runner():
+    return CliRunner()
+
+
+@pytest.fixture
+def thematic_path(tmp_path):
+    path = tmp_path / "thematic.geojson"
+    path.write_text(json.dumps(THEMATIC_FC), encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture
+def reference_path(tmp_path):
+    path = tmp_path / "reference.geojson"
+    path.write_text(json.dumps(REFERENCE_FC), encoding="utf-8")
+    return str(path)
+
+
+def test_sources_command_lists_geojson_and_grb(runner):
+    result = runner.invoke(app, ["sources"])
+    assert result.exit_code == 0
+    assert "geojson:" in result.stdout
+    assert "grb:" in result.stdout
+    assert "grb-fiscal:" in result.stdout
+    assert "be-cadastral" in result.stdout
+    assert "nl-brk:" in result.stdout
+    assert "osm:" in result.stdout
+
+
+def test_config_show_lists_processor_and_aligner_sections(runner):
+    result = runner.invoke(app, ["config", "show"])
+    assert result.exit_code == 0
+    assert "[processor]" in result.stdout
+    assert "[aligner]" in result.stdout
+    assert "od_strategy" in result.stdout
+
+
+def test_config_init_writes_yaml(runner, tmp_path):
+    config_path = tmp_path / "brdr-config.yaml"
+    result = runner.invoke(app, ["config", "init", str(config_path)])
+    assert result.exit_code == 0
+    assert config_path.exists()
+    assert "processor:" in config_path.read_text(encoding="utf-8")
+
+
+def test_config_init_refuses_overwrite_without_force(runner, tmp_path):
+    config_path = tmp_path / "brdr-config.yaml"
+    config_path.write_text("existing", encoding="utf-8")
+    result = runner.invoke(app, ["config", "init", str(config_path)])
+    assert result.exit_code != 0
+    assert config_path.read_text(encoding="utf-8") == "existing"
+
+
+def test_align_command_writes_geojson_and_prints_summary(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "align",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--relevant-distances",
+            "0.1,1",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "align_result.geojson").exists()
+    assert '"thematic_feature_count": 1' in result.stdout
+
+
+def test_align_command_unknown_reference_fails_cleanly(runner, thematic_path, tmp_path):
+    result = runner.invoke(
+        app,
+        [
+            "align",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            "wfs:http://example.com",
+            "--relevant-distances",
+            "1",
+            "--output",
+            str(tmp_path / "out"),
+        ],
+    )
+    assert result.exit_code != 0
+    assert "Unknown reference source" in result.output
+
+
+def test_evaluate_command_writes_geojson(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "evaluate",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--relevant-distances",
+            "0,0.5,1",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "evaluate_result.geojson").exists()
+
+
+def test_evaluate_command_accepts_prediction_strategy(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "evaluate",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--relevant-distances",
+            "0,0.5,1",
+            "--prediction-strategy",
+            "best",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "evaluate_result.geojson").exists()
+
+
+def test_align_command_accepts_processor_and_thematic_ids(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "align",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--relevant-distances",
+            "1",
+            "--processor",
+            "snap",
+            "--thematic-ids",
+            "t1",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "align_result.geojson").exists()
+
+
+def test_align_command_unknown_processor_fails_cleanly(
+    runner, thematic_path, reference_path, tmp_path
+):
+    result = runner.invoke(
+        app,
+        [
+            "align",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--relevant-distances",
+            "1",
+            "--processor",
+            "bogus",
+            "--output",
+            str(tmp_path / "out"),
+        ],
+    )
+    assert result.exit_code != 0
+    assert "not one of" in result.output
+
+
+def test_predict_command_writes_geojson_and_prints_summary(
+    runner, thematic_path, reference_path, tmp_path
+):
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "predict",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--relevant-distances",
+            "0.1,0.5,1",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "predict_result.geojson").exists()
+    assert '"thematic_feature_count": 1' in result.stdout
+
+
+def test_predict_command_default_distances(
+    runner, thematic_path, reference_path, tmp_path
+):
+    # No --relevant-distances: Aligner.predict falls back to its own range.
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "predict",
+            "--thematic",
+            thematic_path,
+            "--reference",
+            f"geojson:{reference_path}",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "predict_result.geojson").exists()
+
+
+@pytest.mark.network
+def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_response):
+    base_result = {
+        "crs": {"properties": {"name": "EPSG:31370"}, "type": "name"},
+        "features": [
+            {
+                "geometry": {
+                    "coordinates": [
+                        [
+                            [138541.4173, 194007.7292],
+                            [138539.3263, 193994.1382],
+                            [138529.3663, 193995.5664],
+                            [138522.0997, 193996.6084],
+                            [138514.9844, 193997.6287],
+                            [138505.8261, 193996.615],
+                            [138498.8406, 193996.4314],
+                            [138492.9442, 193996.2895],
+                            [138491.2246, 193996.2481],
+                            [138491.4111, 194004.8147],
+                            [138514.3685, 194005.1297],
+                            [138520.2585, 194004.5753],
+                            [138520.3946, 194005.5833],
+                            [138520.5426, 194009.732],
+                            [138541.4173, 194007.7292],
+                        ]
+                    ],
+                    "type": "Polygon",
+                },
+                "properties": {
+                    "brdr_base_formula": (
+                        '{"alignment_date": "2024-09-19", "brdr_version": "0.2.1",'
+                        ' "reference_source": {"source": "Adpf", "version_date":'
+                        ' "2022-01-01"}, "full": true, "reference_features":'
+                        ' {"12034A0181/00K000": {"full": true, "area": 503.68,'
+                        ' "percentage": 100, "version_date": "2019-08-30"}},'
+                        ' "reference_od": null, "last_version_date": "2019-08-30"}'
+                    ),
+                    "theme_identifier": "206285",
+                },
+                "type": "Feature",
+            }
+        ],
+        "type": "FeatureCollection",
+    }
+    path = tmp_path / "base_result.geojson"
+    path.write_text(json.dumps(base_result), encoding="utf-8")
+
+    out_dir = tmp_path / "out"
+    result = runner.invoke(
+        app,
+        [
+            "actualize-grb",
+            "--thematic",
+            str(path),
+            "--id-property",
+            "theme_identifier",
+            "--metadata-field",
+            "brdr_base_formula",
+            "--output",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    assert (out_dir / "actualize-grb_result.geojson").exists()
+    assert '"feature_count": 1' in result.stdout

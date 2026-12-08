@@ -1,6 +1,6 @@
 # Getting Started
 
-This page shows the recommended onboarding path for new `brdr` users.
+This page gets you from zero to a first aligned result in a few minutes.
 
 ## Prerequisites
 
@@ -8,27 +8,85 @@ This page shows the recommended onboarding path for new `brdr` users.
 2. Ensure thematic and reference data are in the same CRS.
 3. Start with a small subset of features before scaling.
 
-## Step-by-step
+## A first complete example
 
-1. Create an `Aligner`.
-2. Load thematic data (`DictLoader`, `GeoJsonLoader`, `GeoDataFrameLoader`, ...).
-3. Load reference data (local or on-the-fly loaders).
-4. Run:
-   - `process(...)` for full distance series output
-   - `predict(...)` for candidate distances
-   - `evaluate(...)` for scored/classified predictions
-5. Export with `get_results_as_geojson(...)` or `save_results(...)`.
+This is the full workflow — load two geometries, align the thematic one to the
+reference one, and export the result. No step is left out; copy, paste, run.
+
+```python
+from brdr.aligner import Aligner
+from brdr.geometry_utils import geom_from_wkt
+from brdr.loader import DictLoader
+
+THEME_ID = "theme_id_1"
+REFERENCE_ID = "ref_id_1"
+
+# 1. Create an Aligner for your working CRS (must be projected, meter units).
+aligner = Aligner(crs="EPSG:31370")
+
+# 2. Load the thematic geometry you want to align.
+thematic_geometries = {THEME_ID: geom_from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")}
+aligner.load_thematic_data(DictLoader(thematic_geometries))
+
+# 3. Load the reference geometry to align to.
+reference_geometries = {REFERENCE_ID: geom_from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))")}
+aligner.load_reference_data(DictLoader(reference_geometries))
+
+# 4. Run the alignment at one or more relevant distances (the maximum
+#    distance a vertex is allowed to move).
+aligner_result = aligner.process(relevant_distances=[1])
+
+# 5. Export the result as a GeoDataFrame (or straight to disk, see below).
+gdf = aligner_result.to_gdf(aligner, profile="analysis")
+print(gdf[["relevant_distance", "result", "result_diff_plus", "result_diff_min"]])
+```
+
+What this gives you, per thematic feature and relevant distance:
+
+| Column | Meaning |
+|---|---|
+| `result` | The aligned geometry |
+| `result_diff_plus` | The part added to the original geometry |
+| `result_diff_min` | The part removed from the original geometry |
+
+To write the result straight to a file instead of inspecting a GeoDataFrame:
+
+```python
+aligner_result.to_gpkg(aligner, "output/aligned.gpkg", layer="aligned")
+# or: aligner_result.to_geojson_file(aligner, "output/aligned.geojson")
+```
+
+See the [Export Guide](export-guide.qmd) for every export option (formats,
+profiles, field selection) — `to_gdf`/`to_gpkg`/`to_geojson_file` are
+shortcuts around one unified `aligner_result.export(...)` entry point.
+
+## Where to go next
+
+- **Don't know which relevant distance(s) to use yet?** Don't guess -- that's
+  what `predict(...)`/`evaluate(...)` are for, and it's `brdr`'s core
+  strength. Read [Predict & Evaluate](prediction-and-evaluation.qmd) next,
+  before anything else below.
+- Starting from a real use case ("align two GeoPandas layers", "process only
+  one project area", ...)? Use [How-to Recipes](how-to.qmd) — it maps each
+  task to the right loader and example directly.
+- Loading real data? See the loader examples in [Examples](examples.qmd)
+  (`GeoJsonLoader`, `GeoDataFrameLoader`, on-the-fly reference loaders, ...).
+- Tuning processor behavior (`od_strategy`, `snap_strategy`,
+  `correction_distance`, ...)? See the [Parameter Guide](parameter-cookbook.qmd)
+  and [Processor Guide](processor-selection.qmd).
 
 ## Scoped processing (`processing_area`)
 
 `process(...)`, `predict(...)`, and `evaluate(...)` accept an optional
-`processing_area` geometry.
+`processing_area` geometry, useful when only part of a dataset (e.g. one
+project area) should be touched.
 
-- Default: `None` (fully backward compatible).
-- When set: only the intersecting part of each thematic geometry is processed.
-- The non-intersecting part is kept unchanged and merged back into the final result.
-- Reference preselection still uses a buffered search area around the scoped part,
-  so nearby boundaries just outside the scope can still influence snapping/alignment.
+- Default: `None` (fully backward compatible, the whole geometry is processed).
+- When set: only the intersecting part of each thematic geometry is processed;
+  the rest is kept unchanged and merged back into the final result.
+- Reference preselection still uses a buffered search area around the scoped
+  part, so nearby boundaries just outside the scope can still influence
+  snapping/alignment inside the scope without changing geometry outside it.
 
 ```python
 from shapely.geometry import box
@@ -43,16 +101,18 @@ result = aligner.process(
 )
 ```
 
-## Strategy components
+## Going further: customizing Aligner's strategy components
 
-`Aligner` uses four interchangeable strategy components:
+Everything above uses `Aligner`'s defaults. You only need this section once
+you need to change *how* alignment, prediction, evaluation or metadata
+generation behave internally — most users never do.
 
-1. `processor`: geometric alignment
+`Aligner` is built from four interchangeable strategy components:
+
+1. `processor`: geometric alignment (see the [Processor Guide](processor-selection.qmd))
 2. `predictor`: selection of interesting distances
 3. `evaluator`: evaluation/classification of predictions
 4. `descriptor`: construction of observations and metadata on `ProcessResult`
-
-By default, `Aligner` uses the default implementation for each component.
 
 ### Descriptor/evaluator contract
 
@@ -64,8 +124,6 @@ If you provide a custom descriptor, keep this internal contract in mind:
 
 If either side returns `None`, evaluation falls back to conservative
 `TO_CHECK_*` classifications.
-
-### Custom descriptor (short example)
 
 ```python
 from brdr.aligner import Aligner
@@ -89,27 +147,19 @@ class NoopDescriptor(BaseDescriptor):
 aligner = Aligner(descriptor=NoopDescriptor())
 ```
 
-## Topology note
+### Topology note
 
 `TopologyProcessor` relies on explicit thematic IDs passed by `Aligner`.
 This avoids ambiguity when multiple thematic features share identical geometry.
 
-## Minimal code shape
-
-```python
-from brdr.aligner import Aligner
-
-aligner = Aligner(crs="EPSG:31370")
-aligner.load_thematic_data(...)
-aligner.load_reference_data(...)
-
-aligner_result = aligner.process(relevant_distances=[0.5, 1.0, 1.5])
-results = aligner_result.get_results(aligner=aligner)
-```
-
 ## Next pages
 
+- [Predict & Evaluate](prediction-and-evaluation.qmd)
+- [How-to Recipes](how-to.qmd)
 - [Processor Guide](processor-selection.qmd)
 - [Parameter Guide](parameter-cookbook.qmd)
+- [Export Guide](export-guide.qmd)
+- [Command-line interface](cli.qmd)
+- [MCP server](mcp.qmd)
 - [Examples](examples.qmd)
 - [API reference](reference/index.qmd)

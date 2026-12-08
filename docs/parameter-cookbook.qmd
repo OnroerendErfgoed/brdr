@@ -5,8 +5,13 @@ This page provides practical guidance for the most important `brdr` parameters.
 ## `relevant_distance`
 
 - Meaning: maximum spatial search/tolerance distance for alignment behavior.
-- Typical approach: evaluate a distance range, then use `predict(...)` or `evaluate(...)`.
-- Start small and increase gradually.
+- Typical approach: don't hand-pick one value -- sweep a distance range and
+  let `predict(...)`/`evaluate(...)` find where the result stabilizes. See
+  [Predict & Evaluate](prediction-and-evaluation.qmd) for the full picture
+  (this is `brdr`'s core strength, not a minor convenience).
+- Start small and increase gradually when you *do* hand-pick a value for
+  `process(...)` (e.g. after a `predict(...)` run already told you which
+  distance to use).
 
 ## `profile_performance`
 
@@ -48,11 +53,13 @@ This page provides practical guidance for the most important `brdr` parameters.
 - Meaning: limit active alignment to the intersecting portion of each thematic geometry.
 - Default: `None` (no scope limitation; existing behavior).
 - Behavior:
-  - inside scope: normal processing/prediction/evaluation
-  - outside scope: unchanged and reattached to output geometry
+  - inside scope: processed/aligned result is committed
+  - outside scope: original geometry is reattached unchanged
 - Practical note: reference candidate preselection is buffered around the scoped
   geometry part, so reference boundaries just outside the scope can still affect
-  the aligned result inside the scope.
+  the aligned result inside the scope. The committed result is clipped back to
+  `processing_area`, so those nearby boundaries do not introduce out-of-scope
+  geometry changes.
 
 ## Directed network parameters
 
@@ -80,8 +87,9 @@ Practical rule:
 ## Performance notes
 
 - `brdr` reuses reference candidates per thematic geometry across multiple relevant distances.
-- When `processing_area` is used, preselection runs around the scoped geometry part
-  (plus distance buffer), reducing unnecessary reference checks for out-of-scope regions.
+- When `processing_area` is used, preselection runs around the scoped geometry
+  part (plus distance buffer), reducing unnecessary reference checks for
+  out-of-scope regions while preserving the original geometry outside the scope.
 - `evaluate(...)` includes caching for repeated observation comparisons on identical predicted geometries.
 - These optimizations are transparent; no extra configuration is needed besides optional profiling.
 
