@@ -133,6 +133,11 @@ class AlignerConfig:
         If True, observations of the resulting geometry are added to metadata.
     profile_performance : bool, default False
         If True, collect lightweight runtime metrics during processing.
+    line_stability_tolerance : float, default 0.5
+        Tolerance (in CRS units) used to detect stable predictions for lines
+        (`DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`): results of consecutive
+        relevant distances that stay within this distance of each other count
+        as unchanged.
     """
 
     correction_distance: float = 0.01
@@ -142,3 +147,4 @@ class AlignerConfig:
     log_metadata: bool = False
     add_observations: bool = False
     profile_performance: bool = False
+    line_stability_tolerance: float = 0.5

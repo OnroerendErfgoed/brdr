@@ -1103,6 +1103,7 @@ class Aligner:
         self.crs = to_crs(crs)
 
         self.diff_metric = config.diff_metric
+        self.line_stability_tolerance = config.line_stability_tolerance
         self.logger.feedback_info("Aligner initialized")
 
         self.reference_data: AlignerFeatureCollection | None = None
@@ -2021,13 +2022,20 @@ class Aligner:
         if thematic_data is None:
             thematic_data = self.thematic_data
         diffs = {}
+        # Only REFERENCE_USAGE needs the union of the complete reference layer.
+        reference_union = (
+            self.reference_data.union
+            if diff_metric == DiffMetric.REFERENCE_USAGE
+            else None
+        )
         for key, feat in thematic_data.features.items():
             original_geom = feat.geometry
             diffs[key] = get_geometry_difference_metrics_from_processresults(
                 dict_processresult=dict_processresults[key],
                 geom_thematic=original_geom,
-                reference_union=self.reference_data.union,
+                reference_union=reference_union,
                 diff_metric=diff_metric,
+                line_stability_tolerance=self.line_stability_tolerance,
             )
 
         return diffs

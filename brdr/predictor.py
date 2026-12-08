@@ -18,7 +18,12 @@ from brdr.logger import Logger
 from brdr.typings import InputId
 from brdr.utils import coverage_ratio
 from brdr.utils import determine_stability
-from brdr.utils import get_geometry_difference_metrics_from_processresults
+from brdr.utils import (
+    DEFAULT_LINE_STABILITY_TOLERANCE,
+    get_geometry_difference_metrics_from_processresults,
+    line_change_series,
+    resolve_diff_metric,
+)
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner
@@ -110,13 +115,35 @@ class AlignerPredictor(BasePredictor):
         # Search for predictions
         if diff_metric is None:
             diff_metric = aligner.diff_metric
+        # Only REFERENCE_USAGE needs the union of the complete reference layer.
+        reference_union = (
+            aligner.reference_data.union
+            if diff_metric == DiffMetric.REFERENCE_USAGE
+            else None
+        )
+        line_stability_tolerance = getattr(
+            aligner, "line_stability_tolerance", DEFAULT_LINE_STABILITY_TOLERANCE
+        )
         for theme_id, process_result in process_results.items():
-            diffs = get_geometry_difference_metrics_from_processresults(
-                process_result,
-                aligner.thematic_data.features.get(theme_id).geometry,
-                aligner.reference_data.union,
-                diff_metric=diff_metric,
-            )
+            geom_thematic = aligner.thematic_data.features.get(theme_id).geometry
+            outliers = set()
+            if (
+                resolve_diff_metric(geom_thematic, diff_metric)
+                == DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES
+            ):
+                # Lines: one-off outliers do not break a plateau, but are not
+                # stable themselves.
+                diffs, outliers = line_change_series(
+                    process_result, tolerance=line_stability_tolerance
+                )
+            else:
+                diffs = get_geometry_difference_metrics_from_processresults(
+                    process_result,
+                    geom_thematic,
+                    reference_union,
+                    diff_metric=diff_metric,
+                    line_stability_tolerance=line_stability_tolerance,
+                )
             if len(diffs) != len(rd_prediction):
                 self.logger.feedback_warning(
                     f"Number of computed diffs for thematic element {theme_id} does "
@@ -125,6 +152,9 @@ class AlignerPredictor(BasePredictor):
                 continue
             diff_values = list(diffs.values())
             dict_stability = determine_stability(rd_prediction, diff_values)
+            for rd in outliers:
+                if rd in dict_stability:
+                    dict_stability[rd][STABILITY] = False
             prediction_count = 0
             for rd in rd_prediction:
                 if rd not in relevant_distances:

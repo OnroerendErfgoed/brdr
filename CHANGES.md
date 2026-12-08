@@ -395,6 +395,22 @@
   normalizes the snap reference first, so equidistant snap candidates are
   chosen deterministically (independent of how the reference union was built).
   In such tie cases results can differ marginally from earlier versions.
+- Predictions for lines: new `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`, the
+  default stability measure for lines in `predict`/`evaluate`. It compares the
+  results of the relevant distances with each other (each result with the
+  start of the current plateau; length lying more than the new
+  `AlignerConfig.line_stability_tolerance`, default 0.5 m, away) instead of
+  each result with the original within 1 cm, which saturated and
+  jumped, and broke plateaus on the small per-distance variations of the
+  network processor. One-off outliers (a single distance whose result
+  deviates while the next one is back on the plateau, e.g. a fallback to the
+  input line) do not break a plateau, but are themselves marked as not stable
+  (`brdr_stability = False`). Lines now give fewer, longer plateaus with distinct
+  candidates and higher prediction scores. An explicitly configured length
+  metric is still respected for lines (before, lines were always forced to
+  `LENGTH_ADDED_AND_REMOVED`).
+- `predict` and `Aligner.get_difference_metrics_for_thematic_data` only build
+  the union of the complete reference layer for `DiffMetric.REFERENCE_USAGE`.
 - Added `brdr.ops` and `brdr.config_schema`: a thin operations layer on top of
   `Aligner` (string-based thematic/reference source resolution, YAML-friendly
   `ProcessorConfig`/`AlignerConfig` (de)serialization) meant to be shared by

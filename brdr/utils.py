@@ -53,6 +53,7 @@ from brdr.geometry_utils import get_bbox
 from brdr.geometry_utils import get_partitions
 from brdr.geometry_utils import get_shape_index
 from brdr.geometry_utils import normalize_geometry
+from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import ensure_valid_output, safe_unary_union
 from brdr.geometry_utils import to_crs
@@ -793,11 +794,128 @@ def _numerical_derivative(x, y):
     return derivative
 
 
+DEFAULT_LINE_STABILITY_TOLERANCE = 0.5
+
+# Metrics that are meaningful for line geometries; others (area-based) are
+# replaced by LINE_CHANGE_BETWEEN_DISTANCES for lines.
+_LINE_METRICS = {
+    DiffMetric.LENGTH_CHANGE,
+    DiffMetric.LENGTH_PERCENTAGE_CHANGE,
+    DiffMetric.LENGTH_ADDED_AND_REMOVED,
+    DiffMetric.LENGTH_REMOVED,
+    DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES,
+}
+
+
+def _line_change(geom_a, geom_b, tolerance: float) -> float:
+    """Length of each line outside the `tolerance` buffer of the other, summed."""
+    empty_a = geom_a is None or geom_a.is_empty
+    empty_b = geom_b is None or geom_b.is_empty
+    if empty_a and empty_b:
+        return 0.0
+    if empty_a or empty_b:
+        return (0.0 if empty_a else geom_a.length) + (0.0 if empty_b else geom_b.length)
+    return (
+        safe_difference(geom_a, buffer_pos(geom_b, tolerance)).length
+        + safe_difference(geom_b, buffer_pos(geom_a, tolerance)).length
+    )
+
+
+def line_change_between_distances(
+    dict_processresult: dict[float, ProcessResult],
+    tolerance: float = DEFAULT_LINE_STABILITY_TOLERANCE,
+) -> dict[float, float]:
+    """
+    Series of `line_change_series` without the outliers; see there.
+    """
+    return line_change_series(dict_processresult, tolerance)[0]
+
+
+def line_change_series(
+    dict_processresult: dict[float, ProcessResult],
+    tolerance: float = DEFAULT_LINE_STABILITY_TOLERANCE,
+) -> tuple[dict[float, float], set[float]]:
+    """
+    Cumulative change of the result line over increasing relevant distances.
+
+    The network-based alignment of a line gives slightly different geometries
+    for every relevant distance (clip points and connectors depend on it), even
+    when it follows the same route. Comparing every result with the original
+    (with a 1 cm tolerance) therefore hardly ever gives equal values, so few
+    stable stretches are found. This measure compares the results with each
+    other instead: each result is compared with the first result of the current
+    stable stretch (the anchor), as the length of each line outside the
+    `tolerance` buffer of the other. While that stays below 0.1 the value stays
+    flat; otherwise the change is added and the result becomes the new anchor.
+    Comparing with the anchor (not with the previous result) also catches
+    gradual drift, e.g. an end point that moves a little with every distance.
+
+    `tolerance` is a distance between geometries, not a step in relevant
+    distance: a stretch stays stable for as long as the line stays within
+    `tolerance` of its anchor.
+
+    One-off outliers are ignored: a result that deviates from the anchor while
+    the result of the next relevant distance is back within `tolerance` of it
+    (e.g. a single distance where no network path was found and the input was
+    returned) does not end the stretch. Two or more deviating results in a row
+    count as a real change. The outliers are returned separately, so they can
+    be marked as not stable themselves.
+
+    Returns
+    -------
+    tuple
+        ``(diffs, outliers)``: the cumulative change per relevant distance and
+        the set of relevant distances that were ignored as one-off outliers.
+    """
+    distances = sorted(dict_processresult)
+    outliers = set()
+    results = [(dict_processresult.get(d) or {}).get("result") for d in distances]
+    diffs = {}
+    cumulative = 0.0
+    anchor = results[0] if results else None
+    for i, rel_dist in enumerate(distances):
+        if i > 0:
+            change = round(_line_change(anchor, results[i], tolerance), 1)
+            if change > 0:
+                is_outlier = (
+                    i + 1 < len(results)
+                    and round(_line_change(anchor, results[i + 1], tolerance), 1) == 0
+                )
+                if is_outlier:
+                    outliers.add(rel_dist)
+                else:
+                    cumulative = round(cumulative + change, 1)
+                    anchor = results[i]
+        diffs[rel_dist] = cumulative
+    return diffs, outliers
+
+
+def resolve_diff_metric(
+    geom_thematic: BaseGeometry, diff_metric: DiffMetric
+) -> DiffMetric:
+    """
+    The metric actually used for `geom_thematic`: lines use
+    LINE_CHANGE_BETWEEN_DISTANCES unless a length metric is given, points always
+    use TOTAL_DISTANCE, and LINE_CHANGE_BETWEEN_DISTANCES on polygons falls back
+    to SYMMETRICAL_AREA_CHANGE.
+    """
+    if geom_thematic.geom_type in ("LineString", "MultiLineString"):
+        if diff_metric not in _LINE_METRICS:
+            return DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES
+        return diff_metric
+    if geom_thematic.geom_type in ("Point", "MultiPoint"):
+        return DiffMetric.TOTAL_DISTANCE
+    if diff_metric == DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES:
+        return DiffMetric.SYMMETRICAL_AREA_CHANGE
+    return diff_metric
+
+
 def get_geometry_difference_metrics_from_processresults(
     dict_processresult: dict[float, ProcessResult],
     geom_thematic: BaseGeometry,
     reference_union: BaseGeometry,
     diff_metric: DiffMetric = DiffMetric.SYMMETRICAL_AREA_CHANGE,
+    line_stability_tolerance: float = DEFAULT_LINE_STABILITY_TOLERANCE,
 ):
     """
     Calculates a dictionary containing difference metrics for thematic geometry based on a distance series.
@@ -805,31 +923,27 @@ def get_geometry_difference_metrics_from_processresults(
     Parameters:
     dict_processresult (dict): A dictionary where keys are thematic IDs and values are dictionaries mapping relevant distances to ProcessResult objects.
     geom_thematic (BaseGeometry): A dictionary where keys are thematic IDs and values are BaseGeometry objects representing the original geometries.
-    reference_union (BaseGeometry): unioned reference geometries
+    reference_union (BaseGeometry): unioned reference geometries (only used for DiffMetric.REFERENCE_USAGE)
     diff_metric (DiffMetric, optional): The metric to use for calculating differences. Default is DiffMetric.CHANGES_AREA.
+        Lines use DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES unless a length metric is given;
+        points always use DiffMetric.TOTAL_DISTANCE.
+    line_stability_tolerance (float, optional): tolerance for DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES.
 
     Returns:
     dict: A dictionary where keys are relevant distances to calculated difference metrics.
     """
+    diff_metric = resolve_diff_metric(geom_thematic, diff_metric)
+    if diff_metric == DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES:
+        return line_change_between_distances(
+            dict_processresult, tolerance=line_stability_tolerance
+        )
 
     diffs = {}
-
     for rel_dist in dict_processresult:
         processresult = dict_processresult.get(rel_dist, {})
-        if geom_thematic.geom_type in (
-            "LineString",
-            "MultiLineString",
-        ):
-            diff_metric = DiffMetric.LENGTH_ADDED_AND_REMOVED
-        elif geom_thematic.geom_type in (
-            "Point",
-            "MultiPoint",
-        ):
-            diff_metric = DiffMetric.TOTAL_DISTANCE
         diff = get_geometry_difference_metrics_from_processresult(
             processresult, geom_thematic, reference_union, diff_metric
         )
-
         diffs[rel_dist] = diff
     return diffs
 
