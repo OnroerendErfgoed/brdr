@@ -143,6 +143,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -206,7 +210,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#tools" id="toc-tools" class="nav-link" data-scroll-target="#tools">Tools</a>
   <ul class="collapse">
   <li><a href="#thematic-reference" id="toc-thematic-reference" class="nav-link" data-scroll-target="#thematic-reference"><code>thematic</code> / <code>reference</code></a></li>
+  <li><a href="#crs" id="toc-crs" class="nav-link" data-scroll-target="#crs"><code>crs</code></a></li>
   <li><a href="#config-overrides" id="toc-config-overrides" class="nav-link" data-scroll-target="#config-overrides">Config overrides</a></li>
+  <li><a href="#output-options" id="toc-output-options" class="nav-link" data-scroll-target="#output-options">Output options</a></li>
   <li><a href="#response-shape-and-size-limits" id="toc-response-shape-and-size-limits" class="nav-link" data-scroll-target="#response-shape-and-size-limits">Response shape and size limits</a></li>
   </ul></li>
   <li><a href="#errors" id="toc-errors" class="nav-link" data-scroll-target="#errors">Errors</a></li>
@@ -273,7 +279,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td><code>predict_alignment</code></td>
 <td><code>Aligner.predict</code></td>
-<td>You don’t yet know which distance to use; detect stable candidates.</td>
+<td>You don’t yet know which distance to use; returns the stable candidates (<code>result_type="processresults"</code> for every distance).</td>
 </tr>
 <tr class="odd">
 <td><code>evaluate_alignment</code></td>
@@ -311,6 +317,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>Call <code>list_reference_sources</code> if you (or the model) are unsure which prefix to use.</p>
 </section>
+<section id="crs" class="level3">
+<h3 class="anchored" data-anchor-id="crs"><code>crs</code></h3>
+<p><code>align_geometry</code>, <code>predict_alignment</code> and <code>evaluate_alignment</code> require <code>crs</code>: the CRS of the input data, e.g.&nbsp;<code>"EPSG:3812"</code> (Belgian Lambert 2008) or <code>"EPSG:31370"</code> (Belgian Lambert72). There is no default and brdr does not reproject. <code>actualize_grb</code> is GRB-specific and defaults to <code>"EPSG:3812"</code>.</p>
+</section>
 <section id="config-overrides" class="level3">
 <h3 class="anchored" data-anchor-id="config-overrides">Config overrides</h3>
 <p><code>align_geometry</code>/<code>predict_alignment</code>/<code>evaluate_alignment</code> accept optional <code>processor_config</code>/<code>aligner_config</code> objects – the same fields as the CLI’s <code>--config</code> YAML file (see the <a href="./parameter-cookbook.html">Parameter Guide</a>), passed inline instead of as a file:</p>
@@ -318,22 +328,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"thematic"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"..."</span><span class="fu">:</span> <span class="st">"..."</span> <span class="fu">},</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"reference"</span><span class="fu">:</span> <span class="st">"grb:ADP"</span><span class="fu">,</span></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"relevant_distances"</span><span class="fu">:</span> <span class="ot">[</span><span class="dv">1</span><span class="ot">,</span> <span class="dv">2</span><span class="ot">]</span><span class="fu">,</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"processor_config"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"od_strategy"</span><span class="fu">:</span> <span class="st">"EXCLUDE"</span> <span class="fu">}</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Call <code>describe_config</code> to get every available field, its type, default and description without reading the source.</p>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"crs"</span><span class="fu">:</span> <span class="st">"EPSG:3812"</span><span class="fu">,</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"processor_config"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"od_strategy"</span><span class="fu">:</span> <span class="st">"EXCLUDE"</span> <span class="fu">}</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Call <code>describe_config</code> to get every available field, its type, default and description without reading the source. An unknown field (e.g.&nbsp;a typo) is reported as an error.</p>
+</section>
+<section id="output-options" class="level3">
+<h3 class="anchored" data-anchor-id="output-options">Output options</h3>
+<ul>
+<li><code>attributes</code> (default <code>true</code>): keep the original thematic attributes.</li>
+<li><code>metadata</code> (default <code>false</code>): add the alignment metadata (<code>brdr_metadata</code>).</li>
+<li><code>predict_alignment</code> only: <code>result_type</code> – <code>predictions</code> (default, the stable candidates with <code>brdr_prediction_score</code>/<code>brdr_stability</code>) or <code>processresults</code> (the result of every distance).</li>
+</ul>
+<p>Every parameter is described in the tool’s JSON schema, and parameters with a fixed set of values (<code>processor</code>, <code>prediction_strategy</code>, <code>full_reference_strategy</code>, <code>result_type</code>, <code>include</code>) list them as an enum.</p>
 </section>
 <section id="response-shape-and-size-limits" class="level3">
 <h3 class="anchored" data-anchor-id="response-shape-and-size-limits">Response shape and size limits</h3>
 <p><code>align_geometry</code>/<code>predict_alignment</code>/<code>evaluate_alignment</code>/<code>actualize_grb</code> all return:</p>
 <pre class="jsonc"><code>{
-  "summary": { "...": "a few small, quick-to-read stats" },
+  "summary": {
+    "thematic_feature_count": 1,
+    "relevant_distances": [1.0, 2.0],
+    "result_count": 2,
+    "remarks": { "...": "count per ProcessRemark" },
+    "evaluations": { "...": "count per Evaluation (evaluate_alignment only)" }
+  },
   "geojson": {
     "result": { "type": "FeatureCollection", "...": "..." },
     "result_diff_plus": { "...": "..." },
     "result_diff_min": { "...": "..." }
   }
 }</code></pre>
-<p>By default only <code>result</code>/<code>result_diff_plus</code>/<code>result_diff_min</code> are included (pass <code>include</code> with a list of keys – also <code>result_diff</code>, <code>result_relevant_intersection</code>, <code>result_relevant_diff</code> – to get more), and each <code>FeatureCollection</code> is capped at <code>max_features</code> features (default 200) since MCP messages aren’t meant to carry huge payloads; a truncated response is flagged under <code>geojson._truncated</code>.</p>
+<p>By default only <code>result</code>/<code>result_diff_plus</code>/<code>result_diff_min</code> are included (pass <code>include</code> with a list of keys – also <code>result_diff</code>, <code>result_relevant_intersection</code>, <code>result_relevant_diff</code> – to get more), and each <code>FeatureCollection</code> is capped at <code>max_features</code> features (default 200) since MCP messages aren’t meant to carry huge payloads; a truncated response is flagged under <code>geojson._truncated</code>. The <code>actualize_grb</code> summary has <code>feature_count</code> and a count per <code>Evaluation</code> label.</p>
 </section>
 </section>
 <section id="errors" class="level2">

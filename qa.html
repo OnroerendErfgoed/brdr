@@ -108,6 +108,10 @@ ul.task-list li input[type="checkbox"] {
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -215,8 +219,8 @@ ul.task-list li input[type="checkbox"] {
 <section id="does-brdr-support-multiple-coordinate-systems-crs" class="level2">
 <h2 class="anchored" data-anchor-id="does-brdr-support-multiple-coordinate-systems-crs">Does <code>brdr</code> support multiple coordinate systems (CRS)?</h2>
 <ul>
-<li>Short answer: yes.</li>
-<li>Long answer: you can choose the CRS when creating the <code>Aligner</code>. Use a projected CRS with meter units. Input data must be available in that CRS. On-the-fly loaders try to request/download that CRS; if unsupported by the source service, loading fails with an error.</li>
+<li>Short answer: yes, but you always choose it yourself: <code>Aligner(crs=...)</code> is required.</li>
+<li>Long answer: there is no default CRS, and brdr never reprojects. Use a projected CRS with meter units (e.g.&nbsp;<code>EPSG:3812</code> or <code>EPSG:31370</code> in Belgium); all input data must be in that CRS. On-the-fly loaders request the data in that CRS; if the source service doesn’t support it, loading fails with an error. See <a href="./data-guide.html">Data In &amp; Out</a>.</li>
 </ul>
 </section>
 <section id="which-geometry-types-are-supported" class="level2">
@@ -238,7 +242,7 @@ ul.task-list li input[type="checkbox"] {
 <li><code>TopologyProcessor</code> is experimental and focuses on preserving shared topology between neighboring thematic features.</li>
 </ul></li>
 </ul>
-<p>Recommendation: for polygon-to-polygon use cases, start with <code>DieussaertGeometryProcessor</code>. Move to <code>NetworkGeometryProcessor</code> when generic/mixed geometry behavior is required.</p>
+<p>Recommendation: start with the default <code>AlignerGeometryProcessor</code>. For polygon-to-polygon use cases where speed matters, <code>DieussaertGeometryProcessor</code> can be used directly. See the <a href="./processor-selection.html">Processor Guide</a>.</p>
 </section>
 <section id="does-brdr-support-3d-or-mz-coordinates" class="level2">
 <h2 class="anchored" data-anchor-id="does-brdr-support-3d-or-mz-coordinates">Does <code>brdr</code> support 3D or M/Z coordinates?</h2>
@@ -329,7 +333,20 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>processor intermediate output was unusable (e.g.&nbsp;invalid/empty/type mismatch path); <code>brdr</code> returned empty geometry.</li>
 </ul></li>
+<li><code>CHANGED_AMOUNT_GEOMETRIES</code>:
+<ul>
+<li>the resulting (multi)geometry has a different number of parts than the original.</li>
+</ul></li>
+<li><code>MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED</code>:
+<ul>
+<li><code>evaluate</code> found several predictions and could not choose one; the original geometry is returned.</li>
+</ul></li>
+<li><code>NOT_EVALUATED_ORIGINAL_RETURNED</code>:
+<ul>
+<li>the feature was not evaluated (e.g.&nbsp;not in <code>thematic_ids</code>, or no prediction); the original geometry is returned.</li>
+</ul></li>
 </ul>
+<p>A feature whose processing fails (e.g.&nbsp;larger than <code>ProcessorConfig.area_limit</code>) gets a warning and no result (<code>None</code>) in <code>process</code>, and <code>Evaluation.TO_CHECK_NO_PREDICTION</code> with the original geometry in <code>evaluate</code>.</p>
 
 
 </section>

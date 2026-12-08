@@ -143,6 +143,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -228,7 +232,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="prerequisites">Prerequisites</h2>
 <ol type="1">
 <li>Use a projected CRS with meter units.</li>
-<li>Ensure thematic and reference data are in the same CRS.</li>
+<li>Always pass the CRS of your data to the <code>Aligner</code> (<code>Aligner(crs=...)</code>, there is no default). Thematic and reference data must be in that CRS: brdr does not reproject. See <a href="./data-guide.html">Data In &amp; Out</a>.</li>
 <li>Start with a small subset of features before scaling.</li>
 </ol>
 </section>
@@ -302,8 +306,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><code>process(...)</code>, <code>predict(...)</code>, and <code>evaluate(...)</code> accept an optional <code>processing_area</code> geometry, useful when only part of a dataset (e.g.&nbsp;one project area) should be touched.</p>
 <ul>
 <li>Default: <code>None</code> (fully backward compatible, the whole geometry is processed).</li>
-<li>When set: only the intersecting part of each thematic geometry is processed; the rest is kept unchanged and merged back into the final result.</li>
-<li>Reference preselection still uses a buffered search area around the scoped part, so nearby boundaries just outside the scope can still influence snapping/alignment inside the scope without changing geometry outside it.</li>
+<li>When set: only the part of each thematic geometry inside the area changes; the rest is kept unchanged. Inside the area the result matches what a full run gives there: the processor works on the area plus a context band, with the reference polygons that cross the area boundary taken whole, and the result is clipped back to the area.</li>
+<li>Lines are reconnected at the area boundary: where the aligned part and the original part don’t meet, their ends are joined (moved together when closer than <code>correction_distance</code>, otherwise with a short connector along the area boundary). Aligned fragments that run from boundary to boundary without connecting to the original line are dropped.</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> shapely.geometry <span class="im">import</span> box</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -353,7 +357,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">None</span></span>
 <span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(descriptor<span class="op">=</span>NoopDescriptor())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(crs<span class="op">=</span><span class="st">"EPSG:31370"</span>, descriptor<span class="op">=</span>NoopDescriptor())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="topology-note" class="level3">
 <h3 class="anchored" data-anchor-id="topology-note">Topology note</h3>

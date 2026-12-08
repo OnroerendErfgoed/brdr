@@ -146,6 +146,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -280,9 +284,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>processing_area=None</code>: default behavior (full geometry processing).</li>
 <li><code>processing_area=&lt;geometry&gt;</code>:
 <ul>
-<li>inside scope: normal alignment</li>
-<li>outside scope: unchanged, then reattached to final output</li>
-<li>aligned output is clipped back to the scope before merging</li>
+<li>inside the area: the same result as a full run gives there</li>
+<li>outside the area: unchanged</li>
+<li>lines are reconnected at the area boundary</li>
 </ul></li>
 </ul>
 </section>

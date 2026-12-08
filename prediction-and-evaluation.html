@@ -143,6 +143,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link active" href="./prediction-and-evaluation.html" aria-current="page"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -204,6 +208,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#the-idea-in-one-picture" id="toc-the-idea-in-one-picture" class="nav-link" data-scroll-target="#the-idea-in-one-picture">The idea in one picture</a></li>
   <li><a href="#see-it-for-yourself" id="toc-see-it-for-yourself" class="nav-link" data-scroll-target="#see-it-for-yourself">See it for yourself</a></li>
   <li><a href="#predict...-get-the-candidates" id="toc-predict...-get-the-candidates" class="nav-link" data-scroll-target="#predict...-get-the-candidates"><code>predict(...)</code>: get the candidates</a></li>
+  <li><a href="#lines-how-stability-is-measured" id="toc-lines-how-stability-is-measured" class="nav-link" data-scroll-target="#lines-how-stability-is-measured">Lines: how stability is measured</a></li>
   <li><a href="#evaluate...-get-a-qa-ready-verdict" id="toc-evaluate...-get-a-qa-ready-verdict" class="nav-link" data-scroll-target="#evaluate...-get-a-qa-ready-verdict"><code>evaluate(...)</code>: get a QA-ready verdict</a>
   <ul class="collapse">
   <li><a href="#reading-an-evaluation-label" id="toc-reading-an-evaluation-label" class="nav-link" data-scroll-target="#reading-an-evaluation-label">Reading an <code>Evaluation</code> label</a></li>
@@ -244,19 +249,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    DictLoader({<span class="st">"t1"</span>: geom_from_wkt(<span class="st">"POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))"</span>)})</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>aligner.load_reference_data(</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    DictLoader(</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>        {<span class="st">"r1"</span>: geom_from_wkt(<span class="st">"POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))"</span>)},</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        is_reference<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    DictLoader({<span class="st">"r1"</span>: geom_from_wkt(<span class="st">"POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))"</span>)})</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>distances <span class="op">=</span> <span class="bu">list</span>(np.arange(<span class="dv">0</span>, <span class="fl">3.1</span>, <span class="fl">0.1</span>).<span class="bu">round</span>(<span class="dv">2</span>))</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.predict(relevant_distances<span class="op">=</span>distances)</span>
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>distances <span class="op">=</span> <span class="bu">list</span>(np.arange(<span class="dv">0</span>, <span class="fl">3.1</span>, <span class="fl">0.1</span>).<span class="bu">round</span>(<span class="dv">2</span>))</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.predict(relevant_distances<span class="op">=</span>distances)</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>predictions <span class="op">=</span> result.get_results(aligner<span class="op">=</span>aligner, result_type<span class="op">=</span>AlignerResultType.PREDICTIONS)</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> distance, candidate <span class="kw">in</span> <span class="bu">sorted</span>(predictions[<span class="st">"t1"</span>].items()):</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    score <span class="op">=</span> candidate[<span class="st">"properties"</span>][<span class="st">"brdr_prediction_score"</span>]</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"relevant_distance=</span><span class="sc">{</span>distance<span class="sc">:&gt;4}</span><span class="ss">  prediction_score=</span><span class="sc">{</span>score<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>predictions <span class="op">=</span> result.get_results(aligner<span class="op">=</span>aligner, result_type<span class="op">=</span>AlignerResultType.PREDICTIONS)</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> distance, candidate <span class="kw">in</span> <span class="bu">sorted</span>(predictions[<span class="st">"t1"</span>].items()):</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    score <span class="op">=</span> candidate[<span class="st">"properties"</span>][<span class="st">"brdr_prediction_score"</span>]</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"relevant_distance=</span><span class="sc">{</span>distance<span class="sc">:&gt;4}</span><span class="ss">  prediction_score=</span><span class="sc">{</span>score<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <pre class="text"><code>relevant_distance= 0.0  prediction_score=22.5
 relevant_distance= 1.1  prediction_score=32.5
 relevant_distance= 2.5  prediction_score=37.5</code></pre>
@@ -272,26 +274,42 @@ relevant_distance= 2.5  prediction_score=37.5</code></pre>
 </ul>
 <p>This is the right tool when <strong>you</strong> (a person, or a reviewing step) will look at the candidates and pick one, or when you simply don’t know a reasonable <code>relevant_distance</code> for a new dataset yet.</p>
 </section>
+<section id="lines-how-stability-is-measured" class="level2">
+<h2 class="anchored" data-anchor-id="lines-how-stability-is-measured">Lines: how stability is measured</h2>
+<p>For polygons the change metric compares each result with the original (<code>AlignerConfig.diff_metric</code>, by default the symmetrical area change). For lines that does not work well: the network-based alignment gives a slightly different line for every <code>relevant_distance</code> (clip points and connectors move with the distance), even when it follows exactly the same route, so a metric against the original hardly ever stays flat.</p>
+<p>Lines therefore use <code>DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES</code> by default: it compares the results of the different distances <strong>with each other</strong> – each result with the first result of the current plateau – and only counts the length that lies more than <code>AlignerConfig.line_stability_tolerance</code> (default <code>0.5</code> m) away. A plateau means “the aligned line stays the same (within the tolerance)”, so the same route gives one long plateau and one candidate.</p>
+<p>The tolerance is a distance between geometries, not a step in <code>relevant_distance</code>: a plateau lasts as long as the line stays within the tolerance of the start of the plateau, however many distances that spans. A larger tolerance merges alternatives that lie closer together than the tolerance; a smaller one makes the plateaus more sensitive to the small per-distance variations of the network processor. Because each result is compared with the start of the plateau, gradual drift (e.g.&nbsp;an end point that moves a little with every distance) still ends the plateau once it exceeds the tolerance.</p>
+<p>One-off outliers are ignored: when the result of a single distance deviates (for example because no network path was found there and the input line was returned) while the next distance is back on the plateau, the plateau goes on. The outlier itself is marked as not stable (<code>brdr_stability = False</code>) and is never proposed. Two or more deviating distances in a row are a real change. An outlier can only be recognised when a later distance returns to the plateau, so with a single requested distance (plus the extra distance <code>predict</code> adds) a deviating result is simply not stable.</p>
+<p>The difference graph for lines (<code>plot_difference_by_relevant_distance</code> with <code>get_difference_metrics_for_thematic_data</code>) shows this measure: a staircase of the cumulative change since the first distance, flat where the aligned line stays the same, and never going down.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.configs <span class="im">import</span> AlignerConfig</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.configs <span class="im">import</span> ProcessorConfig</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.processor <span class="im">import</span> NetworkGeometryProcessor</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>config <span class="op">=</span> AlignerConfig(line_stability_tolerance<span class="op">=</span><span class="fl">0.3</span>)  <span class="co"># stricter for precise data</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(crs<span class="op">=</span><span class="st">"EPSG:31370"</span>, config<span class="op">=</span>config, processor<span class="op">=</span>NetworkGeometryProcessor(ProcessorConfig()))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>An explicitly configured <em>length</em> metric (e.g. <code>DiffMetric.LENGTH_ADDED_AND_REMOVED</code>) is still used for lines; area-based metrics, which are meaningless for lines, are replaced by <code>LINE_CHANGE_BETWEEN_DISTANCES</code>.</p>
+</section>
 <section id="evaluate...-get-a-qa-ready-verdict" class="level2">
 <h2 class="anchored" data-anchor-id="evaluate...-get-a-qa-ready-verdict"><code>evaluate(...)</code>: get a QA-ready verdict</h2>
 <p><code>evaluate(...)</code> runs the same stability detection, then <strong>classifies</strong> the result so a pipeline can decide automatically whether to trust it:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.enums <span class="im">import</span> AlignerResultType</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.evaluate(relevant_distances<span class="op">=</span>distances)</span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>evaluated <span class="op">=</span> result.get_results(aligner<span class="op">=</span>aligner, result_type<span class="op">=</span>AlignerResultType.EVALUATED_PREDICTIONS)</span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> distance, candidate <span class="kw">in</span> <span class="bu">sorted</span>(evaluated[<span class="st">"t1"</span>].items()):</span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    props <span class="op">=</span> candidate[<span class="st">"properties"</span>]</span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(distance, props[<span class="st">"brdr_evaluation"</span>], props[<span class="st">"brdr_prediction_score"</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.enums <span class="im">import</span> AlignerResultType</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.evaluate(relevant_distances<span class="op">=</span>distances)</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>evaluated <span class="op">=</span> result.get_results(aligner<span class="op">=</span>aligner, result_type<span class="op">=</span>AlignerResultType.EVALUATED_PREDICTIONS)</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> distance, candidate <span class="kw">in</span> <span class="bu">sorted</span>(evaluated[<span class="st">"t1"</span>].items()):</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    props <span class="op">=</span> candidate[<span class="st">"properties"</span>]</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(distance, props[<span class="st">"brdr_evaluation"</span>], props[<span class="st">"brdr_prediction_score"</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <pre class="text"><code>0.0 Evaluation.TO_CHECK_PREDICTION_MULTI 22.5
 1.1 Evaluation.TO_CHECK_PREDICTION_MULTI 32.5
 2.5 Evaluation.TO_CHECK_PREDICTION_MULTI_FULL 37.5</code></pre>
 <p>Here all three plateaus are still genuinely separate candidates (<code>TO_CHECK_*</code> – a person should pick one), because nothing in the input disambiguates them. Two parameters change that behavior:</p>
 <ul>
 <li><p><code>max_predictions=1, multi_to_best_prediction=True</code>: collapse to a single best-scoring candidate instead of returning every plateau. The label still tells you whether that pick was confident or just the best of a crowded field:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.evaluate(</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    relevant_distances<span class="op">=</span>distances, max_predictions<span class="op">=</span><span class="dv">1</span>, multi_to_best_prediction<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># -&gt; {2.5: TO_CHECK_PREDICTION_MULTI_FULL, score 37.5}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.evaluate(</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    relevant_distances<span class="op">=</span>distances, max_predictions<span class="op">=</span><span class="dv">1</span>, multi_to_best_prediction<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co"># -&gt; {2.5: TO_CHECK_PREDICTION_MULTI_FULL, score 37.5}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
 <li><p><code>full_reference_strategy</code>: prefer candidates whose shape is <em>fully</em> explained by reference geometry (as opposed to partially open-domain) – useful when a “fully-reference-backed” match is inherently more trustworthy for your data.</p></li>
 </ul>
 <section id="reading-an-evaluation-label" class="level3">

@@ -75,6 +75,35 @@ ul.task-list li input[type="checkbox"] {
   }
 }</script>
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 </head>
 
@@ -106,6 +135,10 @@ ul.task-list li input[type="checkbox"] {
   <li class="nav-item">
     <a class="nav-link" href="./getting-started.html"> 
 <span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
@@ -170,12 +203,18 @@ ul.task-list li input[type="checkbox"] {
   <li><a href="#profile_performance" id="toc-profile_performance" class="nav-link" data-scroll-target="#profile_performance"><code>profile_performance</code></a></li>
   <li><a href="#correction_distance" id="toc-correction_distance" class="nav-link" data-scroll-target="#correction_distance"><code>correction_distance</code></a></li>
   <li><a href="#mitre_limit" id="toc-mitre_limit" class="nav-link" data-scroll-target="#mitre_limit"><code>mitre_limit</code></a></li>
+  <li><a href="#diff_metric-and-line_stability_tolerance" id="toc-diff_metric-and-line_stability_tolerance" class="nav-link" data-scroll-target="#diff_metric-and-line_stability_tolerance"><code>diff_metric</code> and <code>line_stability_tolerance</code></a></li>
   <li><a href="#snap_strategy" id="toc-snap_strategy" class="nav-link" data-scroll-target="#snap_strategy"><code>snap_strategy</code></a></li>
   <li><a href="#od_strategy-open-domain" id="toc-od_strategy-open-domain" class="nav-link" data-scroll-target="#od_strategy-open-domain"><code>od_strategy</code> (Open Domain)</a></li>
   <li><a href="#processing_area" id="toc-processing_area" class="nav-link" data-scroll-target="#processing_area"><code>processing_area</code></a></li>
   <li><a href="#directed-network-parameters" id="toc-directed-network-parameters" class="nav-link" data-scroll-target="#directed-network-parameters">Directed network parameters</a></li>
   <li><a href="#tuning-workflow" id="toc-tuning-workflow" class="nav-link" data-scroll-target="#tuning-workflow">Tuning workflow</a></li>
   <li><a href="#performance-notes" id="toc-performance-notes" class="nav-link" data-scroll-target="#performance-notes">Performance notes</a></li>
+  <li><a href="#all-parameters" id="toc-all-parameters" class="nav-link" data-scroll-target="#all-parameters">All parameters</a>
+  <ul class="collapse">
+  <li><a href="#processorconfig-processor-in-the-yaml-file" id="toc-processorconfig-processor-in-the-yaml-file" class="nav-link" data-scroll-target="#processorconfig-processor-in-the-yaml-file"><code>ProcessorConfig</code> (<code>processor:</code> in the YAML file)</a></li>
+  <li><a href="#alignerconfig-aligner-in-the-yaml-file" id="toc-alignerconfig-aligner-in-the-yaml-file" class="nav-link" data-scroll-target="#alignerconfig-aligner-in-the-yaml-file"><code>AlignerConfig</code> (<code>aligner:</code> in the YAML file)</a></li>
+  </ul></li>
   <li><a href="#related" id="toc-related" class="nav-link" data-scroll-target="#related">Related</a></li>
   </ul></li>
   </ul>
@@ -211,7 +250,8 @@ ul.task-list li input[type="checkbox"] {
 <section id="correction_distance" class="level2">
 <h2 class="anchored" data-anchor-id="correction_distance"><code>correction_distance</code></h2>
 <ul>
-<li>Meaning: technical cleanup tolerance used in post-processing.</li>
+<li>Location: <code>AlignerConfig(correction_distance=...)</code>, default <code>0.01</code> (m).</li>
+<li>Meaning: small technical tolerance used to clean up results (removing slivers and noise with a negative/positive buffer) and in geometric comparisons. It is not the alignment distance (that is the relevant distance).</li>
 <li>Keep this small relative to your data resolution.</li>
 <li>If too large, small valid features may be over-smoothed.</li>
 </ul>
@@ -219,14 +259,24 @@ ul.task-list li input[type="checkbox"] {
 <section id="mitre_limit" class="level2">
 <h2 class="anchored" data-anchor-id="mitre_limit"><code>mitre_limit</code></h2>
 <ul>
+<li>Location: <code>AlignerConfig(mitre_limit=...)</code>, default <code>10</code>.</li>
 <li>Meaning: controls corner behavior in buffer operations.</li>
 <li>Higher values keep sharper corners; lower values reduce spikes.</li>
+</ul>
+</section>
+<section id="diff_metric-and-line_stability_tolerance" class="level2">
+<h2 class="anchored" data-anchor-id="diff_metric-and-line_stability_tolerance"><code>diff_metric</code> and <code>line_stability_tolerance</code></h2>
+<ul>
+<li>Location: <code>AlignerConfig(diff_metric=..., line_stability_tolerance=...)</code>.</li>
+<li><code>diff_metric</code> (default <code>SYMMETRICAL_AREA_CHANGE</code>): how <code>predict</code>/<code>evaluate</code> measure the change of the result over the relevant distances, to find the stable stretches. It applies to polygons; lines use <code>LINE_CHANGE_BETWEEN_DISTANCES</code> unless a length metric is set, and points always use <code>TOTAL_DISTANCE</code>.</li>
+<li><code>line_stability_tolerance</code> (default <code>0.5</code> m): for lines, a result counts as unchanged while it stays within this distance of the first result of the current stable stretch. See <a href="./prediction-and-evaluation.html#lines-how-stability-is-measured">Predict &amp; Evaluate</a>.</li>
 </ul>
 </section>
 <section id="snap_strategy" class="level2">
 <h2 class="anchored" data-anchor-id="snap_strategy"><code>snap_strategy</code></h2>
 <ul>
-<li>Meaning: controls vertex/edge preference in snapping workflows.</li>
+<li>Location: <code>ProcessorConfig(snap_strategy=...)</code>, default <code>PREFER_VERTICES</code>.</li>
+<li>Meaning: controls vertex/edge preference in snapping workflows: <code>ONLY_VERTICES</code>, <code>PREFER_VERTICES</code>, <code>PREFER_ENDS_AND_ANGLES</code> or <code>NO_PREFERENCE</code>.</li>
 <li>Use strict vertex-based modes when reference vertices are authoritative.</li>
 <li>Use no-preference mode when edge proximity is equally valid.</li>
 </ul>
@@ -234,13 +284,15 @@ ul.task-list li input[type="checkbox"] {
 <section id="od_strategy-open-domain" class="level2">
 <h2 class="anchored" data-anchor-id="od_strategy-open-domain"><code>od_strategy</code> (Open Domain)</h2>
 <ul>
+<li>Location: <code>ProcessorConfig(od_strategy=...)</code>, default <code>SNAP_ALL_SIDE</code>.</li>
 <li>Meaning: defines behavior where no <strong>polygon reference coverage</strong> exists.</li>
 <li>Practical note: when the reference dataset has only lines/points and no polygonal coverage, open-domain strategy effects are intentionally limited.</li>
 <li>Choose explicitly based on business semantics:
 <ul>
-<li>keep as-is</li>
-<li>exclude</li>
-<li>snap to virtual/reference boundaries</li>
+<li><code>EXCLUDE</code>: leave the open domain out of the result</li>
+<li><code>AS_IS</code>: keep the open-domain part unchanged</li>
+<li><code>SNAP_INNER_SIDE</code>, <code>SNAP_ALL_SIDE</code>: align the open-domain part to the reference boundaries (inner side only, or all sides)</li>
+<li><code>SNAP_PREFER_VERTICES</code>, <code>SNAP_PREFER_ENDS_AND_ANGLES</code>, <code>SNAP_NO_PREFERENCE</code>, <code>SNAP_ONLY_VERTICES</code>: snap the open-domain part with the matching snap strategy</li>
 </ul></li>
 </ul>
 </section>
@@ -252,10 +304,10 @@ ul.task-list li input[type="checkbox"] {
 <li>Default: <code>None</code> (no scope limitation; existing behavior).</li>
 <li>Behavior:
 <ul>
-<li>inside scope: processed/aligned result is committed</li>
-<li>outside scope: original geometry is reattached unchanged</li>
+<li>inside the area: the aligned result, equal to what a full run gives there (the processor sees the area plus a context band, with the reference polygons crossing the area boundary taken whole)</li>
+<li>outside the area: the original geometry, unchanged</li>
+<li>lines: reconnected at the area boundary (ends moved together within <code>correction_distance</code>, otherwise a short connector along the boundary)</li>
 </ul></li>
-<li>Practical note: reference candidate preselection is buffered around the scoped geometry part, so reference boundaries just outside the scope can still affect the aligned result inside the scope. The committed result is clipped back to <code>processing_area</code>, so those nearby boundaries do not introduce out-of-scope geometry changes.</li>
 </ul>
 </section>
 <section id="directed-network-parameters" class="level2">
@@ -289,10 +341,212 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="performance-notes">Performance notes</h2>
 <ul>
 <li><code>brdr</code> reuses reference candidates per thematic geometry across multiple relevant distances.</li>
-<li>When <code>processing_area</code> is used, preselection runs around the scoped geometry part (plus distance buffer), reducing unnecessary reference checks for out-of-scope regions while preserving the original geometry outside the scope.</li>
+<li>When <code>processing_area</code> is used, the processor queries the references for the area plus its context band itself (no preselection per geometry).</li>
 <li><code>evaluate(...)</code> includes caching for repeated observation comparisons on identical predicted geometries.</li>
 <li>These optimizations are transparent; no extra configuration is needed besides optional profiling.</li>
 </ul>
+</section>
+<section id="all-parameters" class="level2">
+<h2 class="anchored" data-anchor-id="all-parameters">All parameters</h2>
+<p>Generated from the docstrings of <code>brdr.configs</code>; <code>brdr config show</code> prints the same list, and <code>brdr config init</code> writes it as a commented YAML file.</p>
+<section id="processorconfig-processor-in-the-yaml-file" class="level3">
+<h3 class="anchored" data-anchor-id="processorconfig-processor-in-the-yaml-file"><code>ProcessorConfig</code> (<code>processor:</code> in the YAML file)</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>multi_as_single_modus</code></td>
+<td><code>True</code></td>
+<td>Modus to handle multipolygons. If True, input multipolygons are split into single polygons for processing and merged back afterward. If False, multipolygons are processed as a single unit.</td>
+</tr>
+<tr class="even">
+<td><code>max_outer_buffer</code></td>
+<td><code>50</code></td>
+<td>Buffer size used to define the outer processing band around thematic geometry.</td>
+</tr>
+<tr class="odd">
+<td><code>od_strategy</code></td>
+<td><code>'SNAP_ALL_SIDE'</code></td>
+<td>The strategy used to determine how to handle information outside the reference polygons (Open Domain). For datasets without polygonal reference coverage (only lines/points), open-domain effects are limited.</td>
+</tr>
+<tr class="even">
+<td><code>threshold_overlap_percentage</code></td>
+<td><code>50</code></td>
+<td>Threshold (%) to determine if a reference polygon should be included when no relevant intersections or differences exist. If set to -1, the original border is returned in such cases.</td>
+</tr>
+<tr class="odd">
+<td><code>threshold_exclusion_area</code></td>
+<td><code>0</code></td>
+<td>Area in square meters (<span class="math inline">\(m^2\)</span>) below which candidate reference polygons are excluded from processing.</td>
+</tr>
+<tr class="even">
+<td><code>threshold_exclusion_percentage</code></td>
+<td><code>0</code></td>
+<td>Overlap percentage below which candidate reference polygons are excluded.</td>
+</tr>
+<tr class="odd">
+<td><code>threshold_inclusion_percentage</code></td>
+<td><code>100</code></td>
+<td>Percentage threshold above which a reference polygon is automatically included in the alignment process.</td>
+</tr>
+<tr class="even">
+<td><code>buffer_multiplication_factor</code></td>
+<td><code>1.01</code></td>
+<td>Factor used to buffer thematic objects when searching for reference borders (buffer = factor * relevant_distance).</td>
+</tr>
+<tr class="odd">
+<td><code>threshold_circle_ratio</code></td>
+<td><code>0.98</code></td>
+<td>Threshold to exclude circular geometries based on the Polsby-Popper algorithm (where 1.0 is a perfect circle).</td>
+</tr>
+<tr class="even">
+<td><code>snap_strategy</code></td>
+<td><code>'PREFER_VERTICES'</code></td>
+<td>The primary strategy used for snapping geometry vertices to the reference. When alignment is done by ‘SnapGeometryProcessor’, This strategy will be applied</td>
+</tr>
+<tr class="odd">
+<td><code>snap_max_segment_length</code></td>
+<td><code>2</code></td>
+<td>The maximum segment length allowed during the snapping process. When alignment is done by ‘SnapGeometryProcessor’, the input geometry (line, linear ring,…) will be split up by default in parts of max X meter</td>
+</tr>
+<tr class="even">
+<td><code>angle_threshold_degrees</code></td>
+<td><code>120.0</code></td>
+<td>Angle threshold used by <code>SnapStrategy.PREFER_ENDS_AND_ANGLES</code>. Vertices with an interior angle smaller than or equal to this threshold are considered angle-priority vertices.</td>
+</tr>
+<tr class="odd">
+<td><code>max_anchor_distance</code></td>
+<td><code>100.0</code></td>
+<td>Maximum spacing (meters) for periodic anchor points on long, mostly straight thematic lines in AnchorGeometryProcessor.</td>
+</tr>
+<tr class="even">
+<td><code>network_use_directed_graph</code></td>
+<td><code>False</code></td>
+<td>If True, the NetworkGeometryProcessor builds a directed graph and can enforce one-way constraints from reference feature attributes.</td>
+</tr>
+<tr class="odd">
+<td><code>network_graph_backend</code></td>
+<td><code>'auto'</code></td>
+<td>Graph backend for path searches in network-style processing: “auto”, “rustworkx” or “networkx”. “auto” uses <code>rustworkx</code> when it is installed and falls back to <code>networkx</code> otherwise (e.g.&nbsp;in WebAssembly/Pyodide). An explicit “rustworkx” that is not installed also falls back to <code>networkx</code>, with a warning. Both backends give the same results.</td>
+</tr>
+<tr class="even">
+<td><code>network_oneway_field</code></td>
+<td><code>'oneway'</code></td>
+<td>Attribute name used on reference features to indicate one-way behavior.</td>
+</tr>
+<tr class="odd">
+<td><code>network_oneway_forward_values</code></td>
+<td><code>('yes', '1', 'true', 'forward')</code></td>
+<td>Case-insensitive values interpreted as one-way in feature line direction.</td>
+</tr>
+<tr class="even">
+<td><code>network_oneway_reverse_values</code></td>
+<td><code>('-1', 'reverse', 'backward')</code></td>
+<td>Case-insensitive values interpreted as one-way against feature line direction.</td>
+</tr>
+<tr class="odd">
+<td><code>network_allow_connector_edges_when_directed</code></td>
+<td><code>True</code></td>
+<td>If True, synthetic connector edges remain enabled in directed mode.</td>
+</tr>
+<tr class="even">
+<td><code>network_directed_connector_penalty_factor</code></td>
+<td><code>10.0</code></td>
+<td>Multiplier applied to connector edge lengths in directed mode.</td>
+</tr>
+<tr class="odd">
+<td><code>partial_snapping</code></td>
+<td><code>False</code></td>
+<td>Whether to allow snapping of individual segments rather than the entire geometry.</td>
+</tr>
+<tr class="even">
+<td><code>partial_snap_strategy</code></td>
+<td><code>'PREFER_VERTICES'</code></td>
+<td>The strategy used specifically for partial snapping operations. When snapping of partial geometries (geom_x) is executed, This strategy will be applied.</td>
+</tr>
+<tr class="odd">
+<td><code>partial_snap_max_segment_length</code></td>
+<td><code>2</code></td>
+<td>The maximum segment length allowed during partial snapping. When real snapping of vertices is used, the input geometry will be split up by default in parts of max X meter</td>
+</tr>
+<tr class="even">
+<td><code>area_limit</code></td>
+<td><code>None</code></td>
+<td>Maximum area (m²) of a thematic geometry. A larger geometry is not processed: a warning is logged and its result is None (in <code>evaluate</code> it gets <code>Evaluation.TO_CHECK_NO_PREDICTION</code>).</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="alignerconfig-aligner-in-the-yaml-file" class="level3">
+<h3 class="anchored" data-anchor-id="alignerconfig-aligner-in-the-yaml-file"><code>AlignerConfig</code> (<code>aligner:</code> in the YAML file)</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>correction_distance</code></td>
+<td><code>0.01</code></td>
+<td>Small technical tolerance (m) used to clean up results (removing slivers and noise with a negative/positive buffer) and in geometric comparisons. Not the alignment distance (that is the relevant distance).</td>
+</tr>
+<tr class="even">
+<td><code>diff_metric</code></td>
+<td><code>'SYMMETRICAL_AREA_CHANGE'</code></td>
+<td>The metric used in <code>predict</code>/<code>evaluate</code> to measure the difference between the original geometry and the result at each relevant distance. Applies to polygons; lines use <code>DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES</code> unless a length metric is set, and points always use <code>DiffMetric.TOTAL_DISTANCE</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>mitre_limit</code></td>
+<td><code>10</code></td>
+<td>The miter ratio limit for buffering. Controls the maximum length of join corners to prevent spikes in sharp angles. Corners exceeding this ratio are beveled.</td>
+</tr>
+<tr class="even">
+<td><code>max_workers</code></td>
+<td><code>None</code></td>
+<td>The maximum number of parallel worker threads. If None, Python’s default for a thread pool is used; -1 processes serially (no threads).</td>
+</tr>
+<tr class="odd">
+<td><code>log_metadata</code></td>
+<td><code>False</code></td>
+<td>If True, detailed metadata about the alignment process will be added to ProcessResult</td>
+</tr>
+<tr class="even">
+<td><code>add_observations</code></td>
+<td><code>False</code></td>
+<td>If True, observations of the resulting geometry are added to metadata.</td>
+</tr>
+<tr class="odd">
+<td><code>profile_performance</code></td>
+<td><code>False</code></td>
+<td>If True, collect lightweight runtime metrics during processing.</td>
+</tr>
+<tr class="even">
+<td><code>line_stability_tolerance</code></td>
+<td><code>0.5</code></td>
+<td>Tolerance (in CRS units) used to detect stable predictions for lines (<code>DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES</code>): each result is compared with the first result of the current stable stretch, and counts as unchanged while it stays within this distance of it.</td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 <section id="related" class="level2">
 <h2 class="anchored" data-anchor-id="related">Related</h2>

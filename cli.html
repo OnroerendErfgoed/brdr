@@ -143,6 +143,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -242,21 +246,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--thematic</span> thematic.geojson <span class="dt">\</span></span>
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--reference</span> geojson:reference.geojson <span class="dt">\</span></span>
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--relevant-distances</span> 1,2,5 <span class="dt">\</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> output/</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Align against the live Flemish GRB reference (needs network access)</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="ex">brdr</span> align <span class="dt">\</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>  <span class="at">--thematic</span> thematic.geojson <span class="dt">\</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">--reference</span> grb:ADP <span class="dt">\</span></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">--relevant-distances</span> 1,2,5 <span class="dt">\</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> output/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Each run prints a small JSON summary (feature count, the distances processed, and a count per <code>ProcessRemark</code>) in addition to writing the full result as GeoJSON (default) or GeoPackage (<code>--format gpkg</code>) files. <code>actualize-grb</code> prints a feature count and a count per <code>Evaluation</code> label instead, matching its evaluated-predictions-only output.</p>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--crs</span> EPSG:3812 <span class="dt">\</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> output/</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Align against the live Flemish GRB reference (needs network access)</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="ex">brdr</span> align <span class="dt">\</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">--thematic</span> thematic.geojson <span class="dt">\</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">--reference</span> grb:ADP <span class="dt">\</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>  <span class="at">--relevant-distances</span> 1,2,5 <span class="dt">\</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>  <span class="at">--crs</span> EPSG:3812 <span class="dt">\</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> output/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Each run prints a small JSON summary (feature count, the distances processed, the number of results, a count per <code>ProcessRemark</code> and, for <code>evaluate</code>, a count per <code>Evaluation</code> label) in addition to writing the full result as GeoJSON (default, one file per result geometry: <code>align_result.geojson</code>, <code>align_result_diff.geojson</code>, …) or GeoPackage (<code>--format gpkg</code>: one file, one layer per result geometry). <code>actualize-grb</code> prints a feature count and a count per <code>Evaluation</code> label.</p>
+<p>The output keeps the original thematic attributes (<code>--no-attributes</code> to leave them out); <code>--metadata</code> adds the alignment metadata (<code>brdr_metadata</code>). Errors such as a missing file, an unknown reference source or a failing web service are reported as a short <code>Error: ...</code> message (exit code 1).</p>
 </section>
 <section id="commands" class="level2">
 <h2 class="anchored" data-anchor-id="commands">Commands</h2>
 <section id="brdr-align" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-align"><code>brdr align</code></h3>
-<p>Runs <code>Aligner.process(...)</code> across one or more relevant distances. Key options:</p>
+<p>Runs <code>Aligner.process(...)</code> across one or more relevant distances and exports the result of every distance. Options:</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 50%">
@@ -282,16 +289,40 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Comma-separated distances in meters, e.g.&nbsp;<code>1,2,5</code>.</td>
 </tr>
 <tr class="even">
+<td><code>--crs</code></td>
+<td><strong>Required.</strong> CRS of the input data, e.g.&nbsp;<code>EPSG:3812</code> (Lambert 2008) or <code>EPSG:31370</code> (Lambert72). No reprojection is done.</td>
+</tr>
+<tr class="odd">
 <td><code>--thematic-ids</code></td>
 <td>Comma-separated thematic ids to process (default: all).</td>
 </tr>
+<tr class="even">
+<td><code>--id-property</code></td>
+<td>Thematic GeoJSON property with the feature id (default <code>id</code>).</td>
+</tr>
 <tr class="odd">
+<td><code>--reference-id-property</code></td>
+<td>Reference GeoJSON property with the feature id (default <code>id</code>; ignored by sources with their own id, e.g.&nbsp;GRB).</td>
+</tr>
+<tr class="even">
 <td><code>--processor</code></td>
 <td>Processor class to use, see below (default <code>aligner</code>).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--config</code></td>
 <td>YAML file with <code>processor</code>/<code>aligner</code> sections (see <code>brdr config init</code>).</td>
+</tr>
+<tr class="even">
+<td><code>--partition</code></td>
+<td>Grid cell size (m) used to split the area into separate requests to web-service reference sources (default <code>1000</code>).</td>
+</tr>
+<tr class="odd">
+<td><code>--attributes/--no-attributes</code></td>
+<td>Keep the original thematic attributes in the output (default: keep).</td>
+</tr>
+<tr class="even">
+<td><code>--metadata</code></td>
+<td>Add the alignment metadata (<code>brdr_metadata</code>) to the output.</td>
 </tr>
 <tr class="odd">
 <td><code>--output</code> / <code>-o</code></td>
@@ -299,22 +330,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><code>--format</code></td>
-<td><code>geojson</code> (default, one file per result type) or <code>gpkg</code> (one file, one layer per result type).</td>
-</tr>
-<tr class="odd">
-<td><code>--result-type</code></td>
-<td>Which <code>AlignerResultType</code> to export (default <code>processresults</code>).</td>
+<td><code>geojson</code> (default, one file per result geometry) or <code>gpkg</code> (one file, one layer per result geometry).</td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="brdr-predict" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-predict"><code>brdr predict</code></h3>
-<p>Runs <code>Aligner.predict(...)</code> instead of <code>process(...)</code>: analyzes stability across a distance series and assigns a prediction score, rather than just aligning at the given distance(s). <code>--relevant-distances</code> is optional here; omitting it uses <code>Aligner.predict</code>’s own 0.0-3.0m/0.1m default range. Otherwise accepts the same <code>--thematic</code>/<code>--reference</code>/<code>--thematic-ids</code>/ <code>--processor</code>/<code>--config</code> options as <code>align</code>, and always exports <code>processresults</code>.</p>
+<p>Runs <code>Aligner.predict(...)</code> instead of <code>process(...)</code>: aligns over a range of distances and keeps the results that stay stable, each with a prediction score (<code>brdr_prediction_score</code>, <code>brdr_stability</code>). <code>--relevant-distances</code> is optional here; omitting it uses 0.0-3.0 m in 0.1 m steps. Accepts the same options as <code>align</code>, plus <code>--result-type</code>: <code>predictions</code> (default, only the stable candidates) or <code>processresults</code> (the result of every distance).</p>
 </section>
 <section id="brdr-evaluate" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-evaluate"><code>brdr evaluate</code></h3>
-<p>Runs <code>Aligner.evaluate(...)</code>, exporting <code>evaluated_predictions</code>. Accepts the same <code>--thematic</code>/<code>--reference</code>/<code>--thematic-ids</code>/<code>--processor</code>/<code>--config</code> options as <code>align</code>/<code>predict</code>, plus:</p>
+<p>Runs <code>Aligner.evaluate(...)</code>, exporting <code>evaluated_predictions</code>: every candidate gets an evaluation label (<code>brdr_evaluation</code>). Accepts the same options as <code>align</code>, plus:</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 50%">
@@ -337,17 +364,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-<p><code>--relevant-distances</code> is optional here too; omitting it uses <code>Aligner.evaluate</code>’s own 0.0-3.0m default range.</p>
+<p><code>--relevant-distances</code> is optional here too; omitting it uses 0.0-3.0 m in 0.1 m steps.</p>
 </section>
 <section id="brdr-actualize-grb" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-actualize-grb"><code>brdr actualize-grb</code></h3>
-<p>Wraps <code>brdr.be.grb.grb.update_featurecollection_to_actual_grb</code> — re-evaluates a previous brdr result (a thematic GeoJSON carrying its alignment observation, e.g.&nbsp;the output of <code>align</code>/<code>evaluate</code> with <code>--add-metadata</code>-style enrichment) against the <em>current</em> Flemish GRB, to detect and realign features affected by reference updates since the last run:</p>
+<p>Wraps <code>brdr.be.grb.grb.update_featurecollection_to_actual_grb</code>: re-evaluates a previous brdr result against the <em>current</em> Flemish GRB, to detect and realign the features affected by GRB updates since their last alignment. The input is a GeoJSON whose features carry their alignment observation (with its <code>last_version_date</code>) in <code>--metadata-field</code>. Only the features affected by GRB changes since the earliest of those dates are re-evaluated; when a feature has no date, all features are.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">brdr</span> actualize-grb <span class="dt">\</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--thematic</span> previous_result.geojson <span class="dt">\</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--grb-type</span> ADP <span class="dt">\</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--metadata-field</span> brdr_metadata <span class="dt">\</span></span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> output/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Key options: <code>--grb-type</code> (default <code>ADP</code>), <code>--metadata-field</code> (the attribute holding the existing alignment observation), <code>--max-distance</code> (search range in meters, default <code>2.0</code>), <code>--prediction-strategy</code>, <code>--full-reference-strategy</code>, <code>--attributes/--no-attributes</code>. Needs network access to the GRB service.</p>
+<p>Options: <code>--grb-type</code> (default <code>ADP</code>), <code>--metadata-field</code> (the attribute holding the existing alignment observation, default <code>brdr_metadata</code>), <code>--max-distance</code> (search range in meters, default <code>2.0</code>), <code>--prediction-strategy</code>, <code>--full-reference-strategy</code>, <code>--crs</code> (default <code>EPSG:3812</code>; use <code>EPSG:31370</code> for Lambert72 data), <code>--id-property</code>, <code>--id-theme-fieldname</code>, <code>--attributes/--no-attributes</code>, <code>--max-workers</code>, <code>--output</code> and <code>--format</code>. Needs network access to the GRB service.</p>
 </section>
 <section id="brdr-sources" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-sources"><code>brdr sources</code></h3>
@@ -360,7 +387,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>nl-brk:&lt;TYPE&gt;</code> — a live Dutch BRK (kadastrale kaart) collection, e.g. <code>nl-brk:perceel</code>.</li>
 <li><code>osm:&lt;preset&gt;</code> — live OpenStreetMap features via a built-in preset: <code>buildings</code>, <code>landuse</code> or <code>streets</code>.</li>
 </ul>
-<p>All of these except <code>geojson:</code> require network access, and the spatial extent is derived from the thematic data (which must be resolved first). This list mirrors every reference kind the <a href="https://github.com/OnroerendErfgoed/brdrQ">brdrQ QGIS plugin</a> offers. A WFS or OGC API Features endpoint, or custom OSM tags, are still fully usable from Python (<code>brdr.loader</code>/<code>brdr.osm</code>, or <code>reference_kwargs={"osm_tags": {...}}</code> on <code>brdr.ops.resolve_reference_loader</code>) — see <a href="./how-to.html">How-to Recipes</a> — they are just not yet wrapped as a <code>--reference</code> prefix.</p>
+<p>All of these except <code>geojson:</code> require network access, and the spatial extent is derived from the thematic data. <code>grb:</code> and <code>grb-fiscal:</code> only work with <code>--crs EPSG:31370</code> or <code>EPSG:3812</code>. This list mirrors every reference kind the <a href="https://github.com/OnroerendErfgoed/brdrQ">brdrQ QGIS plugin</a> offers. A WFS or OGC API Features endpoint, or custom OSM tags, are still fully usable from Python (<code>brdr.loader</code>/<code>brdr.osm</code>, or <code>reference_kwargs={"osm_tags": {...}}</code> on <code>brdr.ops.resolve_reference_loader</code>) — see <a href="./how-to.html">How-to Recipes</a> — they are just not yet wrapped as a <code>--reference</code> prefix.</p>
 </section>
 <section id="processor-selection---processor" class="level3">
 <h3 class="anchored" data-anchor-id="processor-selection---processor">Processor selection (<code>--processor</code>)</h3>
@@ -374,7 +401,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># ...or just print every field, its default and description to the terminal</span></span>
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="ex">brdr</span> config show</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Edit the generated file and pass it to <code>align</code>/<code>evaluate</code> with <code>--config my-config.yaml</code>. Enum fields (e.g.&nbsp;<code>od_strategy</code>) are written and read by their member name (e.g.&nbsp;<code>SNAP_ALL_SIDE</code>), matching <code>brdr.enums</code>.</p>
+<p>Edit the generated file and pass it to <code>align</code>/<code>predict</code>/<code>evaluate</code> with <code>--config my-config.yaml</code>. Enum fields (e.g.&nbsp;<code>od_strategy</code>) are written and read by their member name (e.g.&nbsp;<code>SNAP_ALL_SIDE</code>), matching <code>brdr.enums</code>. An unknown field or section (e.g.&nbsp;a typo) is reported as an error.</p>
 </section>
 </section>
 <section id="using-the-same-operations-from-python" class="level2">
@@ -386,9 +413,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="st">"thematic.geojson"</span>,</span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">"geojson:reference.geojson"</span>,</span>
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    relevant_distances<span class="op">=</span>[<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">5</span>],</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>run.save(<span class="st">"output/"</span>)</span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(run.summarize())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    crs<span class="op">=</span><span class="st">"EPSG:3812"</span>,</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>run.save(<span class="st">"output/"</span>)</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(run.summarize())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>run_prediction</code>/<code>run_evaluation</code> mirror <code>predict</code>/<code>evaluate</code> the same way, and <code>run_grb_actualisation</code>/<code>summarize_grb_actualisation</code> mirror <code>actualize-grb</code> (returning a plain GeoJSON <code>dict</code> rather than an <code>AlignmentRun</code>, since the underlying brdr function builds its own <code>Aligner</code> internally).</p>
 
 

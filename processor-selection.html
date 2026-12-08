@@ -108,6 +108,10 @@ ul.task-list li input[type="checkbox"] {
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -169,8 +173,8 @@ ul.task-list li input[type="checkbox"] {
   <li><a href="#summary-table" id="toc-summary-table" class="nav-link" data-scroll-target="#summary-table">Summary table</a></li>
   <li><a href="#practical-recommendation" id="toc-practical-recommendation" class="nav-link" data-scroll-target="#practical-recommendation">Practical recommendation</a></li>
   <li><a href="#directed-routing-behavior" id="toc-directed-routing-behavior" class="nav-link" data-scroll-target="#directed-routing-behavior">Directed routing behavior</a></li>
-  <li><a href="#related" id="toc-related" class="nav-link" data-scroll-target="#related">Related</a></li>
   <li><a href="#note-on-descriptor" id="toc-note-on-descriptor" class="nav-link" data-scroll-target="#note-on-descriptor">Note on Descriptor</a></li>
+  <li><a href="#related" id="toc-related" class="nav-link" data-scroll-target="#related">Related</a></li>
   </ul></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/processor-selection.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
@@ -237,7 +241,7 @@ ul.task-list li input[type="checkbox"] {
 <td>Line workflows where route should follow thematic anchor points</td>
 <td>Slower</td>
 <td>Point/Line (+ polygon via delegation)</td>
-<td>Anchor-guided routing: start/end + angle anchors + periodic anchors; supports directed/one-way parameters; can route over full reference lines after local anchor match</td>
+<td>Anchor-guided routing: start/end + angle anchors + periodic anchors; supports directed/one-way parameters; can route over the wider nearby reference network after a local anchor match</td>
 </tr>
 <tr class="even">
 <td><code>DirectedAnchorGeometryProcessor</code></td>
@@ -292,16 +296,16 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 </ul>
 </section>
+<section id="note-on-descriptor" class="level2">
+<h2 class="anchored" data-anchor-id="note-on-descriptor">Note on Descriptor</h2>
+<p>Besides processor selection, <code>Aligner</code> also has a descriptor strategy. The default <code>AlignerDescriptor</code> builds the <code>observations</code> and <code>metadata</code> output fields for each <code>ProcessResult</code>. This is independent from processor selection and can be replaced separately.</p>
+</section>
 <section id="related" class="level2">
 <h2 class="anchored" data-anchor-id="related">Related</h2>
 <ul>
 <li><a href="./parameter-cookbook.html">Parameter Guide</a></li>
 <li><a href="./qa.html">Q&amp;A</a></li>
 </ul>
-</section>
-<section id="note-on-descriptor" class="level2">
-<h2 class="anchored" data-anchor-id="note-on-descriptor">Note on Descriptor</h2>
-<p>Besides processor selection, <code>Aligner</code> also has a descriptor strategy. The default <code>AlignerDescriptor</code> builds the <code>observations</code> and <code>metadata</code> output fields for each <code>ProcessResult</code>. This is independent from processor selection and can be replaced separately.</p>
 
 
 </section>

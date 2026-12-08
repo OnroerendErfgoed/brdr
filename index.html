@@ -146,6 +146,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Getting Started</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
@@ -235,6 +239,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><a href="./getting-started.html">Getting started</a></li>
 <li><a href="./prediction-and-evaluation.html">Predict &amp; evaluate stable alignments</a></li>
 <li><a href="./how-to.html">How-to recipes</a></li>
+<li><a href="./data-guide.html">Data in &amp; out</a></li>
 <li><a href="./cli.html">Command-line interface</a></li>
 <li><a href="./mcp.html">MCP server</a></li>
 <li><a href="./processor-selection.html">Processor selection</a></li>
@@ -300,8 +305,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="installation" class="level2">
 <h2 class="anchored" data-anchor-id="installation">Installation</h2>
-<p>Install from PyPI:</p>
+<p>Install from PyPI (Python 3.11 to 3.15):</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install brdr</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional extras: <code>viz</code> (matplotlib/Pillow for the visualisation functions), <code>parquet</code> (pyarrow for Parquet export), <code>cli</code> and <code>mcp</code> (see below).</p>
 <p>An optional command-line interface is available via the <code>cli</code> extra (<code>pip install brdr[cli]</code>); see the <a href="./cli.html">CLI documentation</a>.</p>
 <p>An optional <a href="https://modelcontextprotocol.io">MCP</a> server (so Claude Desktop/Code or any other MCP client can align, predict and evaluate geometries directly) is available via the <code>mcp</code> extra (<code>pip install brdr[mcp]</code>); see the <a href="./mcp.html">MCP documentation</a>.</p>
 </section>
