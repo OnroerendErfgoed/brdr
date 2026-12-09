@@ -610,3 +610,28 @@
 - Tests: pagination and HTTP failure tests; mocked loader/GRB/BE/OSM tests
   now run in the PR fast lane; `hatch test` installs the optional extras so
   CLI, MCP and export tests no longer skip.
+
+# 0.19.0 (unreleased)
+
+- **Performance, Snap:** where a segment enters the tolerance zone, only the
+  reference parts near the segment are buffered instead of the complete
+  reference border or all reference vertices. About 6x faster `process`
+  and 8x faster `predict` with the SnapGeometryProcessor on the Leuven test
+  data; also speeds up the open-domain `SNAP_*` strategies.
+- **Snap, behaviour:** the point where a segment enters the tolerance zone
+  lies at exactly the tolerance from the reference, so floating-point noise
+  decided whether it snapped. It now always snaps (margin of 0.01 mm). This
+  makes results stable, but borderline cases can differ from 0.18.x (e.g. a
+  prediction found at a neighbouring relevant distance).
+- **Performance, Network:** the reference lines near a feature are buffered
+  per part and merged, instead of as one geometry (identical results;
+  about 1.5-1.9x faster for the NetworkGeometryProcessor and for lines with
+  the default AlignerGeometryProcessor).
+- **Performance, Dieussaert:** the overlays of a feature with each reference
+  parcel (intersection, difference, prepared test) are computed once and
+  reused for all relevant distances when the feature's outer geometry is the
+  same, which is almost always the case (identical results; about 12% faster
+  `process`/`predict` for polygons).
+- Composite processors (`AlignerGeometryProcessor`, `AnchorGeometryProcessor`,
+  `TopologyProcessor`) reuse their Dieussaert/Network delegate instead of
+  creating a new one per call, so the delegate's caches are kept.

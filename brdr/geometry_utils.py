@@ -1222,6 +1222,41 @@ def _get_ref_objects(reference):
     return ref_border, ref_borders, ref_coords
 
 
+# mitre_limit of buffer_pos as used for the snap buffers
+_SNAP_BUFFER_MITRE_LIMIT = 5
+# Extra tolerance (m) for snapping a point constructed on the edge of the
+# tolerance zone, so that it always snaps (0.01 mm).
+_SNAP_EDGE_MARGIN = 1e-5
+
+
+def _buffer_parts_near(line, parts, tree, tolerance, reach):
+    """
+    Buffer (as `buffer_pos`) the parts of a reference that lie within `reach`
+    of `line`.
+
+    The buffer of a collection is the union of the buffers of its parts, and
+    the buffer of a part can only reach `line` when the part lies within
+    `reach` of it (the buffer distance, or the mitre-limit distance for
+    lines). Intersected with `line`, the result therefore equals that of
+    buffering the complete reference, at a cost that depends only on the
+    parts near the line.
+    """
+    if tree is None or len(parts) == 0:
+        return Polygon()
+    # small margin against floating-point noise in the distance test
+    idx = tree.query(line, predicate="dwithin", distance=reach * 1.01 + 1e-9)
+    if len(idx) == 0:
+        return Polygon()
+    near = [parts[int(i)] for i in np.sort(idx)]
+    if all(g.geom_type == "Point" for g in near):
+        geom = MultiPoint(near)
+    elif all(g.geom_type == "LineString" for g in near):
+        geom = MultiLineString(near)
+    else:
+        geom = GeometryCollection(near)
+    return buffer_pos(geom, tolerance, _SNAP_BUFFER_MITRE_LIMIT)
+
+
 def _get_snapped_coordinates(
     coords: List[Tuple[float, float]],
     ref_border: LineString,
@@ -1265,9 +1300,10 @@ def _get_snapped_coordinates(
 
     coordinates = []
 
-    # 1. Lazy references for mixed-case handling
-    ref_buffered_main = None
-    ref_coords_buffered = None
+    # 1. Lazy spatial index on the parts of the reference border, for the
+    # mixed case (only built when needed)
+    border_parts = None
+    border_parts_tree = None
 
     # Initialize Spatial Index (STRtree) for log(N) vertex lookups
     ref_vertices_objs = [Point(c) for c in ref_coords]
@@ -1331,16 +1367,25 @@ def _get_snapped_coordinates(
             # Mixed scenario: one point is snapped, the other is not
             line = LineString([p_start, p_end])
 
-            # Select the appropriate pre-buffered geometry
+            # Buffer only the reference parts near this segment: identical
+            # to buffering the whole reference where it meets the segment,
+            # but independent of the size of the reference.
             if ref_vertices_start or ref_vertices_end:
-                if ref_coords_buffered is None:
-                    ref_coords_multipoint = MultiPoint(ref_coords)
-                    ref_coords_buffered = buffer_pos(ref_coords_multipoint, tolerance)
-                curr_ref_buffered = ref_coords_buffered
+                curr_ref_buffered = _buffer_parts_near(
+                    line, ref_vertices_objs, tree, tolerance, tolerance
+                )
             else:
-                if ref_buffered_main is None:
-                    ref_buffered_main = buffer_pos(ref_border, tolerance)
-                curr_ref_buffered = ref_buffered_main
+                if border_parts is None:
+                    border_parts = get_parts(ref_border)
+                    border_parts_tree = STRtree(border_parts)
+                curr_ref_buffered = _buffer_parts_near(
+                    line,
+                    border_parts,
+                    border_parts_tree,
+                    tolerance,
+                    # a mitre join reaches up to mitre_limit x the distance
+                    _SNAP_BUFFER_MITRE_LIMIT * tolerance,
+                )
             intersected_line = safe_intersection(line, curr_ref_buffered)
 
             if (
@@ -1354,13 +1399,16 @@ def _get_snapped_coordinates(
                 p_mid = last if first == p_start else first if last == p_end else None
 
                 if p_mid:
+                    # p_mid lies on the edge of the tolerance zone, at
+                    # exactly `tolerance` from the reference: without a
+                    # margin, floating-point noise decides whether it snaps.
                     p_mid_snapped, _, _ = _get_snapped_point(
                         p_mid,
                         ref_border,
                         tree,
                         ref_vertices_objs,
                         snap_strategy,
-                        tolerance,
+                        tolerance + _SNAP_EDGE_MARGIN,
                         end_vertices=end_vertices,
                         angle_vertices=angle_vertices,
                     )

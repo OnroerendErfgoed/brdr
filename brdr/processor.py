@@ -1,6 +1,8 @@
+import threading
 import time
 from abc import ABC
 from abc import abstractmethod
+from collections import OrderedDict
 from dataclasses import replace
 from typing import List, Any
 
@@ -9,6 +11,7 @@ from shapely import MultiLineString
 from shapely import MultiPolygon
 from shapely import Point
 from shapely import Polygon
+from shapely import buffer as shapely_buffer
 from shapely import get_parts
 from shapely import line_merge
 from shapely import normalize
@@ -90,6 +93,28 @@ def _to_multi_network_fast(geom):
     return to_multi(safe_unary_union(geom))
 
 
+def _buffer_parts(geom, distance, mitre_limit=5):
+    """
+    `buffer_pos` of a multi-part geometry, computed per part and then merged.
+
+    The buffer of a collection is the union of the buffers of its parts, so
+    the result is the same; for many small parts (the noded reference lines
+    of the network processor) this is several times faster than one buffer.
+    """
+    parts = get_parts(geom)
+    if len(parts) <= 1:
+        return buffer_pos(geom, distance, mitre_limit)
+    return safe_unary_union(
+        list(
+            shapely_buffer(parts, distance, join_style="mitre", mitre_limit=mitre_limit)
+        )
+    )
+
+
+# key of the prepared outer geometry in a reference overlay cache
+_PREPARED_OUTER = object()
+
+
 class BaseProcessor(ABC):
     """
     Abstract base class for geometric alignment processors.
@@ -123,6 +148,24 @@ class BaseProcessor(ABC):
         self.logger = Logger(feedback)
         self.config = config
         self._polygonal_reference_union_cache = None
+        self._delegates = {}
+
+    def _delegate(self, processor_class):
+        """
+        A reused instance of a processor this one delegates to, so that its
+        caches survive between calls. Recreated when this processor's config
+        or feedback was replaced.
+        """
+        delegates = self.__dict__.setdefault("_delegates", {})
+        delegate = delegates.get(processor_class)
+        if (
+            delegate is None
+            or delegate.config is not self.config
+            or delegate.feedback is not self.feedback
+        ):
+            delegate = processor_class(self.config, self.feedback)
+            delegates[processor_class] = delegate
+        return delegate
 
     @abstractmethod
     def process(
@@ -1311,6 +1354,47 @@ class DieussaertGeometryProcessor(BaseProcessor):
 
     processor_id = ProcessorID.DIEUSSAERT
 
+    # number of outer geometries (about: features being processed at the same
+    # time) whose reference overlays are kept
+    _OVERLAY_CACHE_SIZE = 64
+
+    def _reference_overlay_cache(self, input_geometry_outer) -> dict:
+        """
+        The cache of reference overlays for this exact outer geometry: maps
+        a reference id to [reference geometry, intersection, difference].
+        Keyed on the WKB so that the same geometry, recomputed for another
+        relevant distance, finds the entries again; bounded to the most
+        recently used geometries.
+        """
+        key = input_geometry_outer.wkb
+        with self._overlay_cache_lock:
+            caches = self._overlay_caches
+            cache = caches.get(key)
+            if cache is None:
+                cache = {}
+                caches[key] = cache
+                while len(caches) > self._OVERLAY_CACHE_SIZE:
+                    caches.popitem(last=False)
+            else:
+                caches.move_to_end(key)
+        return cache
+
+    def __init__(self, config: ProcessorConfig, feedback: Any = None):
+        super().__init__(config=config, feedback=feedback)
+        self._overlay_caches = OrderedDict()
+        self._overlay_cache_lock = threading.Lock()
+
+    def __getstate__(self):
+        # locks cannot be pickled or copied; the cache is rebuilt on demand
+        state = self.__dict__.copy()
+        state.pop("_overlay_cache_lock", None)
+        state["_overlay_caches"] = OrderedDict()
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._overlay_cache_lock = threading.Lock()
+
     def uses_reference_elements(self, geometry: BaseGeometry) -> bool:
         return False
 
@@ -1598,7 +1682,14 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 "processor.dieussaert.reference_query",
                 time.perf_counter() - t_query,
             )
-        prepared_input_outer = prep(ensure_valid(input_geometry_outer))
+        # Overlays of the outer geometry with each reference do not depend on
+        # the relevant distance when the outer geometry is the same (usually
+        # the case): reuse them between the calls for one feature.
+        overlay_cache = self._reference_overlay_cache(input_geometry_outer)
+        prepared_input_outer = overlay_cache.get(_PREPARED_OUTER)
+        if prepared_input_outer is None:
+            prepared_input_outer = prep(ensure_valid(input_geometry_outer))
+            overlay_cache[_PREPARED_OUTER] = prepared_input_outer
         # Only the reference features near this geometry matter: a local union is
         # equivalent within the search area and much cheaper than operating on
         # the union of the complete reference layer.
@@ -1648,19 +1739,29 @@ class DieussaertGeometryProcessor(BaseProcessor):
                     "AlignerGeometryProcessor or NetworkGeometryProcessor for "
                     "linear or point references."
                 )
-            # Cheap boolean pre-check before expensive intersection construction
-            try:
-                if not prepared_input_outer.intersects(geom_reference):
-                    continue
-            except Exception:
-                # Fallback for topology/runtime issues: robust but slightly slower.
-                if not safe_intersects(input_geometry_outer, geom_reference):
-                    continue
-            geom_intersection = safe_intersection(
-                outer_clipper.local(geom_reference), geom_reference
-            )
+            overlay = overlay_cache.get(key_ref)
+            if overlay is None or overlay[0] is not geom_reference:
+                overlay = [geom_reference, None, None]
+                # Cheap boolean pre-check before expensive intersection construction
+                try:
+                    intersects = prepared_input_outer.intersects(geom_reference)
+                except Exception:
+                    # Fallback for topology/runtime issues: robust but slightly slower.
+                    intersects = safe_intersects(input_geometry_outer, geom_reference)
+                if intersects:
+                    overlay[1] = safe_intersection(
+                        outer_clipper.local(geom_reference), geom_reference
+                    )
+                overlay_cache[key_ref] = overlay
+            geom_intersection = overlay[1]
             if geom_intersection is None or geom_intersection.is_empty:
                 continue
+
+            def _geom_difference(overlay=overlay):
+                if overlay[2] is None:
+                    overlay[2] = safe_difference(overlay[0], overlay[1])
+                return overlay[2]
+
             (
                 geom,
                 relevant_intersection,
@@ -1672,6 +1773,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 is_open_domain=False,
                 buffer_distance=buffer_distance,
                 mitre_limit=mitre_limit,
+                get_geom_difference=_geom_difference,
             )
             self._add_multi_polygons_from_geom_to_array(geom, preresult)
             self._add_multi_polygons_from_geom_to_array(
@@ -2008,6 +2110,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
         is_open_domain: bool,
         buffer_distance: float,
         mitre_limit: float,
+        get_geom_difference=None,
     ) -> tuple[BaseGeometry, BaseGeometry, BaseGeometry]:
         """
         Decides the resulting geometry for a specific intersection area.
@@ -2029,6 +2132,9 @@ class DieussaertGeometryProcessor(BaseProcessor):
             Buffer used to define "relevance".
         mitre_limit : float
             Mitre limit for buffering.
+        get_geom_difference : callable, optional
+            Returns ``geom_reference - geom_intersection`` (possibly cached);
+            computed here when not given.
 
         Returns
         -------
@@ -2070,7 +2176,10 @@ class DieussaertGeometryProcessor(BaseProcessor):
         ):
             return geom_reference, geom_reference, _empty_polygon()
 
-        geom_difference = safe_difference(geom_reference, geom_intersection)
+        if get_geom_difference is not None:
+            geom_difference = get_geom_difference()
+        else:
+            geom_difference = safe_difference(geom_reference, geom_intersection)
         geom_relevant_intersection = buffer_neg(
             geom_intersection,
             buffer_distance,
@@ -2548,7 +2657,7 @@ class NetworkGeometryProcessor(BaseProcessor):
         reference_intersection = _to_multi_network_fast(reference_intersection_raw)
         if reference_intersection.is_empty:
             return geom_to_process
-        reference_intersection_buffered = buffer_pos(
+        reference_intersection_buffered = _buffer_parts(
             reference_intersection, relevant_distance
         )
         thematic_difference_raw = safe_difference(
@@ -2698,9 +2807,7 @@ class AnchorGeometryProcessor(BaseProcessor):
         self, reference_data, geometry, max_relevant_distance, correction_distance
     ):
         if isinstance(geometry, (Polygon, MultiPolygon)):
-            return NetworkGeometryProcessor(
-                self.config, self.logger.feedback
-            ).preselect_reference_union(
+            return self._delegate(NetworkGeometryProcessor).preselect_reference_union(
                 reference_data, geometry, max_relevant_distance, correction_distance
             )
         return self.local_polygonal_reference_union(
@@ -2750,9 +2857,7 @@ class AnchorGeometryProcessor(BaseProcessor):
 
         if isinstance(input_geometry, (Polygon, MultiPolygon)):
             # Keep polygon handling consistent by delegating to the network processor.
-            processor = NetworkGeometryProcessor(
-                config=self.config, feedback=self.feedback
-            )
+            processor = self._delegate(NetworkGeometryProcessor)
             return processor.process(
                 input_geometry=input_geometry,
                 reference_data=reference_data,
@@ -3182,8 +3287,8 @@ class AlignerGeometryProcessor(BaseProcessor):
     ):
         # Polygons: as the Dieussaert processor; others: Network (polygonal).
         if isinstance(geometry, (Polygon, MultiPolygon)):
-            return DieussaertGeometryProcessor(
-                self.config, self.logger.feedback
+            return self._delegate(
+                DieussaertGeometryProcessor
             ).preselect_reference_union(
                 reference_data, geometry, max_relevant_distance, correction_distance
             )
@@ -3306,10 +3411,7 @@ class AlignerGeometryProcessor(BaseProcessor):
                 return union_process_result(process_result)
 
             try:
-                processor = DieussaertGeometryProcessor(
-                    self.config,
-                    self.logger.feedback,
-                )
+                processor = self._delegate(DieussaertGeometryProcessor)
                 t_dieussaert = time.perf_counter()
                 result = processor.process(
                     input_geometry=input_geometry,
@@ -3332,7 +3434,7 @@ class AlignerGeometryProcessor(BaseProcessor):
                 self.logger.feedback_debug(
                     f"Dieussaert processing failed with error: {str(e)}. Trying Network-based processing."
                 )
-        processor = NetworkGeometryProcessor(self.config, self.logger.feedback)
+        processor = self._delegate(NetworkGeometryProcessor)
         t_network = time.perf_counter()
         result = processor.process(
             input_geometry=input_geometry,
@@ -3496,7 +3598,7 @@ class TopologyProcessor(BaseProcessor):
 
         # Get all unique arcs that make up this feature
         arcs_to_process = flatten_iter(self.id_to_arcs[id_thematic])
-        processor = NetworkGeometryProcessor(config=self.config, feedback=self.feedback)
+        processor = self._delegate(NetworkGeometryProcessor)
         process_results = {}
         reference_signature = id(reference_data.features)
         config_signature = (config_fingerprint(self.config),)
