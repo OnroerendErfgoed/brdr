@@ -6,6 +6,7 @@ import os.path
 import tempfile
 import uuid
 import warnings
+import weakref
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, date
 from decimal import Decimal
@@ -57,6 +58,7 @@ from brdr.geometry_utils import normalize_geometry
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import ensure_valid_output, safe_unary_union
+from brdr.geometry_utils import LocalClipper
 from brdr.geometry_utils import to_crs
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
@@ -831,6 +833,37 @@ def resolve_diff_metric(
     return diff_metric
 
 
+# (weak reference to the reference union, LocalClipper of its 0.01 m
+# buffer): the last one used. One tuple assignment keeps it consistent when
+# threads share it; it is dropped when the union is garbage collected.
+_REFERENCE_UNION_BUFFER_CACHE = None
+
+
+def _clear_reference_union_buffer_cache(union_ref):
+    global _REFERENCE_UNION_BUFFER_CACHE
+    cached = _REFERENCE_UNION_BUFFER_CACHE
+    if cached is not None and cached[0] is union_ref:
+        _REFERENCE_UNION_BUFFER_CACHE = None
+
+
+def _buffered_reference_union(reference_union) -> LocalClipper:
+    """
+    The 0.01 m buffer of a reference union, for `DiffMetric.REFERENCE_USAGE`.
+
+    Computed once per union (by identity) instead of once per feature and
+    distance, and cut into local pieces, so that intersecting it with one
+    result does not cost time proportional to the whole reference layer.
+    """
+    global _REFERENCE_UNION_BUFFER_CACHE
+    cached = _REFERENCE_UNION_BUFFER_CACHE
+    if cached is not None and cached[0]() is reference_union:
+        return cached[1]
+    clipper = LocalClipper(buffer_pos(reference_union, 0.01))
+    union_ref = weakref.ref(reference_union, _clear_reference_union_buffer_cache)
+    _REFERENCE_UNION_BUFFER_CACHE = (union_ref, clipper)
+    return clipper
+
+
 def get_geometry_difference_metrics_from_processresults(
     dict_processresult: dict[float, ProcessResult],
     geom_thematic: BaseGeometry,
@@ -923,10 +956,10 @@ def get_geometry_difference_metrics_from_processresult(
         diff = diff_plus + diff_min
     elif diff_metric == DiffMetric.REFERENCE_USAGE:
         if not reference_union is None and not reference_union.is_empty:
-            reference_union_buffer = buffer_pos(reference_union, 0.01)
+            reference_union_buffer = _buffered_reference_union(reference_union)
             result_buffer = buffer_pos(result, 0.01)
             reference_usage_geom = safe_intersection(
-                result_buffer, reference_union_buffer
+                result_buffer, reference_union_buffer.local(result_buffer)
             )
         else:
             reference_usage_geom = None

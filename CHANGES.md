@@ -635,3 +635,7 @@
 - Composite processors (`AlignerGeometryProcessor`, `AnchorGeometryProcessor`,
   `TopologyProcessor`) reuse their Dieussaert/Network delegate instead of
   creating a new one per call, so the delegate's caches are kept.
+- **Performance, `DiffMetric.REFERENCE_USAGE`:** the buffer of the reference
+  union is computed once instead of per feature and distance, and only its
+  local piece is intersected with each result (identical values; `predict`
+  on 6 Leuven features 20 s -> 2.5 s).

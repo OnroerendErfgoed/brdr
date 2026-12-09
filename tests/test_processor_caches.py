@@ -105,3 +105,34 @@ def test_processor_with_cache_can_be_copied_and_pickled():
         assert _results(lambda: clone) == _results(
             lambda: AlignerGeometryProcessor(ProcessorConfig())
         )
+
+
+def test_reference_usage_metric_matches_full_buffer():
+    import gc
+
+    from brdr import utils
+    from brdr.enums import DiffMetric
+    from brdr.geometry_utils import buffer_pos
+    from brdr.geometry_utils import safe_intersection
+    from shapely import unary_union
+
+    reference_union = unary_union(list(REFERENCE.values()))
+    original = THEMATIC["a"]
+    for result in (box(0, 0, 10, 10), box(-1, -1, 4, 25), Polygon()):
+        expected = (
+            0
+            if result.is_empty
+            else safe_intersection(
+                buffer_pos(result, 0.01), buffer_pos(reference_union, 0.01)
+            ).area
+        )
+        diff = utils.get_geometry_difference_metrics_from_processresult(
+            {"result": result, "result_diff": result.symmetric_difference(original)},
+            original,
+            reference_union,
+            diff_metric=DiffMetric.REFERENCE_USAGE,
+        )
+        assert diff == round(expected, 1)  # the metric is rounded to 0.1
+    del reference_union
+    gc.collect()
+    assert utils._REFERENCE_UNION_BUFFER_CACHE is None
