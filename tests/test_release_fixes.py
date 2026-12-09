@@ -13,6 +13,7 @@ from brdr.loader import DictLoader
 from brdr.loader import GeoDataFrameLoader
 from brdr.processor import AlignerGeometryProcessor
 from brdr.utils import coverage_ratio
+from brdr.utils import write_featurecollection_to_geopackage
 
 
 def _aligner(max_workers):
@@ -80,3 +81,19 @@ def test_coverage_ratio_empty():
 def test_geodataframe_loader_requires_id_property():
     with pytest.raises(ValueError, match="id_property"):
         GeoDataFrameLoader(data=None)
+
+
+@pytest.mark.parametrize("with_crs", [True, False])
+def test_write_empty_featurecollection_to_geopackage(tmp_path, with_crs):
+    # E.g. a GRB update that finds no changes: an empty, readable layer.
+    import geopandas as gpd
+
+    fc = {"type": "FeatureCollection", "features": []}
+    if with_crs:
+        fc["crs"] = {"type": "name", "properties": {"name": "EPSG:31370"}}
+    path = tmp_path / "empty.gpkg"
+    write_featurecollection_to_geopackage(str(path), fc, layer_name="empty")
+    gdf = gpd.read_file(path, layer="empty")
+    assert len(gdf) == 0
+    assert gdf.geometry.name == "geometry"
+    assert (gdf.crs is not None) == with_crs

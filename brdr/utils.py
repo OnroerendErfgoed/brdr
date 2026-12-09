@@ -433,7 +433,12 @@ def write_featurecollection_to_geopackage(
 ):
     # 1. Change to GeoDataFrame
     crs_name = featurecollection.get("crs", {}).get("properties", {}).get("name")
-    gdf = gpd.GeoDataFrame.from_features(featurecollection, crs=crs_name)
+    if featurecollection.get("features"):
+        gdf = gpd.GeoDataFrame.from_features(featurecollection, crs=crs_name)
+    else:
+        # Without features geopandas creates no geometry column (and, depending
+        # on the version, fails on it): write an empty layer with one.
+        gdf = gpd.GeoDataFrame(geometry=gpd.GeoSeries([], crs=crs_name), crs=crs_name)
 
     if "geometry" in gdf.columns:
         id_field = next(

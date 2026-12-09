@@ -312,7 +312,7 @@
 - Fixed mock-test
 
 # 0.18.0
-
+! Not Backwards compatible !
 - ! No default CRS anymore: `Aligner(crs=...)` is required, so the CRS is always a
   conscious choice (e.g. `"EPSG:3812"` Belgian Lambert 2008 or `"EPSG:31370"`
   Belgian Lambert72). The same holds for the generic entry points:
@@ -391,10 +391,12 @@
     inner geometry (`brdr.geometry_utils.LocalClipper`, identical result)
     instead of the whole geometry, which kept this loop quadratic in the
     geometry size.
-- Open-domain snapping (SNAP_PREFER_* / SNAP_NO_PREFERENCE / SNAP_ONLY_VERTICES)
-  normalizes the snap reference first, so equidistant snap candidates are
-  chosen deterministically (independent of how the reference union was built).
-  In such tie cases results can differ marginally from earlier versions.
+- Open-domain snapping (SNAP_PREFER_* / SNAP_NO_PREFERENCE / SNAP_ONLY_VERTICES,
+  and the virtual reference of SNAP_ALL_SIDE) normalizes the snap reference
+  first, so equidistant snap candidates are chosen deterministically
+  (independent of how the reference union was built, or of the platform's
+  GEOS version). In such tie cases results can differ marginally from earlier
+  versions.
 - Predictions for lines: new `DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`, the
   default stability measure for lines in `predict`/`evaluate`. It compares the
   results of the relevant distances with each other (each result with the
@@ -426,6 +428,10 @@
 - `AlignerResult.export(crs=...)` raises a `ValueError` for file formats,
   where it was silently ignored (it only reprojects `format="gdf"`).
   `to_gdf` also accepts `include_metadata`, like the other exports.
+- `write_featurecollection_to_geopackage` (and GeoPackage output of the CLI)
+  writes an empty FeatureCollection, e.g. a GRB update without changes, as an
+  empty layer with a geometry column and CRS; depending on the geopandas
+  version this used to fail.
 - A missing feature identifier (`id_property` not in the data) raises
   `brdr.utils.MissingIdError`, a subclass of both `KeyError` (as before) and
   `ValueError`, so the CLI reports it as a short error message.
