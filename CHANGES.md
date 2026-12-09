@@ -582,3 +582,31 @@
     `to_geodataframe`. See the replacement table in `docs/export-guide.qmd`.
   - The CLI, MCP server, `brdr.ops`, `update_featurecollection_to_actual_grb`,
     all examples and the docs now use the new export API.
+
+# 0.18.1
+
+- **Logging:** brdr no longer attaches a stdout handler to its `BRDR` logger
+  at import time. Log output on stdout corrupted the MCP server's JSON-RPC
+  stream and could mix with CLI output. Warnings still appear on stderr
+  through Python's default handler; the CLI and MCP server log to stderr.
+  Scripts that want brdr's messages can call
+  `brdr.logger.configure_console_logging(level=...)`.
+- **Downloads:** `fetch_all_ogc_features` / `get_collection` now raise a
+  `RuntimeError` when a page cannot be retrieved, instead of silently
+  returning an incomplete reference layer. Pages are returned in order.
+- Fixed a crash (`AttributeError`) in cursor-based (`next` link) pagination
+  when no HTTP session was passed, e.g. from the GRB utilities.
+- A failed request is retried without `outputFormat` only on a client error
+  (4xx), no longer on server errors or rate limits.
+- `Aligner.process` validates `relevant_distances`: each must be a finite
+  number >= 0; they are processed sorted and without duplicates.
+- New `brdr.errors.BrdrConfigError` (a `ValueError`): a configuration that
+  cannot work for any feature, such as the Dieussaert processor with
+  linear references, now raises once instead of a warning and an empty
+  result per feature and distance.
+- `OpenDomainStrategy` is now a `str` enum like the other enums, so it
+  round-trips through JSON/YAML.
+- `evaluate(thematic_ids=...)`: faster lookup of the selected ids.
+- Tests: pagination and HTTP failure tests; mocked loader/GRB/BE/OSM tests
+  now run in the PR fast lane; `hatch test` installs the optional extras so
+  CLI, MCP and export tests no longer skip.

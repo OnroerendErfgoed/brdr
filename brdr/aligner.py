@@ -1,5 +1,7 @@
 import json
 import logging
+import math
+import numbers
 import os
 import threading
 import time
@@ -61,6 +63,7 @@ from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import safe_unary_union
 from brdr.geometry_utils import to_crs
 from brdr.loader import Loader
+from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
 from brdr.metadata import (
     get_metadata_observations_from_process_result as _get_metadata_observations_core,
@@ -983,6 +986,37 @@ def _reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
     return _reverse_metadata_observations_core(metadata)
 
 
+def _validate_relevant_distances(relevant_distances) -> list:
+    """Check the relevant distances and return them sorted and without duplicates.
+
+    Raises
+    ------
+    ValueError
+        If there are none, or one is not a finite number >= 0.
+    """
+    if relevant_distances is None or isinstance(relevant_distances, (str, bytes)):
+        raise ValueError("provide at least 1 relevant distance")
+    if isinstance(relevant_distances, numbers.Real):
+        relevant_distances = [relevant_distances]
+    relevant_distances = list(relevant_distances)
+    if len(relevant_distances) == 0:
+        raise ValueError("provide at least 1 relevant distance")
+    invalid = [
+        rd
+        for rd in relevant_distances
+        if isinstance(rd, bool)
+        or not isinstance(rd, numbers.Real)
+        or not math.isfinite(rd)
+        or rd < 0
+    ]
+    if invalid:
+        raise ValueError(
+            "relevant distances must be finite numbers >= 0 (in metres); "
+            f"invalid: {invalid!r}"
+        )
+    return sorted(dict.fromkeys(relevant_distances))
+
+
 class Aligner:
     """
     Compares and aligns thematic geospatial data against a set of reference data.
@@ -1222,7 +1256,8 @@ class Aligner:
         ----------
         relevant_distances : Iterable[float]
             A series of distances (in meters) to use for the alignment logic.
-            This parameter is mandatory.
+            This parameter is mandatory. Each must be a finite number >= 0;
+            they are processed sorted and without duplicates.
         thematic_ids : List[InputId], optional
             A specific list of IDs to process. If None, all thematic features
             currently loaded in the aligner will be processed.
@@ -1243,8 +1278,13 @@ class Aligner:
         Raises
         ------
         ValueError
-            If `relevant_distances` is None or empty.
+            If `relevant_distances` is None, empty or holds a value that is
+            not a finite number >= 0.
             If any provided `thematic_ids` are not found in the loaded thematic data.
+        BrdrConfigError
+            If the processor cannot work with this configuration or reference
+            data (e.g. the Dieussaert processor with linear references). A
+            subclass of ValueError, raised once instead of per feature.
 
         Notes
         -----
@@ -1267,11 +1307,7 @@ class Aligner:
         >>> aligner.process(relevant_distances=[0, 0.5, 1.0], max_workers=4)
         <brdr.aligner.AlignerResult object at ...>
         """
-        if relevant_distances is None:
-            raise ValueError("provide at least 1 relevant distance")
-        relevant_distances = list(relevant_distances)
-        if len(relevant_distances) == 0:
-            raise ValueError("provide at least 1 relevant distance")
+        relevant_distances = _validate_relevant_distances(relevant_distances)
         if thematic_ids is None:
             thematic_ids = self.thematic_data.features.keys()
         if any(
@@ -1453,6 +1489,8 @@ class Aligner:
                                 reference_elements_candidates,
                                 reference_union_candidates,
                             )
+                    except BrdrConfigError:
+                        raise
                     except ValueError as e:
                         process_failed(thematic_id, rd, e)
 
@@ -1467,6 +1505,11 @@ class Aligner:
                     key, rd = future_to_key[future]
                     try:
                         process_results[key][rd] = future.result()
+                    except BrdrConfigError:
+                        # Affects every feature: stop instead of one warning
+                        # per feature and distance.
+                        executor.shutdown(wait=True, cancel_futures=True)
+                        raise
                     except ValueError as e:
                         process_failed(key, rd, e)
 

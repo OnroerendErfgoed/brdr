@@ -1,6 +1,6 @@
 [project]
 name = "brdr"
-version = "0.18.0"
+version = "0.18.1"
 description = "BRDR - a Python library to assist in realigning geometries (OGC Simple Features) to reference borders "
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }
@@ -104,8 +104,14 @@ features = [
 
 # Config for hatch test
 [tool.hatch.envs.hatch-test]
+# Include the optional extras so the CLI, MCP and export tests run instead of
+# being skipped.
 features = [
     'test',
+    'cli',
+    'mcp',
+    'parquet',
+    'viz',
 ]
 
 [[tool.hatch.envs.hatch-test.matrix]]

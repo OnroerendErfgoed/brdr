@@ -1,15 +1,48 @@
 import logging
 import sys
 
+# brdr is a library: it does not attach handlers to its logger, so the
+# application decides where messages go. Without any configuration Python's
+# last-resort handler still shows warnings and errors on stderr. Never write
+# to stdout here: the MCP server speaks JSON-RPC over stdout, and the CLI can
+# write results there.
 LOGGER = logging.getLogger("BRDR")
-handler = logging.StreamHandler(sys.stdout)
-handler.setLevel(logging.INFO)
-formatter = logging.Formatter(
-    fmt="%(asctime)s - %(message)s",
-    datefmt="%d-%b-%y %H:%M:%S",
-)
-handler.setFormatter(formatter)
-LOGGER.addHandler(handler)
+
+_LOGGER_NAMES = ("BRDR", "brdr")
+_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
+_DATE_FORMAT = "%d-%b-%y %H:%M:%S"
+
+
+def configure_console_logging(level=logging.WARNING, stream=None):
+    """Send brdr log messages to a stream (stderr by default).
+
+    Meant for applications such as the brdr CLI and MCP server, and for
+    scripts that want to see brdr's messages without configuring logging
+    themselves. Calling it again replaces the handler it added before.
+
+    Parameters
+    ----------
+    level : int or str, optional
+        Minimum level to show. Default is WARNING.
+    stream : file-like, optional
+        Where to write. Default is ``sys.stderr``.
+
+    Returns
+    -------
+    logging.Handler
+        The handler that was added.
+    """
+    handler = logging.StreamHandler(stream if stream is not None else sys.stderr)
+    handler.setFormatter(logging.Formatter(fmt=_FORMAT, datefmt=_DATE_FORMAT))
+    handler._brdr_console_handler = True
+    for name in _LOGGER_NAMES:
+        logger = logging.getLogger(name)
+        for old in list(logger.handlers):
+            if getattr(old, "_brdr_console_handler", False):
+                logger.removeHandler(old)
+        logger.addHandler(handler)
+        logger.setLevel(level)
+    return handler
 
 
 class Logger:

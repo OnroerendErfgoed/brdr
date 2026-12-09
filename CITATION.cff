@@ -28,7 +28,7 @@ url: 'https://github.com/OnroerendErfgoed/brdr'
 abstract: >-
   a Python library to assist in realigning geometries
   (OGC Simple Features) to reference borders
-version: 0.18.0
+version: 0.18.1
 doi: 10.5281/zenodo.11385644
 references:
   - doi: 10.55465/SXCW6218

@@ -39,6 +39,7 @@ from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import PredictionStrategy
+from brdr.logger import configure_console_logging
 from brdr.ops import DEFAULT_GRB_TYPE
 from brdr.ops import DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION
 from brdr.ops import DEFAULT_PARTITION
@@ -499,6 +500,8 @@ def config_show() -> None:
 
 
 def main() -> None:
+    # Log to stderr: stdout carries command output (e.g. GeoJSON).
+    configure_console_logging()
     app()
 
 

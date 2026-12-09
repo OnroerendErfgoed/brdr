@@ -2,6 +2,7 @@ from abc import ABC
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import Any
+from typing import Collection
 from typing import Iterable
 from typing import List
 from typing import Optional
@@ -194,11 +195,14 @@ class AlignerEvaluator(BaseEvaluator):
             processing_area=processing_area,
         )
 
+        # Features that are not selected are kept and marked NOT_EVALUATED;
+        # a set keeps the membership test O(1) per feature.
+        selected_ids = set(thematic_ids)
         for theme_id, feat in aligner.thematic_data.features.items():
             self._evaluate_theme(
                 aligner=aligner,
                 runtime=runtime,
-                thematic_ids=thematic_ids,
+                thematic_ids=selected_ids,
                 theme_id=theme_id,
                 original_geometry=feat.geometry,
             )
@@ -298,7 +302,7 @@ class AlignerEvaluator(BaseEvaluator):
         *,
         aligner: "Aligner",
         runtime: _EvaluationRuntime,
-        thematic_ids: list[InputId],
+        thematic_ids: Collection[InputId],
         theme_id: InputId,
         original_geometry: BaseGeometry,
     ) -> None:

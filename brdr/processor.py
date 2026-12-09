@@ -55,6 +55,7 @@ from brdr.graph_utils import (
     get_non_pseudo_coords,
     nearest_node,
 )
+from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
 from brdr.topo_utils import _dissolve_topo, _generate_topo, _topojson_id_to_arcs
 from brdr.typings import ProcessResult, InputId
@@ -1640,8 +1641,12 @@ class DieussaertGeometryProcessor(BaseProcessor):
         for key_ref in ref_intersections:
             geom_reference = reference_data[key_ref].geometry
             if not isinstance(geom_reference, (Polygon, MultiPolygon)):
-                raise ValueError(
-                    "Dieussaert algorithm can only be used when all reference geometries are polygons or multipolygons."
+                raise BrdrConfigError(
+                    "Dieussaert algorithm can only be used when all reference "
+                    "geometries are polygons or multipolygons (reference "
+                    f"{key_ref!r} is a {geom_reference.geom_type}). Use the "
+                    "AlignerGeometryProcessor or NetworkGeometryProcessor for "
+                    "linear or point references."
                 )
             # Cheap boolean pre-check before expensive intersection construction
             try:

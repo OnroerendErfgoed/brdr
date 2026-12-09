@@ -158,6 +158,10 @@ def _request_with_outputformat_fallback(
 ):
     """
     Request helper that retries once without `outputFormat` when unsupported.
+
+    Only a client error (4xx, except 429) can mean an unsupported
+    `outputFormat`; a server error or rate limit has already been retried by
+    the session and is raised directly.
     """
     if session is None:
         session = get_http_session()
@@ -168,7 +172,10 @@ def _request_with_outputformat_fallback(
     if response.ok:
         return response, local_params
 
-    if "outputFormat" in local_params:
+    rejected_request = 400 <= response.status_code < 500 and (
+        response.status_code != 429
+    )
+    if rejected_request and "outputFormat" in local_params:
         LOGGER.info(
             "Request failed with outputFormat=%s; retrying without outputFormat.",
             local_params.get("outputFormat"),
@@ -935,6 +942,18 @@ def get_geometry_difference_metrics_from_processresult(
     return diff
 
 
+def _next_link(data):
+    """The href of the 'next' link of an OGC API Features page, or None."""
+    return next(
+        (
+            link.get("href")
+            for link in data.get("links", [])
+            if isinstance(link, dict) and link.get("rel") == "next"
+        ),
+        None,
+    )
+
+
 def fetch_all_ogc_features(
     base_url,
     params=None,
@@ -967,12 +986,20 @@ def fetch_all_ogc_features(
     Returns
     -------
     list
-        A list containing all features retrieved from the API.
+        A list containing all features retrieved from the API, in page order.
+
+    Raises
+    ------
+    RuntimeError
+        When one or more pages could not be retrieved: an incomplete
+        collection would silently give wrong results.
     """
     if params is None:
         params = {}
     if headers is None:
         headers = {"Accept": "application/json"}
+    if session is None:
+        session = get_http_session()
 
     requested_limit = params.get("limit", DOWNLOAD_LIMIT)
 
@@ -1002,10 +1029,7 @@ def fetch_all_ogc_features(
         effective_limit = requested_limit
 
     # Check for 'next' link for cursor-based fallback
-    next_link = next(
-        (link["href"] for link in data.get("links", []) if link["rel"] == "next"),
-        None,
-    )
+    next_link = _next_link(data)
 
     # 2. Parallel Path: If we know the total and it's more than one page
     if total_matched and total_matched > number_returned and max_pages > 0:
@@ -1036,7 +1060,10 @@ def fetch_all_ogc_features(
                     )
                 ] = offset
 
+            pages = {}
+            failures = []
             for future in as_completed(future_to_offset):
+                offset = future_to_offset[future]
                 try:
                     resp, used_params = future.result()
                     page_data = _parse_feature_collection_response(
@@ -1045,12 +1072,20 @@ def fetch_all_ogc_features(
                         params=used_params,
                         request_timeout=request_timeout,
                     )
-                    all_features.extend(page_data.get("features", []))
+                    pages[offset] = page_data.get("features", [])
                 except Exception as exc:
-                    LOGGER.error(
-                        f"Offset {future_to_offset[future]} generated an exception: {exc}"
-                    )
+                    failures.append((offset, exc))
 
+        if failures:
+            failures.sort(key=lambda failure: failure[0])
+            first_offset, first_exc = failures[0]
+            raise RuntimeError(
+                f"{len(failures)} of {len(offsets)} pages could not be retrieved "
+                f"from {base_url} (first failure at startIndex={first_offset}: "
+                f"{first_exc})"
+            ) from first_exc
+        for offset in sorted(pages):
+            all_features.extend(pages[offset])
         return all_features
 
     # 3. Sequential Path: Fallback for Cursor-based pagination
@@ -1081,14 +1116,7 @@ def fetch_all_ogc_features(
 
             all_features.extend(data.get("features", []))
 
-            url = next(
-                (
-                    link["href"]
-                    for link in data.get("links", [])
-                    if link["rel"] == "next"
-                ),
-                None,
-            )
+            url = _next_link(data)
             page += 1
 
     return all_features
