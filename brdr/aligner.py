@@ -1336,9 +1336,7 @@ class Aligner:
             geometry,
             relevant_distance,
             aligner=self,
-            reference_candidates=None,
-            reference_elements_candidates=None,
-            reference_union_candidates=None,
+            reference_context=None,
         ):
             t0 = time.perf_counter()
             result = aligner.processor.process(
@@ -1349,9 +1347,7 @@ class Aligner:
                 thematic_id=thematic_id,
                 relevant_distance=relevant_distance,
                 thematic_data=aligner.thematic_data,
-                reference_candidates=reference_candidates,
-                reference_elements_candidates=reference_elements_candidates,
-                reference_union_candidates=reference_union_candidates,
+                reference_context=reference_context,
                 processing_area=processing_area_valid,
                 perf_collector=perf_collector,
             )
@@ -1376,64 +1372,26 @@ class Aligner:
         def preselect(thematic_id):
             """Reference preselection for one thematic feature, reused for all
             relevant distances. Runs in the worker threads when available."""
-            geom = self.thematic_data.features.get(thematic_id).geometry
-            reference_candidates = None
-            reference_elements_candidates = None
-            reference_union_candidates = None
             # With a processing area the processor works on the area plus a
             # context band (including whole nearby reference polygons), which
             # a preselection based on the geometry could miss: let the
             # processor query the references itself.
-            if len(relevant_distances) > 1 and processing_area_valid is None:
-                t_pre = time.perf_counter()
-                try:
-                    factor = self.processor.config.buffer_multiplication_factor
-                    outer_buffer = self.processor.config.max_outer_buffer
-                except AttributeError:
-                    factor = 1.01
-                    outer_buffer = 0
-                max_rd = max(relevant_distances)
-                if geom is not None and not geom.is_empty:
-                    search_geom = buffer_pos(
-                        geom,
-                        max_rd * factor + outer_buffer,
-                        self.mitre_limit,
-                    )
-                    reference_candidates = self.reference_data.items.take(
-                        self.reference_data.tree.query(search_geom)
-                    ).tolist()
-                    # Preselect linear/point reference elements once per thematic
-                    # geometry and reuse across all relevant distances; only
-                    # when the processor uses them, and only from the
-                    # candidates instead of the complete reference layer.
-                    if self.processor.uses_reference_elements(geom):
-                        reference_elements_candidates = safe_unary_union(
-                            safe_intersection(
-                                self.processor.reference_elements_for_ids(
-                                    self.reference_data, reference_candidates
-                                ),
-                                search_geom,
-                            )
-                        )
-                    # Same for the local reference union.
-                    reference_union_candidates = (
-                        self.processor.preselect_reference_union(
-                            self.reference_data,
-                            geom,
-                            max_rd,
-                            self.correction_distance,
-                        )
-                    )
-                if perf_collector is not None:
-                    perf_collector.add(
-                        "aligner.process.reference_preselection",
-                        time.perf_counter() - t_pre,
-                    )
-            return (
-                reference_candidates,
-                reference_elements_candidates,
-                reference_union_candidates,
+            if len(relevant_distances) <= 1 or processing_area_valid is not None:
+                return None
+            t_pre = time.perf_counter()
+            context = self.processor.build_reference_context(
+                self.reference_data,
+                self.thematic_data.features.get(thematic_id).geometry,
+                max(relevant_distances),
+                self.correction_distance,
+                self.mitre_limit,
             )
+            if perf_collector is not None:
+                perf_collector.add(
+                    "aligner.process.reference_preselection",
+                    time.perf_counter() - t_pre,
+                )
+            return context
 
         def process_failed(thematic_id, rd, error: ValueError):
             # Same handling in serial and threaded runs: warn and keep None.
@@ -1460,11 +1418,7 @@ class Aligner:
                     f"relevant distances (m) [{str(relevant_distances)}]"
                 )
                 process_results[thematic_id] = {rd: None for rd in relevant_distances}
-                (
-                    reference_candidates,
-                    reference_elements_candidates,
-                    reference_union_candidates,
-                ) = preselections.get(thematic_id, (None, None, None))
+                reference_context = preselections.get(thematic_id)
                 for rd in relevant_distances:
                     try:
                         fn = process_geom_for_rd
@@ -1475,9 +1429,7 @@ class Aligner:
                                 geom,
                                 rd,
                                 self,
-                                reference_candidates,
-                                reference_elements_candidates,
-                                reference_union_candidates,
+                                reference_context,
                             )
                         else:
                             process_results[thematic_id][rd] = fn(
@@ -1485,9 +1437,7 @@ class Aligner:
                                 geom,
                                 rd,
                                 self,
-                                reference_candidates,
-                                reference_elements_candidates,
-                                reference_union_candidates,
+                                reference_context,
                             )
                     except BrdrConfigError:
                         raise

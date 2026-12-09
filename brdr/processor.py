@@ -1,5 +1,6 @@
 import threading
 import time
+import warnings
 from abc import ABC
 from collections import OrderedDict
 from dataclasses import replace
@@ -60,7 +61,9 @@ from brdr.graph_utils import (
 from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
 from brdr.topo_utils import _dissolve_topo, _generate_topo, _topojson_id_to_arcs
+from brdr.typings import NO_REFERENCE_CONTEXT
 from brdr.typings import ProcessResult, InputId
+from brdr.typings import ReferenceContext
 from brdr.utils import (
     config_fingerprint,
     get_relevant_polygons_from_geom,
@@ -108,6 +111,43 @@ def _buffer_parts(geom, distance, mitre_limit=5):
             shapely_buffer(parts, distance, join_style="mitre", mitre_limit=mitre_limit)
         )
     )
+
+
+_LEGACY_CONTEXT_KWARGS = {
+    "reference_candidates": "candidates",
+    "reference_elements_candidates": "elements",
+    "reference_union_candidates": "union",
+}
+
+
+def _context(kwargs: dict) -> ReferenceContext:
+    """The `ReferenceContext` in the keyword arguments of `_process_core`."""
+    return kwargs.get("reference_context") or NO_REFERENCE_CONTEXT
+
+
+def _reference_context_from_kwargs(kwargs: dict) -> ReferenceContext:
+    """
+    Take the reference preselection out of the keyword arguments of
+    `BaseProcessor.process`: ``reference_context``, or the separate
+    arguments of brdr <= 0.18 (deprecated).
+    """
+    context = kwargs.pop("reference_context", None)
+    legacy = {
+        field: kwargs.pop(name)
+        for name, field in _LEGACY_CONTEXT_KWARGS.items()
+        if name in kwargs
+    }
+    if any(value is not None for value in legacy.values()):
+        warnings.warn(
+            "reference_candidates, reference_elements_candidates and "
+            "reference_union_candidates are deprecated; pass "
+            "reference_context=ReferenceContext(...) instead.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        if context is None:
+            context = ReferenceContext(**legacy)
+    return context if context is not None else NO_REFERENCE_CONTEXT
 
 
 # key of the prepared outer geometry in a reference overlay cache
@@ -197,9 +237,10 @@ class BaseProcessor(ABC):
             The maximum distance within which alignment should occur.
         **kwargs
             Passed on to `_process_core`, e.g. ``thematic_data``,
-            ``thematic_id``, the reference preselection of the Aligner
-            (``reference_candidates``, ``reference_elements_candidates``,
-            ``reference_union_candidates``) and ``perf_collector``.
+            ``thematic_id`` and ``perf_collector``.
+            ``reference_context`` is the `ReferenceContext` preselected by
+            the Aligner (see `build_reference_context`); processors query the
+            reference data themselves for what it does not hold.
             ``processing_area`` limits the alignment to that area; the rest
             of the geometry is kept unchanged.
 
@@ -214,6 +255,7 @@ class BaseProcessor(ABC):
         )
         # Set by processors of brdr <= 0.18 when calling themselves; ignored.
         kwargs.pop("_processing_area_applied", None)
+        kwargs["reference_context"] = _reference_context_from_kwargs(kwargs)
 
         def core(geometry: BaseGeometry) -> ProcessResult:
             return self._process_core(
@@ -258,6 +300,106 @@ class BaseProcessor(ABC):
 
     def _validate_input(self, input_geometry: BaseGeometry) -> None:
         """Hook to reject unsupported input before any processing."""
+
+    def build_reference_context(
+        self,
+        reference_data,
+        geometry: BaseGeometry,
+        max_relevant_distance: float,
+        correction_distance: float,
+        mitre_limit: float,
+    ) -> ReferenceContext:
+        """
+        Preselect the reference features near `geometry` once, for the largest
+        relevant distance, so that `process` can reuse them for every
+        relevant distance (passed as ``reference_context``).
+
+        Processors tune what is preselected with `uses_reference_elements`
+        and `preselect_reference_union`.
+        """
+        if geometry is None or geometry.is_empty:
+            return NO_REFERENCE_CONTEXT
+        factor = getattr(self.config, "buffer_multiplication_factor", 1.01)
+        outer_buffer = getattr(self.config, "max_outer_buffer", 0)
+        search_geom = buffer_pos(
+            geometry,
+            max_relevant_distance * factor + outer_buffer,
+            mitre_limit,
+        )
+        candidates = reference_data.items.take(
+            reference_data.tree.query(search_geom)
+        ).tolist()
+        elements = None
+        # Only the linear/point elements of the candidates, and only when the
+        # processor uses them.
+        if self.uses_reference_elements(geometry):
+            elements = safe_unary_union(
+                safe_intersection(
+                    self.reference_elements_for_ids(reference_data, candidates),
+                    search_geom,
+                )
+            )
+        union = self.preselect_reference_union(
+            reference_data, geometry, max_relevant_distance, correction_distance
+        )
+        return ReferenceContext(candidates=candidates, elements=elements, union=union)
+
+    @staticmethod
+    def _candidate_ids(
+        reference_context: ReferenceContext, reference_data, search_geom
+    ) -> list:
+        """The preselected candidates, or the reference ids near `search_geom`."""
+        if reference_context.candidates is not None:
+            return reference_context.candidates
+        return reference_data.items.take(
+            reference_data.tree.query(search_geom)
+        ).tolist()
+
+    def _directed_reference_index(self, reference_data, reference_ids):
+        """
+        Feature records and the direction lookup (one-way segments) of the
+        given reference features, for directed network processing. The lookup
+        is cached per set of reference ids (bounded).
+        """
+        records = []
+        ids = []
+        for key_ref in reference_ids:
+            feat = reference_data.features.get(key_ref)
+            if feat is None:
+                continue
+            feat_geom = feat.geometry
+            if feat_geom is None or feat_geom.is_empty:
+                continue
+            ids.append(key_ref)
+            records.append(
+                {
+                    "id": key_ref,
+                    "geometry": feat_geom,
+                    "properties": feat.properties or {},
+                }
+            )
+        cache_key = (
+            id(reference_data.features),
+            tuple(ids),
+            self.config.network_oneway_field,
+            tuple(self.config.network_oneway_forward_values),
+            tuple(self.config.network_oneway_reverse_values),
+        )
+        cache = self.__dict__.setdefault("_directed_ref_index_cache", {})
+        index = cache.get(cache_key)
+        if index is None:
+            index = _build_reference_segment_index(
+                reference_feature_records=records,
+                oneway_field=self.config.network_oneway_field,
+                oneway_forward_values=self.config.network_oneway_forward_values,
+                oneway_reverse_values=self.config.network_oneway_reverse_values,
+            )
+            # One entry per set of reference candidates (per feature when
+            # preselected): keep the cache bounded.
+            if len(cache) >= 256:
+                cache.clear()
+            cache[cache_key] = index
+        return records, index
 
     def check_area_limit(self, input_geometry: BaseGeometry):
         if self.config.area_limit and input_geometry.area > self.config.area_limit:
@@ -430,8 +572,8 @@ class BaseProcessor(ABC):
     ) -> BaseGeometry | None:
         """
         Local reference union for `geometry`, computed once by the Aligner and
-        reused for all relevant distances (passed as
-        ``reference_union_candidates``). None: the processor has no use for it.
+        reused for all relevant distances (as the union of the
+        `ReferenceContext`). None: the processor has no use for it.
         """
         return None
 
@@ -1203,7 +1345,6 @@ class SnapGeometryProcessor(BaseProcessor):
         input_geometry: BaseGeometry,
         mitre_limit: float,
         relevant_distance: float,
-        reference_candidates: list[InputId] | None = None,
         **kwargs: Any,
     ) -> ProcessResult:
         """
@@ -1227,13 +1368,13 @@ class SnapGeometryProcessor(BaseProcessor):
             Mitre limit for buffering operations.
         relevant_distance : float
             The maximum distance within which snapping occurs.
-        reference_candidates : list, optional
-            Not used: the snap targets are always queried for this relevant
-            distance, because the result depends on the set of targets and may
-            not depend on the other distances in the same run (the
-            preselection is made for the largest one).
         **kwargs : Any
-            Additional arguments passed to the processor.
+            Additional arguments passed to the processor. Of the
+            ``reference_context`` only the union is used: the snap targets are
+            always queried for this relevant distance, because the result
+            depends on the set of targets and may not depend on the other
+            distances in the same run (the preselection is made for the
+            largest one).
 
         Returns
         -------
@@ -1275,7 +1416,7 @@ class SnapGeometryProcessor(BaseProcessor):
             relevant_distance,
             correction_distance,
             self.config.buffer_multiplication_factor,
-            reference_union=kwargs.get("reference_union_candidates"),
+            reference_union=_context(kwargs).union,
         )
         has_polygonal_od = not polygonal_reference_union.is_empty
 
@@ -1486,7 +1627,6 @@ class DieussaertGeometryProcessor(BaseProcessor):
         relevant_distance: float,
         mitre_limit: float,
         correction_distance: float,
-        reference_candidates: list[InputId] | None = None,
         **kwargs: Any,
     ) -> ProcessResult:
         """
@@ -1537,7 +1677,9 @@ class DieussaertGeometryProcessor(BaseProcessor):
         """
         self.check_area_limit(input_geometry)
         perf_collector = kwargs.get("perf_collector")
-        reference_union_candidates = kwargs.get("reference_union_candidates")
+        reference_context = _context(kwargs)
+        reference_candidates = reference_context.candidates
+        reference_union_candidates = reference_context.union
         if (
             not self.config.multi_as_single_modus
             or input_geometry is None
@@ -1678,12 +1820,11 @@ class DieussaertGeometryProcessor(BaseProcessor):
             relevant_distance * self.config.buffer_multiplication_factor,
         )
         t_query = time.perf_counter()
-        if reference_candidates is None:
-            ref_intersections = reference_data.items.take(
-                reference_data.tree.query(input_geometry_outer_buffered)
-            ).tolist()
-        else:
-            ref_intersections = reference_candidates
+        ref_intersections = self._candidate_ids(
+            ReferenceContext(candidates=reference_candidates),
+            reference_data,
+            input_geometry_outer_buffered,
+        )
         if perf_collector is not None:
             perf_collector.add(
                 "processor.dieussaert.reference_query",
@@ -2410,10 +2551,9 @@ class NetworkGeometryProcessor(BaseProcessor):
         """
         perf_collector = kwargs.get("perf_collector")
         t_total = time.perf_counter()
-        reference_candidates = kwargs.get("reference_candidates")
+        reference_context = _context(kwargs)
         self.check_area_limit(input_geometry)
         input_geometry = to_multi(input_geometry)
-        reference_elements_candidates = kwargs.get("reference_elements_candidates")
 
         # Determine the search area for relevant network elements
         input_geometry_buffered = buffer_pos(
@@ -2421,17 +2561,14 @@ class NetworkGeometryProcessor(BaseProcessor):
             relevant_distance * self.config.buffer_multiplication_factor,
         )
 
-        if reference_candidates is None:
-            reference_candidate_ids = reference_data.items.take(
-                reference_data.tree.query(input_geometry_buffered)
-            ).tolist()
-        else:
-            reference_candidate_ids = reference_candidates
+        reference_candidate_ids = self._candidate_ids(
+            reference_context, reference_data, input_geometry_buffered
+        )
         # Fetch linear/point elements from reference that fall within the buffer:
         # only from the nearby features, not from the complete reference layer.
         base_reference_elements = (
-            reference_elements_candidates
-            if reference_elements_candidates is not None
+            reference_context.elements
+            if reference_context.elements is not None
             else self.reference_elements_for_ids(
                 reference_data, reference_candidate_ids
             )
@@ -2439,52 +2576,15 @@ class NetworkGeometryProcessor(BaseProcessor):
         reference_feature_records = None
         precomputed_ref_direction_index = None
         if self.config.network_use_directed_graph:
-            if reference_candidates is None:
+            if reference_context.candidates is None:
                 # Build direction lookup from the full reference feature set used
                 # by this processor call to avoid local-buffer direction mismatch
                 # when routing reaches broader network parts.
                 reference_candidate_ids = list(reference_data.features.keys())
-            reference_feature_records = []
-            filtered_reference_ids = []
-            for key_ref in reference_candidate_ids:
-                feat = reference_data.features.get(key_ref)
-                if feat is None:
-                    continue
-                feat_geom = feat.geometry
-                if feat_geom is None or feat_geom.is_empty:
-                    continue
-                filtered_reference_ids.append(key_ref)
-                reference_feature_records.append(
-                    {
-                        "id": key_ref,
-                        "geometry": feat_geom,
-                        "properties": feat.properties or {},
-                    }
-                )
-            direction_cache_key = (
-                id(reference_data.features),
-                tuple(filtered_reference_ids),
-                self.config.network_oneway_field,
-                tuple(self.config.network_oneway_forward_values),
-                tuple(self.config.network_oneway_reverse_values),
-            )
-            precomputed_ref_direction_index = self._directed_ref_index_cache.get(
-                direction_cache_key
-            )
-            if precomputed_ref_direction_index is None:
-                precomputed_ref_direction_index = _build_reference_segment_index(
-                    reference_feature_records=reference_feature_records,
-                    oneway_field=self.config.network_oneway_field,
-                    oneway_forward_values=self.config.network_oneway_forward_values,
-                    oneway_reverse_values=self.config.network_oneway_reverse_values,
-                )
-                # One entry per set of reference candidates (per feature when
-                # preselected): keep the cache bounded.
-                if len(self._directed_ref_index_cache) >= 256:
-                    self._directed_ref_index_cache.clear()
-                self._directed_ref_index_cache[direction_cache_key] = (
-                    precomputed_ref_direction_index
-                )
+            (
+                reference_feature_records,
+                precomputed_ref_direction_index,
+            ) = self._directed_reference_index(reference_data, reference_candidate_ids)
         t_query = time.perf_counter()
         reference = safe_unary_union(
             safe_intersection(base_reference_elements, input_geometry_buffered)
@@ -2501,7 +2601,7 @@ class NetworkGeometryProcessor(BaseProcessor):
             relevant_distance,
             correction_distance,
             self.config.buffer_multiplication_factor,
-            reference_union=kwargs.get("reference_union_candidates"),
+            reference_union=reference_context.union,
         )
         has_polygonal_od = not polygonal_reference_union.is_empty
 
@@ -2813,8 +2913,9 @@ class AnchorGeometryProcessor(BaseProcessor):
         **kwargs: Any,
     ) -> ProcessResult:
         self.check_area_limit(input_geometry)
-        reference_elements_candidates = kwargs.get("reference_elements_candidates")
-        reference_candidates = kwargs.get("reference_candidates")
+        reference_context = _context(kwargs)
+        reference_candidates = reference_context.candidates
+        reference_elements_candidates = reference_context.elements
 
         if isinstance(input_geometry, (Polygon, MultiPolygon)):
             # Keep polygon handling consistent by delegating to the network processor.
@@ -2838,10 +2939,9 @@ class AnchorGeometryProcessor(BaseProcessor):
             routing_geom = buffer_pos(
                 input_multi, self._routing_distance(relevant_distance), mitre_limit
             )
-            if reference_candidates is None:
-                reference_candidates = reference_data.items.take(
-                    reference_data.tree.query(routing_geom)
-                ).tolist()
+            reference_candidates = self._candidate_ids(
+                reference_context, reference_data, routing_geom
+            )
             reference_elements_candidates = safe_unary_union(
                 safe_intersection(
                     self.reference_elements_for_ids(
@@ -2857,7 +2957,7 @@ class AnchorGeometryProcessor(BaseProcessor):
             self._routing_distance(relevant_distance),
             correction_distance,
             1.0,
-            reference_union=kwargs.get("reference_union_candidates"),
+            reference_union=reference_context.union,
         )
         reference_subset = safe_intersection(base_reference_elements, search_geom)
         reference_parts = extract_points_lines_from_geometry(reference_subset)
@@ -2879,47 +2979,10 @@ class AnchorGeometryProcessor(BaseProcessor):
         if self.config.network_use_directed_graph:
             # Direction lookup for the whole routing network (not only the
             # local anchor search area).
-            reference_feature_records = []
-            filtered_reference_ids = []
-            for key_ref in reference_candidates:
-                feat = reference_data.features.get(key_ref)
-                if feat is None:
-                    continue
-                feat_geom = feat.geometry
-                if feat_geom is None or feat_geom.is_empty:
-                    continue
-                filtered_reference_ids.append(key_ref)
-                reference_feature_records.append(
-                    {
-                        "id": key_ref,
-                        "geometry": feat_geom,
-                        "properties": feat.properties or {},
-                    }
-                )
-            direction_cache_key = (
-                id(reference_data.features),
-                tuple(filtered_reference_ids),
-                self.config.network_oneway_field,
-                tuple(self.config.network_oneway_forward_values),
-                tuple(self.config.network_oneway_reverse_values),
-            )
-            precomputed_ref_direction_index = self._directed_ref_index_cache.get(
-                direction_cache_key
-            )
-            if precomputed_ref_direction_index is None:
-                precomputed_ref_direction_index = _build_reference_segment_index(
-                    reference_feature_records=reference_feature_records,
-                    oneway_field=self.config.network_oneway_field,
-                    oneway_forward_values=self.config.network_oneway_forward_values,
-                    oneway_reverse_values=self.config.network_oneway_reverse_values,
-                )
-                # One entry per set of reference candidates (per feature when
-                # preselected): keep the cache bounded.
-                if len(self._directed_ref_index_cache) >= 256:
-                    self._directed_ref_index_cache.clear()
-                self._directed_ref_index_cache[direction_cache_key] = (
-                    precomputed_ref_direction_index
-                )
+            (
+                reference_feature_records,
+                precomputed_ref_direction_index,
+            ) = self._directed_reference_index(reference_data, reference_candidates)
         if not reference_lines_local or not reference_lines_full:
             return self._postprocess_preresult(
                 input_multi,

@@ -1,4 +1,5 @@
 # define a typeddict thematic_data with keys name: str and geom: geometry
+from dataclasses import dataclass
 from typing import Dict, Any
 from typing import List
 from typing import Literal
@@ -108,3 +109,34 @@ class Observation(TypedDict, total=False):
     measure_type: Literal["area", "length", "count"]
     reference_features: Dict[InputId, ObservationReference]
     reference_od: Dict
+
+
+@dataclass(frozen=True)
+class ReferenceContext:
+    """
+    The reference features near one thematic geometry.
+
+    Selected once (by the Aligner, for the largest relevant distance) and
+    reused by the processor for every relevant distance. A field that is
+    None was not preselected: the processor then queries the reference data
+    itself.
+
+    Attributes
+    ----------
+    candidates : list of InputId, optional
+        Ids of the reference features near the geometry.
+    elements : BaseGeometry, optional
+        Points and lines (polygon rings as lines) of those features within
+        the search area, for processors that align to reference elements.
+    union : BaseGeometry, optional
+        Local union of the reference features near the geometry, equivalent
+        within the search area to the union of the complete reference layer.
+    """
+
+    candidates: List[Any] | None = None
+    elements: BaseGeometry | None = None
+    union: BaseGeometry | None = None
+
+
+#: A context without preselection.
+NO_REFERENCE_CONTEXT = ReferenceContext()

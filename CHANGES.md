@@ -646,3 +646,13 @@
   `_processing_area_applied` flag (still accepted and ignored). Custom
   processors that override `process` keep working; new ones only need to
   implement `_process_core` to get processing-area support.
+- **Processors, reference preselection:** the reference features the
+  Aligner preselects per thematic geometry are now passed as one typed
+  `brdr.typings.ReferenceContext` (`candidates`, `elements`, `union`) in the
+  keyword argument `reference_context`, built by the new
+  `BaseProcessor.build_reference_context`. The separate keyword arguments
+  `reference_candidates`, `reference_elements_candidates` and
+  `reference_union_candidates` are deprecated (still honoured, with a
+  `DeprecationWarning`). The duplicated candidate query and directed-network
+  direction lookup of the Network and Anchor processors are shared helpers
+  now. Results unchanged.
