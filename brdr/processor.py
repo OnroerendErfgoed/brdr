@@ -1,7 +1,6 @@
 import threading
 import time
 from abc import ABC
-from abc import abstractmethod
 from collections import OrderedDict
 from dataclasses import replace
 from typing import List, Any
@@ -167,7 +166,6 @@ class BaseProcessor(ABC):
             delegates[processor_class] = delegate
         return delegate
 
-    @abstractmethod
     def process(
         self,
         *,
@@ -176,11 +174,14 @@ class BaseProcessor(ABC):
         input_geometry: BaseGeometry,
         mitre_limit: float,
         relevant_distance: float,
-        thematic_data: AlignerFeatureCollection,
-        id_thematic: InputId,
+        **kwargs: Any,
     ) -> ProcessResult:
         """
-        Abstract method to align a single geometry to the reference layer.
+        Align a single geometry to the reference layer.
+
+        Handles what is common to all processors (validating the input and
+        scoping to an optional ``processing_area``) and delegates the
+        alignment itself to `_process_core`, which subclasses implement.
 
         Parameters
         ----------
@@ -194,17 +195,69 @@ class BaseProcessor(ABC):
             The mitre limit used for buffering operations.
         relevant_distance : float
             The maximum distance within which alignment should occur.
-        thematic_data : AlignerFeatureCollection
-            The full thematic collection for context.
-        id_thematic : Any
-            The unique identifier of the feature being processed.
+        **kwargs
+            Passed on to `_process_core`, e.g. ``thematic_data``,
+            ``thematic_id``, the reference preselection of the Aligner
+            (``reference_candidates``, ``reference_elements_candidates``,
+            ``reference_union_candidates``) and ``perf_collector``.
+            ``processing_area`` limits the alignment to that area; the rest
+            of the geometry is kept unchanged.
 
         Returns
         -------
         ProcessResult
             A dictionary containing the resulting geometry and difference metrics.
         """
-        pass
+        self._validate_input(input_geometry)
+        processing_area = self._normalize_processing_area(
+            kwargs.pop("processing_area", None)
+        )
+        # Set by processors of brdr <= 0.18 when calling themselves; ignored.
+        kwargs.pop("_processing_area_applied", None)
+
+        def core(geometry: BaseGeometry) -> ProcessResult:
+            return self._process_core(
+                correction_distance=correction_distance,
+                reference_data=reference_data,
+                input_geometry=geometry,
+                mitre_limit=mitre_limit,
+                relevant_distance=relevant_distance,
+                **kwargs,
+            )
+
+        if processing_area is None:
+            return core(input_geometry)
+        return self._process_with_processing_area(
+            input_geometry=input_geometry,
+            processing_area=processing_area,
+            reference_data=reference_data,
+            relevant_distance=relevant_distance,
+            mitre_limit=mitre_limit,
+            correction_distance=correction_distance,
+            scoped_processor=core,
+        )
+
+    def _process_core(
+        self,
+        *,
+        correction_distance: float,
+        reference_data: AlignerFeatureCollection,
+        input_geometry: BaseGeometry,
+        mitre_limit: float,
+        relevant_distance: float,
+        **kwargs: Any,
+    ) -> ProcessResult:
+        """
+        The alignment of one geometry (already scoped to the processing
+        area, if any). Subclasses implement this; see `process` for the
+        parameters.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement _process_core (or process)"
+        )
+
+    def _validate_input(self, input_geometry: BaseGeometry) -> None:
+        """Hook to reject unsupported input before any processing."""
 
     def check_area_limit(self, input_geometry: BaseGeometry):
         if self.config.area_limit and input_geometry.area > self.config.area_limit:
@@ -1142,7 +1195,7 @@ class SnapGeometryProcessor(BaseProcessor):
             self.config.buffer_multiplication_factor,
         )
 
-    def process(
+    def _process_core(
         self,
         *,
         correction_distance: float,
@@ -1211,30 +1264,6 @@ class SnapGeometryProcessor(BaseProcessor):
         """
         perf_collector = kwargs.get("perf_collector")
         t_total = time.perf_counter()
-        processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
-        if processing_area is not None and not kwargs.get(
-            "_processing_area_applied", False
-        ):
-            scoped_kwargs = dict(kwargs)
-            scoped_kwargs["processing_area"] = None
-            scoped_kwargs["_processing_area_applied"] = True
-            return self._process_with_processing_area(
-                input_geometry=input_geometry,
-                processing_area=processing_area,
-                reference_data=reference_data,
-                relevant_distance=relevant_distance,
-                mitre_limit=mitre_limit,
-                correction_distance=correction_distance,
-                scoped_processor=lambda scoped_geom: self.process(
-                    correction_distance=correction_distance,
-                    reference_data=reference_data,
-                    input_geometry=scoped_geom,
-                    mitre_limit=mitre_limit,
-                    relevant_distance=relevant_distance,
-                    reference_candidates=reference_candidates,
-                    **scoped_kwargs,
-                ),
-            )
         self.check_area_limit(input_geometry)
         snapped = []
         virtual_reference = Polygon()
@@ -1354,6 +1383,12 @@ class DieussaertGeometryProcessor(BaseProcessor):
 
     processor_id = ProcessorID.DIEUSSAERT
 
+    def _validate_input(self, input_geometry: BaseGeometry) -> None:
+        if not isinstance(input_geometry, (Polygon, MultiPolygon)):
+            raise ValueError(
+                "Dieussaert algorithm can only be used when input geometry is polygon or multipolygon."
+            )
+
     # number of outer geometries (about: features being processed at the same
     # time) whose reference overlays are kept
     _OVERLAY_CACHE_SIZE = 64
@@ -1443,7 +1478,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
             predicate="intersects",
         )
 
-    def process(
+    def _process_core(
         self,
         *,
         input_geometry: BaseGeometry,
@@ -1500,34 +1535,6 @@ class DieussaertGeometryProcessor(BaseProcessor):
             Post --> End[ProcessResult]
         ```
         """
-        if not isinstance(input_geometry, (Polygon, MultiPolygon)):
-            raise ValueError(
-                "Dieussaert algorithm can only be used when input geometry is polygon or multipolygon."
-            )
-        processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
-        if processing_area is not None and not kwargs.get(
-            "_processing_area_applied", False
-        ):
-            scoped_kwargs = dict(kwargs)
-            scoped_kwargs["processing_area"] = None
-            scoped_kwargs["_processing_area_applied"] = True
-            return self._process_with_processing_area(
-                input_geometry=input_geometry,
-                processing_area=processing_area,
-                reference_data=reference_data,
-                relevant_distance=relevant_distance,
-                mitre_limit=mitre_limit,
-                correction_distance=correction_distance,
-                scoped_processor=lambda scoped_geom: self.process(
-                    input_geometry=scoped_geom,
-                    reference_data=reference_data,
-                    relevant_distance=relevant_distance,
-                    mitre_limit=mitre_limit,
-                    correction_distance=correction_distance,
-                    reference_candidates=reference_candidates,
-                    **scoped_kwargs,
-                ),
-            )
         self.check_area_limit(input_geometry)
         perf_collector = kwargs.get("perf_collector")
         reference_union_candidates = kwargs.get("reference_union_candidates")
@@ -2341,7 +2348,7 @@ class NetworkGeometryProcessor(BaseProcessor):
         super().__init__(config=config, feedback=feedback)
         self._directed_ref_index_cache = {}
 
-    def process(
+    def _process_core(
         self,
         *,
         input_geometry: BaseGeometry,
@@ -2404,29 +2411,6 @@ class NetworkGeometryProcessor(BaseProcessor):
         perf_collector = kwargs.get("perf_collector")
         t_total = time.perf_counter()
         reference_candidates = kwargs.get("reference_candidates")
-        processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
-        if processing_area is not None and not kwargs.get(
-            "_processing_area_applied", False
-        ):
-            scoped_kwargs = dict(kwargs)
-            scoped_kwargs["processing_area"] = None
-            scoped_kwargs["_processing_area_applied"] = True
-            return self._process_with_processing_area(
-                input_geometry=input_geometry,
-                processing_area=processing_area,
-                reference_data=reference_data,
-                relevant_distance=relevant_distance,
-                mitre_limit=mitre_limit,
-                correction_distance=correction_distance,
-                scoped_processor=lambda scoped_geom: self.process(
-                    input_geometry=scoped_geom,
-                    reference_data=reference_data,
-                    mitre_limit=mitre_limit,
-                    correction_distance=correction_distance,
-                    relevant_distance=relevant_distance,
-                    **scoped_kwargs,
-                ),
-            )
         self.check_area_limit(input_geometry)
         input_geometry = to_multi(input_geometry)
         reference_elements_candidates = kwargs.get("reference_elements_candidates")
@@ -2818,7 +2802,7 @@ class AnchorGeometryProcessor(BaseProcessor):
             1.0,
         )
 
-    def process(
+    def _process_core(
         self,
         *,
         input_geometry: BaseGeometry,
@@ -2828,29 +2812,6 @@ class AnchorGeometryProcessor(BaseProcessor):
         relevant_distance: float,
         **kwargs: Any,
     ) -> ProcessResult:
-        processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
-        if processing_area is not None and not kwargs.get(
-            "_processing_area_applied", False
-        ):
-            scoped_kwargs = dict(kwargs)
-            scoped_kwargs["processing_area"] = None
-            scoped_kwargs["_processing_area_applied"] = True
-            return self._process_with_processing_area(
-                input_geometry=input_geometry,
-                processing_area=processing_area,
-                reference_data=reference_data,
-                relevant_distance=relevant_distance,
-                mitre_limit=mitre_limit,
-                correction_distance=correction_distance,
-                scoped_processor=lambda scoped_geom: self.process(
-                    input_geometry=scoped_geom,
-                    reference_data=reference_data,
-                    mitre_limit=mitre_limit,
-                    correction_distance=correction_distance,
-                    relevant_distance=relevant_distance,
-                    **scoped_kwargs,
-                ),
-            )
         self.check_area_limit(input_geometry)
         reference_elements_candidates = kwargs.get("reference_elements_candidates")
         reference_candidates = kwargs.get("reference_candidates")
@@ -3300,7 +3261,7 @@ class AlignerGeometryProcessor(BaseProcessor):
             self.config.buffer_multiplication_factor,
         )
 
-    def process(
+    def _process_core(
         self,
         *,
         correction_distance,
@@ -3368,29 +3329,6 @@ class AlignerGeometryProcessor(BaseProcessor):
         """
         perf_collector = kwargs.get("perf_collector")
         t_total = time.perf_counter()
-        processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
-        if processing_area is not None and not kwargs.get(
-            "_processing_area_applied", False
-        ):
-            scoped_kwargs = dict(kwargs)
-            scoped_kwargs["processing_area"] = None
-            scoped_kwargs["_processing_area_applied"] = True
-            return self._process_with_processing_area(
-                input_geometry=input_geometry,
-                processing_area=processing_area,
-                reference_data=reference_data,
-                relevant_distance=relevant_distance,
-                mitre_limit=mitre_limit,
-                correction_distance=correction_distance,
-                scoped_processor=lambda scoped_geom: self.process(
-                    correction_distance=correction_distance,
-                    reference_data=reference_data,
-                    input_geometry=scoped_geom,
-                    mitre_limit=mitre_limit,
-                    relevant_distance=relevant_distance,
-                    **scoped_kwargs,
-                ),
-            )
         if isinstance(input_geometry, GeometryCollection):
             raise ValueError(
                 "GeometryCollection as input is not supported. Please use the individual geometries from the GeometryCollection as input."
@@ -3495,7 +3433,7 @@ class TopologyProcessor(BaseProcessor):
         self.wkb_to_ids = None
         self._arc_result_cache = {}
 
-    def process(
+    def _process_core(
         self,
         *,
         input_geometry: BaseGeometry,
@@ -3554,30 +3492,6 @@ class TopologyProcessor(BaseProcessor):
             Dissolve --> End[Final ProcessResult]
         ```
         """
-        processing_area = self._normalize_processing_area(kwargs.get("processing_area"))
-        if processing_area is not None and not kwargs.get(
-            "_processing_area_applied", False
-        ):
-            scoped_kwargs = dict(kwargs)
-            scoped_kwargs["processing_area"] = None
-            scoped_kwargs["_processing_area_applied"] = True
-            return self._process_with_processing_area(
-                input_geometry=input_geometry,
-                processing_area=processing_area,
-                reference_data=reference_data,
-                relevant_distance=relevant_distance,
-                mitre_limit=mitre_limit,
-                correction_distance=correction_distance,
-                scoped_processor=lambda scoped_geom: self.process(
-                    input_geometry=scoped_geom,
-                    reference_data=reference_data,
-                    mitre_limit=mitre_limit,
-                    correction_distance=correction_distance,
-                    relevant_distance=relevant_distance,
-                    thematic_data=thematic_data,
-                    **scoped_kwargs,
-                ),
-            )
         self.check_area_limit(input_geometry)
         self._build_topo_cache(thematic_data)
 

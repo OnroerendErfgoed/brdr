@@ -639,3 +639,10 @@
   union is computed once instead of per feature and distance, and only its
   local piece is intersected with each result (identical values; `predict`
   on 6 Leuven features 20 s -> 2.5 s).
+- **Processors, structure:** `BaseProcessor.process` is now a concrete
+  template: it validates the input, handles `processing_area` and calls the
+  new `_process_core`, which each processor implements. This replaces seven
+  copies of the processing-area wrapper and the internal
+  `_processing_area_applied` flag (still accepted and ignored). Custom
+  processors that override `process` keep working; new ones only need to
+  implement `_process_core` to get processing-area support.
