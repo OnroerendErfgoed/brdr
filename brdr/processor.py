@@ -1002,7 +1002,10 @@ class BaseProcessor(ABC):
             geom_3 = safe_intersection(geom_2, geometry)
             virtual_reference = safe_unary_union([geom_3, virtual_reference])
 
-        return virtual_reference
+        # Canonical part/vertex order (as in _od_snap): equidistant snap
+        # candidates are then chosen independently of how the reference union
+        # was composed (local vs. complete layer, GEOS version/platform).
+        return normalize(virtual_reference)
 
     @staticmethod
     def _add_multi_polygons_from_geom_to_array(
