@@ -2,7 +2,6 @@ import math
 import numbers
 import threading
 import time
-import warnings
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
@@ -60,6 +59,7 @@ from brdr.typings import ProcessResult
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresults
 from brdr.result import AlignerResult  # noqa: F401 (re-exported)
 from brdr.result import RESULT_GEOMETRY_NAMES  # noqa: F401 (re-exported)
+from brdr.utils.common import _warn_deprecated
 
 ###################
 
@@ -97,11 +97,9 @@ def _get_metadata_observations_from_process_result(
     processResult: ProcessResult,
     reference_lookup: Dict[any, any],
 ) -> List[Dict]:
-    warnings.warn(
-        "_get_metadata_observations_from_process_result is deprecated and will be removed in a future release. "
-        "Use brdr.metadata.get_metadata_observations_from_process_result instead.",
-        DeprecationWarning,
-        stacklevel=2,
+    _warn_deprecated(
+        "brdr.aligner._get_metadata_observations_from_process_result()",
+        "brdr.metadata.get_metadata_observations_from_process_result()",
     )
     return _get_metadata_observations_core(processResult, reference_lookup)
 
@@ -142,11 +140,10 @@ def _reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
     checking for the presence of a 'ref_id' that differs from the primary
     result interest ID.
     """
-    warnings.warn(
-        "_reverse_metadata_observations_to_brdr_observation is deprecated and will be removed in a future release. "
-        "Use brdr.metadata.reverse_metadata_observations_to_brdr_observation or descriptor.get_base_observation instead.",
-        DeprecationWarning,
-        stacklevel=2,
+    _warn_deprecated(
+        "brdr.aligner._reverse_metadata_observations_to_brdr_observation()",
+        "brdr.metadata.reverse_metadata_observations_to_brdr_observation() or "
+        "descriptor.get_base_observation()",
     )
     return _reverse_metadata_observations_core(metadata)
 

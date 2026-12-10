@@ -703,3 +703,14 @@
   OGC API and WFS loaders now check the thematic data before contacting the
   service, and all these loaders report a missing extent with the same
   message.
+- **Deprecations now name their removal version** ("deprecated since brdr X
+  and will be removed in brdr Y"); the schedule is kept in one place,
+  `brdr.utils.common.DEPRECATIONS`, and a test fails once a removal is due:
+
+  | deprecated | since | removed in |
+  |---|---|---|
+  | `brdr.aligner._get_metadata_observations_from_process_result()`, `_reverse_metadata_observations_to_brdr_observation()` | 0.17.1 | 0.20.0 |
+  | `AlignerFeatureCollection.to_geojson()`, `.to_geodataframe()` | 0.18.0 | 0.20.0 |
+  | `AlignerResult.get_results_as_geojson()`, `.get_results_as_geodataframe()`, `.save_results()` | 0.18.0 | 0.20.0 |
+  | loader argument `_input=` | 0.18.0 | 0.20.0 |
+  | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.19.0 | 0.21.0 |

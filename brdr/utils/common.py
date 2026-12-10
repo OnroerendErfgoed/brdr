@@ -76,11 +76,40 @@ def polygonize_reference_data(dict_ref):
     return dict_ref
 
 
-def _warn_deprecated(old: str, new: str) -> None:
+#: Every deprecated API: (deprecated since, removed in). The single place
+#: of the removal schedule; a test fails once a removal is due.
+DEPRECATIONS = {
+    "brdr.aligner._get_metadata_observations_from_process_result()": (
+        "0.17.1",
+        "0.20.0",
+    ),
+    "brdr.aligner._reverse_metadata_observations_to_brdr_observation()": (
+        "0.17.1",
+        "0.20.0",
+    ),
+    "AlignerFeatureCollection.to_geojson()": ("0.18.0", "0.20.0"),
+    "AlignerFeatureCollection.to_geodataframe()": ("0.18.0", "0.20.0"),
+    "AlignerResult.get_results_as_geojson()": ("0.18.0", "0.20.0"),
+    "AlignerResult.get_results_as_geodataframe()": ("0.18.0", "0.20.0"),
+    "AlignerResult.save_results()": ("0.18.0", "0.20.0"),
+    "_input=": ("0.18.0", "0.20.0"),
+    "reference_candidates/reference_elements_candidates/"
+    "reference_union_candidates=": ("0.19.0", "0.21.0"),
+}
+
+
+def _warn_deprecated(old: str, new: str, stacklevel: int = 3) -> None:
+    """
+    Warn that `old` (a key of `DEPRECATIONS`) is deprecated in favour of
+    `new`. `stacklevel` 3 points the warning at the caller of the function
+    that calls this one.
+    """
+    since, removed_in = DEPRECATIONS[old]
     warnings.warn(
-        f"{old} is deprecated and will be removed in a future release; use {new} instead.",
+        f"{old} is deprecated since brdr {since} and will be removed in brdr "
+        f"{removed_in}; use {new} instead.",
         DeprecationWarning,
-        stacklevel=3,
+        stacklevel=stacklevel,
     )
 
 

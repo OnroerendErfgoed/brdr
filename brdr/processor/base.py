@@ -1,6 +1,5 @@
 """Shared helpers and the processor base class."""
 
-import warnings
 from abc import ABC
 from typing import List
 from typing import Any
@@ -43,6 +42,7 @@ from brdr.logger import Logger
 from brdr.typings import NO_REFERENCE_CONTEXT
 from brdr.typings import ProcessResult
 from brdr.typings import ReferenceContext
+from brdr.utils.common import _warn_deprecated
 from brdr.utils.common import union_process_result
 
 
@@ -111,12 +111,12 @@ def _reference_context_from_kwargs(kwargs: dict) -> ReferenceContext:
         if name in kwargs
     }
     if any(value is not None for value in legacy.values()):
-        warnings.warn(
-            "reference_candidates, reference_elements_candidates and "
-            "reference_union_candidates are deprecated; pass "
-            "reference_context=ReferenceContext(...) instead.",
-            DeprecationWarning,
-            stacklevel=3,
+        # stacklevel 4: the caller of BaseProcessor.process
+        _warn_deprecated(
+            "reference_candidates/reference_elements_candidates/"
+            "reference_union_candidates=",
+            "reference_context=ReferenceContext(...)",
+            stacklevel=4,
         )
         if context is None:
             context = ReferenceContext(**legacy)
