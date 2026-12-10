@@ -613,6 +613,19 @@
 
 # 0.19.0 (unreleased)
 
+- **Export performance** (slower since 0.18.0, reported from brdrQ), same
+  output (A/B: identical GeoJSON text, GeoPackage geometries and
+  attributes). Leuven reference layer (48 578 parcels): GeoJSON 10.4 s ->
+  2.4 s, GeoPackage export of 7 layers 19.4 s -> 5.2 s.
+  - `normalize_geometry` returns a valid 2D geometry as is (validity
+    cache) instead of copying and re-checking it: geometries loaded or
+    produced by brdr are not checked again on export (also ~8% faster
+    loading).
+  - GeoJSON coordinates are read with numpy at full precision instead of
+    being rounded one by one by the geojson package.
+  - `write_featurecollection_to_geopackage` finds the invalid or 3D
+    geometries in one vectorized pass and only repairs those, instead of a
+    pandas row loop over every feature.
 - **Performance, Snap:** where a segment enters the tolerance zone, only the
   reference parts near the segment are buffered instead of the complete
   reference border or all reference vertices. About 6x faster `process`

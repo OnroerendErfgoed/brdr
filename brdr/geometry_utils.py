@@ -260,6 +260,15 @@ def normalize_geometry(
     if geometry is None:
         raise ValueError(f"Feature {feature_id!r} has no geometry during {context}.")
 
+    if (
+        (source_geometry is None or source_geometry is geometry)
+        and not shapely.has_z(geometry)
+        and is_valid_cached(geometry)
+    ):
+        # Already valid and 2D: repairing would return an equal geometry of
+        # the same type. Geometries loaded or produced by brdr are known to
+        # be valid (validity cache), so exporting them costs no GEOS check.
+        return geometry
     source_geometry = source_geometry if source_geometry is not None else geometry
     try:
         geometry_2d = force_2d(geometry)

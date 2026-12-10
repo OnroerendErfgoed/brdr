@@ -7,6 +7,8 @@ from datetime import date
 from decimal import Decimal
 
 import geopandas as gpd
+import numpy as np
+import shapely
 from geojson import Feature
 from geojson import FeatureCollection
 from geojson import GeometryCollection as GeoJSONGeometryCollection
@@ -244,10 +246,34 @@ def _feature_from_geom(
     )
 
 
+def _geojson_coordinates(geom: BaseGeometry) -> list:
+    """
+    GeoJSON coordinates of a (non-collection) geometry as nested lists, with
+    the full float precision. Same structure as the geojson package makes of
+    `__geo_interface__`, without its per-coordinate rounding pass in Python.
+    """
+    if geom.is_empty:
+        return []
+    geometry_type = geom.geom_type
+    include_z = shapely.has_z(geom)
+    if geometry_type == "Point":
+        return shapely.get_coordinates(geom, include_z=include_z)[0].tolist()
+    if geometry_type in ("LineString", "LinearRing", "MultiPoint"):
+        return shapely.get_coordinates(geom, include_z=include_z).tolist()
+    if geometry_type == "Polygon":
+        return [
+            shapely.get_coordinates(ring, include_z=include_z).tolist()
+            for ring in (geom.exterior, *geom.interiors)
+        ]
+    # MultiLineString, MultiPolygon
+    return [_geojson_coordinates(part) for part in geom.geoms]
+
+
 def _geojson_geometry_from_shapely(geom: BaseGeometry):
     """Convert Shapely geometry without geojson's default six-decimal rounding."""
-    geometry_interface = geom.__geo_interface__
-    geometry_type = geometry_interface["type"]
+    geometry_type = geom.geom_type
+    if geometry_type == "LinearRing":
+        geometry_type = "LineString"
     if geometry_type == "GeometryCollection":
         return GeoJSONGeometryCollection(
             geometries=[_geojson_geometry_from_shapely(part) for part in geom.geoms]
@@ -264,10 +290,9 @@ def _geojson_geometry_from_shapely(geom: BaseGeometry):
     geometry_class = geometry_class_by_type.get(geometry_type)
     if geometry_class is None:
         raise TypeError(f"Unsupported GeoJSON geometry type: {geometry_type}")
-    return geometry_class(
-        coordinates=geometry_interface["coordinates"],
-        precision=17,
-    )
+    geometry = geometry_class()
+    geometry["coordinates"] = _geojson_coordinates(geom)
+    return geometry
 
 
 def write_featurecollection_to_geopackage(
@@ -283,35 +308,37 @@ def write_featurecollection_to_geopackage(
         gdf = gpd.GeoDataFrame(geometry=gpd.GeoSeries([], crs=crs_name), crs=crs_name)
 
     if "geometry" in gdf.columns:
-        id_field = next(
-            (field for field in ("id", "gid") if field in gdf.columns), None
+        # Only invalid or 3D geometries need repair: find them in one
+        # vectorized pass instead of normalizing row by row.
+        geometries = np.asarray(gdf.geometry.values, dtype=object)
+        present = ~shapely.is_missing(geometries)
+        to_repair = np.flatnonzero(
+            present & (~shapely.is_valid(geometries) | shapely.has_z(geometries))
         )
-        valid_rows = []
-        for index, geometry in enumerate(gdf.geometry):
-            feature_id = gdf.iloc[index][id_field] if id_field else index
-            if geometry is None:
-                valid_rows.append(index)
-                continue
-            try:
-                gdf.iat[index, gdf.columns.get_loc(gdf.geometry.name)] = (
-                    normalize_geometry(
+        if len(to_repair):
+            id_field = next(
+                (field for field in ("id", "gid") if field in gdf.columns), None
+            )
+            geometry_column = gdf.columns.get_loc(gdf.geometry.name)
+            for index in to_repair:
+                geometry = geometries[index]
+                feature_id = (
+                    gdf.iat[index, gdf.columns.get_loc(id_field)] if id_field else index
+                )
+                try:
+                    repaired = normalize_geometry(
                         geometry,
                         feature_id=feature_id,
                         context="GeoPackage export",
                     )
-                )
-                valid_rows.append(index)
-            except ValueError as error:
-                LOGGER.error(
-                    "Feature %r has an unrepairable geometry during GeoPackage export; exporting an empty geometry (%s).",
-                    feature_id,
-                    error,
-                )
-                gdf.iat[index, gdf.columns.get_loc(gdf.geometry.name)] = (
-                    _empty_geometry_like(geometry)
-                )
-                valid_rows.append(index)
-        gdf = gdf.iloc[valid_rows].copy()
+                except ValueError as error:
+                    LOGGER.error(
+                        "Feature %r has an unrepairable geometry during GeoPackage export; exporting an empty geometry (%s).",
+                        feature_id,
+                        error,
+                    )
+                    repaired = _empty_geometry_like(geometry)
+                gdf.iat[index, geometry_column] = repaired
 
     # 2. Set CRS
     if gdf.crs is None:
