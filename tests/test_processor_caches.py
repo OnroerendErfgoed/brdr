@@ -110,7 +110,7 @@ def test_processor_with_cache_can_be_copied_and_pickled():
 def test_reference_usage_metric_matches_full_buffer():
     import gc
 
-    from brdr import utils
+    from brdr.utils import metrics as utils
     from brdr.enums import DiffMetric
     from brdr.geometry_utils import buffer_pos
     from brdr.geometry_utils import safe_intersection

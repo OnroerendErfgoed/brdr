@@ -30,10 +30,10 @@ from brdr.geometry_utils import (
 from brdr.geometry_utils import create_donut
 from brdr.geometry_utils import features_by_geometric_operation
 from brdr.geometry_utils import get_bbox
-from brdr.utils import geojson_to_dicts
-from brdr.utils import get_collection
-from brdr.utils import get_collection_by_partition
-from brdr.utils import DEFAULT_REQUEST_TIMEOUT
+from brdr.utils.features import geojson_to_dicts
+from brdr.utils.http import get_collection
+from brdr.utils.http import get_collection_by_partition
+from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
 
 log = logging.getLogger(__name__)
 

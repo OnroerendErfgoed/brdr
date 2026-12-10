@@ -9,7 +9,7 @@ import threading
 import pytest
 import requests
 
-from brdr import utils
+from brdr.utils import http
 from brdr.utils import fetch_all_ogc_features, get_collection
 
 BASE_URL = "https://example.test/collections/parcels/items"
@@ -132,7 +132,7 @@ def test_cursor_pagination_follows_next_links():
 
 def test_cursor_pagination_without_session_uses_shared_session(monkeypatch):
     session = FakeSession(_cursor_server(total=7, page_size=3))
-    monkeypatch.setattr(utils, "get_http_session", lambda: session)
+    monkeypatch.setattr(http, "get_http_session", lambda: session)
     collection = get_collection(BASE_URL)
     assert [f["id"] for f in collection["features"]] == list(range(7))
 

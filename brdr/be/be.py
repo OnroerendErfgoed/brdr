@@ -21,7 +21,8 @@ from brdr.geometry_utils import (
     to_crs,
 )
 from brdr.loader import GeoJsonLoader
-from brdr.utils import deduplicate_features, get_collection_by_partition
+from brdr.utils.http import deduplicate_features
+from brdr.utils.http import get_collection_by_partition
 
 
 # https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&TYPENAMES=CL:Cadastral_parcel&SRSNAME=urn:ogc:def:crs:EPSG::3812&BBOX=673571.04613103601150215,670958.87597115384414792,674256.50507965590804815,671696.05491833412088454,urn:ogc:def:crs:EPSG::3812

@@ -4,7 +4,7 @@ from typing import Dict
 from typing import List
 
 from brdr.typings import ProcessResult
-from brdr.utils import is_brdr_observation
+from brdr.utils.common import is_brdr_observation
 
 OBS_PROP_AREA_OVERLAP = "brdr:area_overlap"
 OBS_PROP_AREA_OVERLAP_PERCENTAGE = "brdr:area_overlap_percentage"

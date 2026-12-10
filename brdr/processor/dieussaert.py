@@ -37,7 +37,7 @@ from brdr.processor.base import _context
 from brdr.typings import InputId
 from brdr.typings import ProcessResult
 from brdr.typings import ReferenceContext
-from brdr.utils import get_relevant_polygons_from_geom
+from brdr.utils.common import get_relevant_polygons_from_geom
 
 
 class DieussaertGeometryProcessor(BaseProcessor):

@@ -6,7 +6,7 @@ import numpy as np
 
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.aligner import Aligner
-from brdr.aligner import RESULT_GEOMETRY_NAMES
+from brdr.result import RESULT_GEOMETRY_NAMES
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.loader import GRBActualLoader
 from brdr.be.grb.utils import get_affected_ids_by_grb_change

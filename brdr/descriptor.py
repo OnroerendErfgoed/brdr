@@ -14,8 +14,8 @@ from brdr.metadata import get_metadata_observations_from_process_result
 from brdr.metadata import reverse_metadata_observations_to_brdr_observation
 from brdr.typings import Observation
 from brdr.typings import ProcessResult
-from brdr.utils import is_brdr_observation
-from brdr.utils import urn_from_geom
+from brdr.utils.common import is_brdr_observation
+from brdr.utils.common import urn_from_geom
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner

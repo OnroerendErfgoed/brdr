@@ -15,7 +15,7 @@ from brdr.nl.constants import (
     BRK_MAX_REFERENCE_BUFFER,
 )
 from brdr.nl.enums import BRKType
-from brdr.utils import get_collection_by_partition
+from brdr.utils.http import get_collection_by_partition
 
 
 def get_collection_brk(

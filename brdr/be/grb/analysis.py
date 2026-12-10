@@ -23,7 +23,7 @@ from brdr.geometry_utils import (
     from_crs,
 )
 from brdr.loader import DictLoader
-from brdr.utils import geojson_geometry_to_shapely
+from brdr.utils.features import geojson_geometry_to_shapely
 from brdr.viz import export_boxplot, export_histogram
 
 METRICS_TXT = "metrics.txt"

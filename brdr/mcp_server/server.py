@@ -48,7 +48,7 @@ from typing import Union
 
 from pydantic import Field
 
-from brdr.aligner import RESULT_GEOMETRY_NAMES
+from brdr.result import RESULT_GEOMETRY_NAMES
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.config_schema import aligner_config_from_dict
 from brdr.config_schema import describe_aligner_config

@@ -663,3 +663,16 @@
   processor classes; private helpers moved to their submodule (e.g.
   `brdr.processor.base._buffer_parts`), so code that patches them with
   `unittest.mock` must target the submodule.
+- **Utils, layout:** `brdr/utils.py` is now the package `brdr/utils/`:
+  `common` (process results, observations, deprecation helpers),
+  `features` (building, converting and writing feature collections),
+  `http` (downloading reference data) and `metrics` (difference metrics and
+  stability). Every public name is still importable from `brdr.utils`;
+  private helpers and module state (e.g. the shared HTTP session) live in
+  their submodule, so patch e.g. `brdr.utils.http.get_http_session`.
+  Names that `utils.py` only imported from elsewhere (e.g. `DOWNLOAD_LIMIT`)
+  are no longer available from `brdr.utils`: import them from where they
+  are defined.
+- **AlignerResult** moved from `brdr/aligner.py` to the new `brdr/result.py`
+  (with `RESULT_GEOMETRY_NAMES`); both stay importable from `brdr.aligner`.
+  `aligner.py` shrinks from 2050 to 1210 lines.

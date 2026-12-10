@@ -125,7 +125,7 @@ def test_bbox_filter_uses_wfs_syntax_for_wfs_requests():
     from shapely.geometry import box
 
     from brdr.geometry_utils import to_crs
-    from brdr.utils import _with_bbox_filter
+    from brdr.utils.http import _with_bbox_filter
 
     params = {"SERVICE": "WFS", "REQUEST": "GetFeature"}
     result = _with_bbox_filter(params, box(1, 2, 3, 4), to_crs("EPSG:31370"))
@@ -141,9 +141,29 @@ def test_bbox_filter_uses_ogc_api_syntax_otherwise():
     from shapely.geometry import box
 
     from brdr.geometry_utils import to_crs
-    from brdr.utils import _with_bbox_filter
+    from brdr.utils.http import _with_bbox_filter
 
     result = _with_bbox_filter({"limit": 10}, box(1, 2, 3, 4), to_crs("EPSG:31370"))
 
     assert result["bbox"] == "1.0,2.0,3.0,4.0"
     assert result["bbox-crs"] == "http://www.opengis.net/def/crs/EPSG/0/31370"
+
+
+def test_utils_package_keeps_the_public_api():
+    """brdr.utils was one module: everything public stays importable from it."""
+    import inspect
+
+    import brdr.utils
+    from brdr.utils import common, features, http, metrics
+
+    expected = {"DEFAULT_REQUEST_TIMEOUT", "DEFAULT_LINE_STABILITY_TOLERANCE"}
+    for module in (common, features, http, metrics):
+        expected |= {
+            name
+            for name, value in vars(module).items()
+            if not name.startswith("_")
+            and (inspect.isfunction(value) or inspect.isclass(value))
+            and value.__module__ == module.__name__
+        }
+    assert expected <= set(dir(brdr.utils))
+    assert set(brdr.utils.__all__) == expected

@@ -31,13 +31,11 @@ from brdr.geometry_utils import (
     to_crs,
 )
 from brdr.typings import FeatureCollection, InputId
-from brdr.utils import (
-    DEFAULT_REQUEST_TIMEOUT,
-    geojson_to_dicts,
-    get_collection_by_partition,
-    get_http_session,
-    _warn_deprecated,
-)
+from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
+from brdr.utils.features import geojson_to_dicts
+from brdr.utils.http import get_collection_by_partition
+from brdr.utils.http import get_http_session
+from brdr.utils.common import _warn_deprecated
 
 
 class Loader(ABC):

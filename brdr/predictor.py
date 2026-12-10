@@ -16,14 +16,12 @@ from brdr.constants import ZERO_STREAK
 from brdr.enums import DiffMetric
 from brdr.logger import Logger
 from brdr.typings import InputId
-from brdr.utils import coverage_ratio
-from brdr.utils import determine_stability
-from brdr.utils import (
-    DEFAULT_LINE_STABILITY_TOLERANCE,
-    get_geometry_difference_metrics_from_processresults,
-    line_change_series,
-    resolve_diff_metric,
-)
+from brdr.utils.metrics import coverage_ratio
+from brdr.utils.metrics import determine_stability
+from brdr.utils.metrics import DEFAULT_LINE_STABILITY_TOLERANCE
+from brdr.utils.metrics import get_geometry_difference_metrics_from_processresults
+from brdr.utils.metrics import line_change_series
+from brdr.utils.metrics import resolve_diff_metric
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner

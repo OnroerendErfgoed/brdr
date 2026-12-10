@@ -22,8 +22,8 @@ from brdr.constants import (
 )
 from brdr.geometry_utils import buffer_pos, to_crs
 from brdr.loader import GeoJsonLoader
-from brdr.utils import DEFAULT_REQUEST_TIMEOUT
-from brdr.utils import get_http_session
+from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
+from brdr.utils.http import get_http_session
 
 log = logging.getLogger(__name__)
 

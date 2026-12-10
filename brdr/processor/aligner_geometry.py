@@ -14,7 +14,7 @@ from brdr.processor.base import BaseProcessor
 from brdr.processor.dieussaert import DieussaertGeometryProcessor
 from brdr.processor.network import NetworkGeometryProcessor
 from brdr.typings import ProcessResult
-from brdr.utils import union_process_result
+from brdr.utils.common import union_process_result
 
 
 class AlignerGeometryProcessor(BaseProcessor):

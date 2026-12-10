@@ -13,9 +13,9 @@ from brdr.topo_utils import _dissolve_topo
 from brdr.topo_utils import _generate_topo
 from brdr.topo_utils import _topojson_id_to_arcs
 from brdr.typings import ProcessResult
-from brdr.utils import build_reverse_index_wkb
-from brdr.utils import config_fingerprint
-from brdr.utils import flatten_iter
+from brdr.utils.common import build_reverse_index_wkb
+from brdr.utils.common import config_fingerprint
+from brdr.utils.common import flatten_iter
 
 
 class TopologyProcessor(BaseProcessor):

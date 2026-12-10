@@ -15,7 +15,8 @@ from brdr.geometry_utils import (
 )
 from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.typings import ProcessResult
-from brdr.utils import geojson_geometry_to_shapely, union_process_result
+from brdr.utils.features import geojson_geometry_to_shapely
+from brdr.utils.common import union_process_result
 
 
 def _dissolve_topo(

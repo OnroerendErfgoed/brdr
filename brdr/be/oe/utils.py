@@ -6,7 +6,7 @@ from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
 from brdr.constants import DOWNLOAD_LIMIT
 from brdr.geometry_utils import to_crs, from_crs
-from brdr.utils import get_collection_by_partition
+from brdr.utils.http import get_collection_by_partition
 
 log = logging.getLogger(__name__)
 

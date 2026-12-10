@@ -29,12 +29,12 @@ from brdr.enums import FullReferenceStrategy
 from brdr.enums import ProcessRemark
 from brdr.logger import Logger
 from brdr.typings import InputId
-from brdr.utils import deep_merge
-from brdr.utils import is_brdr_observation
+from brdr.utils.common import deep_merge
+from brdr.utils.common import is_brdr_observation
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner
-    from brdr.aligner import AlignerResult
+    from brdr.result import AlignerResult
 
 
 @dataclass
@@ -163,7 +163,7 @@ class AlignerEvaluator(BaseEvaluator):
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
     ) -> "AlignerResult":
-        from brdr.aligner import AlignerResult
+        from brdr.result import AlignerResult
 
         thematic_ids, calculate_zeros = self._resolve_thematic_ids(
             aligner=aligner, thematic_ids=thematic_ids
@@ -853,7 +853,7 @@ class ConservativeAlignerEvaluator(AlignerEvaluator):
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
     ) -> "AlignerResult":
-        from brdr.aligner import AlignerResult
+        from brdr.result import AlignerResult
 
         result = super().evaluate(
             aligner=aligner,

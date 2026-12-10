@@ -43,7 +43,7 @@ from brdr.logger import Logger
 from brdr.typings import NO_REFERENCE_CONTEXT
 from brdr.typings import ProcessResult
 from brdr.typings import ReferenceContext
-from brdr.utils import union_process_result
+from brdr.utils.common import union_process_result
 
 
 def _to_multi_network_fast(geom):

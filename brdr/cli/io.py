@@ -52,7 +52,7 @@ def write_geojson_outputs(
     `feature_collections` (mirroring `AlignerResult.save_results`) and returns
     the written paths."""
 
-    from brdr.utils import write_featurecollection_to_geojson
+    from brdr.utils.features import write_featurecollection_to_geojson
 
     os.makedirs(output_dir, exist_ok=True)
     written = []
@@ -69,7 +69,7 @@ def write_gpkg_output(
     """Writes every key in `feature_collections` as a layer of one
     ``{prefix}.gpkg`` file and returns the written path."""
 
-    from brdr.utils import write_featurecollection_to_geopackage
+    from brdr.utils.features import write_featurecollection_to_geopackage
 
     os.makedirs(output_dir, exist_ok=True)
     file_path = os.path.join(output_dir, f"{prefix}.gpkg")

@@ -37,8 +37,8 @@ from typing import Union
 
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.aligner import Aligner
-from brdr.aligner import AlignerResult
-from brdr.aligner import RESULT_GEOMETRY_NAMES
+from brdr.result import AlignerResult
+from brdr.result import RESULT_GEOMETRY_NAMES
 from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
 from brdr.constants import EVALUATION_FIELD_NAME
