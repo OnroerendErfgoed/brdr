@@ -1,0 +1,281 @@
+# Observations & Metadata
+
+Besides the aligned geometry, `brdr` can describe **how** a result relates to
+the reference data and **how** it was made. This description is what makes a
+result traceable and checkable later on: `evaluate(...)` and the GRB
+actualisation read it back to decide whether a stored geometry still matches
+the (possibly changed) reference data.
+
+There are two related outputs:
+
+| Output | Enabled by | Form | Use |
+|---|---|---|---|
+| **brdr observation** (`brdr_observations`) | `AlignerConfig(add_observations=True)` | one compact dict per result | read by people and by `evaluate` |
+| **brdr metadata** (`brdr_metadata`) | `AlignerConfig(log_metadata=True)` | Linked Data (SOSA/SSN): an *actuation* and a list of *observations* | provenance: what was done, with which data and procedure |
+
+The `observations` part of `brdr_metadata` is built from the brdr
+observation, so enable both to get complete metadata:
+
+```python
+from brdr.aligner import Aligner
+from brdr.configs import AlignerConfig
+from brdr.geometry_utils import geom_from_wkt
+from brdr.loader import DictLoader
+
+aligner = Aligner(
+    crs="EPSG:31370",
+    config=AlignerConfig(add_observations=True, log_metadata=True),
+)
+aligner.load_thematic_data(
+    DictLoader({"t1": geom_from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
+)
+aligner.load_reference_data(
+    DictLoader(
+        {
+            "r1": geom_from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))"),
+            "r2": geom_from_wkt("POLYGON ((0 -5, 0 1, 10 1, 10 -5, 0 -5))"),
+        }
+    )
+)
+result = aligner.process(relevant_distances=[1])
+
+process_result = result.results["t1"][1]
+process_result["observations"]  # the brdr observation
+process_result["metadata"]      # {"actuation": {...}, "observations": [...]}
+
+# In exports: properties brdr_observations and brdr_metadata
+fc = result.to_geojson(aligner, include_metadata=True)
+```
+
+| Where | `add_observations` | `log_metadata` |
+|---|---|---|
+| `process_result["observations"]` | brdr observation | - |
+| `process_result["metadata"]["actuation"]` | - | actuation |
+| `process_result["metadata"]["observations"]` | - | only with `add_observations=True` too |
+| export property `brdr_observations` | brdr observation | - |
+| export property `brdr_full_actual` | `full` of the observation | - |
+| export property `brdr_metadata` | - | the metadata dict (with `include_metadata=True`) |
+
+GeoJSON exports (`to_geojson`, `to_geojson_file`) keep `brdr_metadata` as one
+nested JSON object per feature. The tabular exports (`to_gdf`, GeoPackage,
+Parquet) flatten it into columns such as `brdr_metadata__actuation__id` and
+`brdr_metadata__observations`. To store metadata for a later `evaluate` or
+GRB actualisation, keep it as one object (GeoJSON) or as one JSON string per
+feature: `evaluate` does not reassemble flattened columns.
+
+## Measure types: area, length, count
+
+What "overlap" means depends on the geometry types. Every observation has a
+`measure_type` for the feature as a whole, and one per reference feature:
+
+| Thematic geometry | Reference geometry | Measure | Percentage = overlap / ... |
+|---|---|---|---|
+| polygon | polygon | `area` | area of the **reference** feature |
+| polygon | line | `length` | length of the reference line |
+| polygon | point | `count` | number of reference points |
+| line | polygon or line | `length` | length of the **thematic** line |
+| line | point | `count` | number of reference points |
+| point / multipoint | any | `count` | number of thematic points |
+
+So for polygons the percentage says how much of a reference parcel is
+covered (100 % = the whole parcel is part of the result); for lines and
+points it says which part of the thematic geometry lies on that reference
+feature.
+
+## The brdr observation (`brdr_observations`)
+
+Computed by `Aligner.compare_to_reference(geometry)` for the result geometry.
+
+| Field | Meaning |
+|---|---|
+| `alignment_date` | date of the calculation (`YYYY-MM-DD`) |
+| `brdr_version` | brdr version used |
+| `reference_source` | the `source` dict of the reference loader (e.g. `source_url`, `version_date`) |
+| `measure_type` | `area`, `length` or `count` (see above) |
+| `area`, `length`, `count` | size of the result geometry (rounded to 2 decimals) |
+| `full` | polygons: every overlapped reference feature is covered completely. Lines/points: the whole geometry lies on reference features (nothing in the open domain) |
+| `reference_features` | per overlapped reference id: see below |
+| `reference_od` | the part outside the reference features ("open domain"), or `null` when there is none |
+| `last_version_date` | most recent `version_date` of the overlapped reference features, when the reference data has one (GRB: `VERSDATUM`) |
+
+Per reference feature (`reference_features[<reference id>]`):
+
+| Field | Meaning |
+|---|---|
+| `measure_type` | measure for this pair (see the table above) |
+| `area` / `length` / `count` | the overlap in that measure (`area` is always present; for a full polygon overlap it is the area of the reference feature) |
+| `percentage` | overlap as a percentage, 100 when > 99.99 |
+| `full` | `percentage` is 100 |
+| `de9im` | DE-9IM intersection matrix of the result and the reference feature |
+| `version_date` | version date of the reference feature, when available |
+
+Reference features with an overlap below 0.01 % are left out.
+
+`reference_od` holds `area` and, for lines and points, also the `length` or
+`count` outside the reference features. For polygons the open domain is
+first cleaned with a negative and positive buffer of the correction distance,
+so slivers along reference borders do not count.
+
+`compare_to_reference(geometry, with_geom=True)` also adds the GeoJSON
+geometry of every overlap and of the open domain.
+
+## The brdr metadata (`brdr_metadata`)
+
+`brdr_metadata` describes the alignment with the
+[SOSA/SSN](https://www.w3.org/TR/vocab-ssn/) vocabulary: the alignment is an
+**actuation** (an act that changed the geometry of a feature) and the
+overlaps are **observations** of the result.
+
+### Identifiers
+
+| Identifier | Value |
+|---|---|
+| thematic feature | its `brdr_id`: a new `urn:uuid` every time the data is loaded |
+| reference geometry | the `brdr_id` of the reference feature (new `urn:uuid` per load); its original id is in `derived_from.id` |
+| result | `urn:uuid` derived from a hash of the result geometry (WKB): the same geometry always gets the same id |
+| actuation, observation, sensor | a new `urn:uuid` per result |
+
+### Actuation
+
+| Field | Meaning |
+|---|---|
+| `id`, `type` | `urn:uuid:...`, `sosa:Actuation` |
+| `sosa:hasFeatureOfInterest.id` | the thematic feature (its `brdr_id`) |
+| `changes` | `geo:hasGeometry`: the actuation changed the geometry |
+| `result` | id of the result geometry |
+| `result_time` | time of the calculation |
+| `procedure.id` | processor id (e.g. `2024:aligner2024a`) |
+| `procedure.implementedBy` | processor class (e.g. `AlignerGeometryProcessor`) |
+| `procedure.ssn:hasInput` | the inputs; now `brdr:relevant_distance` with its value |
+| `reference_geometries` | every reference feature within 10 m of the input geometry (also ones the result does not overlap) |
+
+Per reference geometry: `id` (its `brdr_id`), `type` (`geo:Polygon`,
+`geo:LineString`, ...), `version_date` (the `version_date` of the reference
+source, e.g. the GRB download date) and `derived_from` (`id`: the original
+reference id, `type`: `geo:Feature`, `source`: the `source_url`).
+
+### Observations
+
+Every observation has:
+
+| Field | Meaning |
+|---|---|
+| `id`, `type` | `urn:uuid:...`, `sosa:Observation` |
+| `has_feature_of_interest` | a reference geometry (id from `reference_geometries`) or the result |
+| `observed_property` | what is observed (table below) |
+| `result` | `{"value": ..., "type": "float" \| "string" \| "boolean"}` |
+| `used_procedure` | `brdr:observation_procedure_<observed property>` |
+| `made_by_sensor` | one sensor id for all observations of a result |
+| `result_time` | time of the calculation |
+| `used` | the result id (only on observations of a reference geometry) |
+
+Observed properties of a **reference geometry** (one set per overlapped
+reference feature):
+
+| `observed_property` | Value | Written for |
+|---|---|---|
+| `brdr:de9im_intersection_matrix` | DE-9IM matrix (string) | all types |
+| `brdr:area_overlap` | overlap area | measure `area` |
+| `brdr:area_overlap_percentage` | percentage | measure `area` |
+| `brdr:length_overlap` | overlap length | measure `length` |
+| `brdr:length_overlap_percentage` | percentage | measure `length` |
+| `brdr:count_overlap` | number of overlapping points | measure `count` |
+| `brdr:count_overlap_percentage` | percentage | measure `count` |
+
+Observed properties of the **result**:
+
+| `observed_property` | Value | Written for |
+|---|---|---|
+| `brdr:area_overlap_full` | `full` of the observation (boolean) | all types (the name is kept for compatibility) |
+| `brdr:area` | area of the result | measure `area` |
+| `brdr:length` | length of the result | measure `length` |
+| `brdr:count` | number of points | measure `count` |
+| `brdr:area_open_domain` | area outside the reference features | measure `area`, when there is an open domain |
+| `brdr:length_open_domain` | length outside the reference features | measure `length`, idem |
+| `brdr:count_open_domain` | points outside the reference features | measure `count`, idem |
+
+So a polygon gets `area_*` observations, a line `length_*` observations and a
+point or multipoint `count_*` observations; a polygon against a line
+reference gets `length_*` observations for that reference feature.
+
+### Example (polygon, shortened)
+
+```json
+{
+  "actuation": {
+    "id": "urn:uuid:2d30a595-...",
+    "type": "sosa:Actuation",
+    "reference_geometries": [
+      {
+        "id": "urn:uuid:3930790d-...",
+        "type": "geo:Polygon",
+        "version_date": "2026-12-10",
+        "derived_from": {"id": "r1", "type": "geo:Feature", "source": "https://..."}
+      }
+    ],
+    "changes": "geo:hasGeometry",
+    "sosa:hasFeatureOfInterest": {"id": "urn:uuid:a203f729-..."},
+    "result": "urn:uuid:6bc94721-...",
+    "result_time": "2026-12-10T20:46:00",
+    "procedure": {
+      "id": "2024:aligner2024a",
+      "implementedBy": "AlignerGeometryProcessor",
+      "type": "sosa:Procedure",
+      "ssn:hasInput": [
+        {
+          "id": "brdr:relevant_distance",
+          "type": "ssn:Input",
+          "input_value": {"type": "xsd:integer", "value": 1}
+        }
+      ]
+    }
+  },
+  "observations": [
+    {
+      "type": "sosa:Observation",
+      "id": "urn:uuid:c5a99ce5-...",
+      "has_feature_of_interest": "urn:uuid:3930790d-...",
+      "observed_property": "brdr:area_overlap_percentage",
+      "result": {"value": 80.56, "type": "float"},
+      "used_procedure": "brdr:observation_procedure_area_overlap_percentage",
+      "used": "urn:uuid:6bc94721-...",
+      "made_by_sensor": "urn:uuid:abad2021-...",
+      "result_time": "2026-12-10T20:46:00"
+    },
+    {
+      "type": "sosa:Observation",
+      "id": "urn:uuid:...",
+      "has_feature_of_interest": "urn:uuid:6bc94721-...",
+      "observed_property": "brdr:area",
+      "result": {"value": 69.44, "type": "float"},
+      "used_procedure": "brdr:observation_procedure_area",
+      "made_by_sensor": "urn:uuid:abad2021-...",
+      "result_time": "2026-12-10T20:46:00"
+    }
+  ]
+}
+```
+
+## Reading it back
+
+`evaluate(..., metadata_field="brdr_metadata")` reads the stored description
+of each thematic feature from that property and compares it with the
+observation of each prediction (see
+[Predict & Evaluate](prediction-and-evaluation.qmd)). The property may hold:
+
+- a brdr observation (the content of `brdr_observations`),
+- brdr metadata (`{"actuation": ..., "observations": [...]}`), or
+- either of them as a JSON string.
+
+Metadata is translated back to a brdr observation with
+`brdr.metadata.reverse_metadata_observations_to_brdr_observation(metadata)`.
+The reference ids are taken from `derived_from.id`. What comes back: per
+reference feature the overlap in its own measure, the percentage, `full` and
+the DE-9IM matrix; for the feature `full`, `measure_type`, its size in its
+own measure and the open domain. Sizes in another measure (e.g. the length of
+a polygon) are not part of the metadata and come back as `None`.
+
+`update_featurecollection_to_actual_grb(..., base_metadata_field=...)` uses
+the same property: it evaluates the features against the current GRB, and
+uses the `last_version_date` of a stored brdr observation to only check the
+features near GRB changes since then.

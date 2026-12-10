@@ -159,7 +159,7 @@ same list, and `brdr config init` writes it as a commented YAML file.
 | `mitre_limit` | `10` | The miter ratio limit for buffering. Controls the maximum length of join corners to prevent spikes in sharp angles. Corners exceeding this ratio are beveled. |
 | `max_workers` | `None` | The maximum number of parallel worker threads. If None, Python's default for a thread pool is used; -1 processes serially (no threads). |
 | `log_metadata` | `False` | If True, detailed metadata about the alignment process will be added to ProcessResult |
-| `add_observations` | `False` | If True, observations of the resulting geometry are added to metadata. |
+| `add_observations` | `False` | If True, observations of the resulting geometry are added to metadata. See [Observations & Metadata](metadata-guide.qmd). |
 | `profile_performance` | `False` | If True, collect lightweight runtime metrics during processing. |
 | `line_stability_tolerance` | `0.5` | Tolerance (in CRS units) used to detect stable predictions for lines (`DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`): each result is compared with the first result of the current stable stretch, and counts as unchanged while it stays within this distance of it. |
 

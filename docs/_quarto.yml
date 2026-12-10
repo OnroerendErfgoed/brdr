@@ -18,6 +18,8 @@ website:
         href: data-guide.qmd
       - text: Predict & Evaluate
         href: prediction-and-evaluation.qmd
+      - text: Observations & Metadata
+        href: metadata-guide.qmd
       - text: How-to
         href: how-to.qmd
       - text: CLI
