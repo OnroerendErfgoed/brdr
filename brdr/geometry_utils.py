@@ -46,7 +46,6 @@ from shapely.geometry.base import BaseGeometry
 from shapely.lib import line_merge
 from shapely.ops import nearest_points
 from shapely.ops import substring
-from shapely.prepared import prep
 
 from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
@@ -1679,10 +1678,12 @@ def get_partitions(geom, delta):
             overlapping the original geometric object.
     """
     ##259 Research around optimization of partitioning
-    prepared_geom = prep(geom)
     partitions = _grid_bounds(geom, delta)
-    filtered_grid = list(filter(prepared_geom.intersects, partitions))
-    return filtered_grid
+    if not partitions:
+        return []
+    # Not prep(geom): that prepares the (possibly shared) geometry in place.
+    hits = STRtree(partitions).query(geom, predicate="intersects")
+    return [partitions[i] for i in sorted(hits)]
 
 
 def get_shape_index(area, perimeter):

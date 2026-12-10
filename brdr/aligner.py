@@ -17,7 +17,6 @@ import numpy as np
 from shapely import GeometryCollection
 from shapely import to_geojson
 from shapely.geometry.base import BaseGeometry
-from shapely.prepared import prep
 
 from brdr import __version__
 from brdr.configs import AlignerConfig
@@ -994,18 +993,17 @@ class Aligner:
 
         full_total = True
         last_version_date = None
-        prepared_geometry = prep(geometry)
-
+        # The intersects test is done by the tree query (with a temporary
+        # prepared geometry). Never prepare `geometry` itself: it can be the
+        # input geometry, shared with the threads of the other distances.
         ref_intersections = self.reference_data.items.take(
-            self.reference_data.tree.query(geometry)
+            self.reference_data.tree.query(geometry, predicate="intersects")
         ).tolist()
         intersected = []
         for key_ref in ref_intersections:
             geom = None
             version_date = None
             geom_reference = self.reference_data[key_ref].geometry
-            if not prepared_geometry.intersects(geom_reference):
-                continue
             geom_intersection = ensure_valid(
                 safe_intersection(geometry, geom_reference)
             )

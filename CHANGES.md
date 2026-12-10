@@ -613,6 +613,16 @@
 
 # 0.19.0 (unreleased)
 
+- **Fix: crash (access violation) with threads** (`max_workers` other than
+  -1), seen in QGIS since 0.18.0. brdr prepared shared geometries in place
+  (`shapely.prepared.prep`): the input geometry (also returned as the result
+  when it is unchanged) in `compare_to_reference`, and the outer geometry
+  cached for all relevant distances in the Dieussaert processor. GEOS is not
+  thread-safe for a geometry prepared while another thread uses it. The
+  intersects tests now use the STRtree query with a predicate (a temporary
+  prepared geometry), so no shared geometry is prepared anymore. Same
+  results (A/B identical); reproduced with shapely 2.1.2 (crash in the first
+  run) and gone after the fix (6 runs).
 - Feedback is thread-safe: the feedback object (e.g. a QGIS
   `QgsProcessingFeedback`, a Qt object) is no longer called from the worker
   threads of `Aligner.process` (`max_workers` other than -1). Their messages

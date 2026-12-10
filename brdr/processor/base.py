@@ -123,10 +123,6 @@ def _reference_context_from_kwargs(kwargs: dict) -> ReferenceContext:
     return context if context is not None else NO_REFERENCE_CONTEXT
 
 
-# key of the prepared outer geometry in a reference overlay cache
-_PREPARED_OUTER = object()
-
-
 class BaseProcessor(ABC):
     """
     Abstract base class for geometric alignment processors.

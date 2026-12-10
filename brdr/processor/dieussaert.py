@@ -10,7 +10,6 @@ from shapely import MultiPolygon
 from shapely import Polygon
 from shapely import normalize
 from shapely.geometry.base import BaseGeometry
-from shapely.prepared import prep
 
 from brdr.configs import ProcessorConfig
 from brdr.constants import REMARK_FIELD_NAME
@@ -32,7 +31,6 @@ from brdr.geometry_utils import safe_union
 from brdr.geometry_utils import snap_geometry_to_reference
 from brdr.geometry_utils import to_multi
 from brdr.processor.base import BaseProcessor
-from brdr.processor.base import _PREPARED_OUTER
 from brdr.processor.base import _context
 from brdr.typings import InputId
 from brdr.typings import ProcessResult
@@ -102,6 +100,19 @@ class DieussaertGeometryProcessor(BaseProcessor):
     def __setstate__(self, state):
         self.__dict__.update(state)
         self._overlay_cache_lock = threading.Lock()
+
+    @staticmethod
+    def _intersecting_reference_ids(reference_data, geometry):
+        """The ids of the references intersecting `geometry` (a set), or False
+        when the query fails. The tree query prepares a temporary copy, so
+        `geometry` itself is never prepared."""
+        try:
+            hits = reference_data.tree.query(
+                ensure_valid(geometry), predicate="intersects"
+            )
+        except Exception:
+            return False
+        return set(reference_data.items.take(hits).tolist())
 
     def uses_reference_elements(self, geometry: BaseGeometry) -> bool:
         return False
@@ -366,10 +377,11 @@ class DieussaertGeometryProcessor(BaseProcessor):
         # the relevant distance when the outer geometry is the same (usually
         # the case): reuse them between the calls for one feature.
         overlay_cache = self._reference_overlay_cache(input_geometry_outer)
-        prepared_input_outer = overlay_cache.get(_PREPARED_OUTER)
-        if prepared_input_outer is None:
-            prepared_input_outer = prep(ensure_valid(input_geometry_outer))
-            overlay_cache[_PREPARED_OUTER] = prepared_input_outer
+        # The references intersecting the outer geometry, queried once when an
+        # overlay is missing. Not with prep(): that prepares the geometry in
+        # place, and it is shared with the threads of the other distances
+        # (GEOS crashes on a geometry prepared while another thread uses it).
+        intersecting_ids = None
         # Only the reference features near this geometry matter: a local union is
         # equivalent within the search area and much cheaper than operating on
         # the union of the complete reference layer.
@@ -423,10 +435,14 @@ class DieussaertGeometryProcessor(BaseProcessor):
             if overlay is None or overlay[0] is not geom_reference:
                 overlay = [geom_reference, None, None]
                 # Cheap boolean pre-check before expensive intersection construction
-                try:
-                    intersects = prepared_input_outer.intersects(geom_reference)
-                except Exception:
-                    # Fallback for topology/runtime issues: robust but slightly slower.
+                if intersecting_ids is None:
+                    intersecting_ids = self._intersecting_reference_ids(
+                        reference_data, input_geometry_outer
+                    )
+                if intersecting_ids is not False:
+                    intersects = key_ref in intersecting_ids
+                else:
+                    # Fallback for topology/runtime issues: robust but slower.
                     intersects = safe_intersects(input_geometry_outer, geom_reference)
                 if intersects:
                     overlay[1] = safe_intersection(
