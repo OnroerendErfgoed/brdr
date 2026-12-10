@@ -641,6 +641,11 @@
   `--processor`/`--config` in `brdr actualize-grb` and
   `processor`/`processor_config` in the MCP tool `actualize_grb`. The default
   is unchanged (`AlignerGeometryProcessor` with the default config).
+- Fix, Snap: between two snapped vertices on a closed reference border, the
+  shorter way round the border is now used when the substring in the
+  projection direction is much longer (a type check compared with a list, so
+  this branch never ran and such stretches became a straight line or a
+  detour). Snap results can change for these stretches.
 - Fix: the `TopologyProcessor` failed with `NotImplementedError` when an arc
   was processed to an empty geometry (or another non-LineString): the
   original arc is kept, as already done for a MultiLineString.
