@@ -20,10 +20,10 @@ from brdr.constants import (
     DATE_FORMAT,
     VERSION_DATE,
 )
-from brdr.geometry_utils import buffer_pos, to_crs
-from brdr.loader import GeoJsonLoader
+from brdr.geometry_utils import to_crs
+from brdr.feature_data import AlignerFeatureCollection
+from brdr.loader import ExtentReferenceLoader
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
-from brdr.utils.http import get_http_session
 
 log = get_logger(__name__)
 
@@ -55,7 +55,7 @@ def check_crs(aligner: Any) -> None:
         )
 
 
-class GRBActualLoader(GeoJsonLoader):
+class GRBActualLoader(ExtentReferenceLoader):
     """
     Loader for the most recent version of GRB (Grootschalig Referentie Bestand).
 
@@ -85,6 +85,8 @@ class GRBActualLoader(GeoJsonLoader):
         Information about the versioning metadata format.
     """
 
+    reference_buffer = GRB_MAX_REFERENCE_BUFFER
+
     def __init__(
         self,
         grb_type: GRBType,
@@ -92,28 +94,32 @@ class GRBActualLoader(GeoJsonLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        super().__init__()
-        self.aligner = aligner
+        super().__init__(aligner, partition=partition, request_timeout=request_timeout)
         check_crs(self.aligner)
         self.grb_type = grb_type
-        self.part = partition
-        self.request_timeout = request_timeout
-        self._session = get_http_session()
         self.data_dict_source["source"] = grb_type.value
         self.data_dict_source["source_url"] = GRB_FEATURE_URL + "/" + grb_type.name
         self.versiondate_info = {"name": GRB_VERSION_DATE, "format": DATE_FORMAT}
 
-    def load_data(self) -> Any:
+    def _download(self, search_area):
+        """Download the actual GRB data within the search area."""
+        collection, id_property = get_collection_grb_actual(
+            grb_type=self.grb_type,
+            geometry=search_area,
+            partition=self.part,
+            crs=self.aligner.crs,
+            request_timeout=self.request_timeout,
+            session=self._session,
+        )
+        self.id_property = id_property
+        self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
+        self.aligner.logger.feedback_info(f"GRB downloaded: {self.grb_type}")
+        return collection
+
+    def load_data(self) -> AlignerFeatureCollection:
         """
-        Download and process the actual GRB data from the web service.
-
-        Calculates a search buffer around the union of thematic geometries
-        to ensure all relevant reference features are captured.
-
-        Returns
-        -------
-        Any
-            The processed FeatureCollection from the parent GeoJsonLoader.
+        Download the actual GRB data around the thematic data, with a data
+        URI per feature.
 
         Raises
         ------
@@ -121,32 +127,8 @@ class GRBActualLoader(GeoJsonLoader):
             If thematic data has not been loaded into the aligner prior
             to calling this method.
         """
-        if not self.aligner.thematic_data:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-        geom_union = buffer_pos(
-            self.aligner.thematic_data.union, GRB_MAX_REFERENCE_BUFFER
-        )
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-
-        collection, id_property = get_collection_grb_actual(
-            grb_type=self.grb_type,
-            geometry=geom_union,
-            partition=self.part,
-            crs=self.aligner.crs,
-            request_timeout=self.request_timeout,
-            session=self._session,
-        )
-        self.id_property = id_property
-        self.input = dict(collection)
-        self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
-        self.aligner.logger.feedback_info(f"GRB downloaded: {self.grb_type}")
         collection = super().load_data()
-        for _feature_id, feature in collection.features.items():
+        for feature in collection.features.values():
             if hasattr(feature, "data_id") and feature.data_id:
                 match self.grb_type:
                     case GRBType.ADP:
@@ -158,7 +140,7 @@ class GRBActualLoader(GeoJsonLoader):
         return collection
 
 
-class GRBFiscalParcelLoader(GeoJsonLoader):
+class GRBFiscalParcelLoader(ExtentReferenceLoader):
     """
     Loader for fiscal parcel data (Adpf) for a specific year.
 
@@ -176,6 +158,8 @@ class GRBFiscalParcelLoader(GeoJsonLoader):
         by default 1000. Values < 1 disable the splitting.
     """
 
+    reference_buffer = GRB_MAX_REFERENCE_BUFFER
+
     def __init__(
         self,
         year: str,
@@ -183,13 +167,14 @@ class GRBFiscalParcelLoader(GeoJsonLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        super().__init__(data=None, id_property=GRB_PARCEL_ID)
-        self.aligner = aligner
+        super().__init__(
+            aligner,
+            partition=partition,
+            request_timeout=request_timeout,
+            id_property=GRB_PARCEL_ID,
+        )
         check_crs(self.aligner)
         self.year = year
-        self.part = partition
-        self.request_timeout = request_timeout
-        self._session = get_http_session()
         self.data_dict_source["source"] = "Adpf"
         self.data_dict_source["source_url"] = (
             GRB_FISCAL_PARCELS_URL + "/Adpf" + str(year)
@@ -199,46 +184,21 @@ class GRBFiscalParcelLoader(GeoJsonLoader):
         )
         self.versiondate_info = {"name": GRB_VERSION_DATE, "format": datetime_format_TZ}
 
-    def load_data(self) -> Any:
-        """
-        Download and process fiscal parcel data for the specified year.
-
-        Returns
-        -------
-        Any
-            The result of the parent GeoJsonLoader's load_data method.
-
-        Raises
-        ------
-        ValueError
-            If thematic data is missing from the aligner.
-        """
-        if not self.aligner.thematic_data:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-        geom_union = buffer_pos(
-            self.aligner.thematic_data.union, GRB_MAX_REFERENCE_BUFFER
-        )
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-
+    def _download(self, search_area):
+        """Download the fiscal parcels of the year within the search area."""
         collection = get_collection_grb_fiscal_parcels(
             year=self.year,
-            geometry=geom_union,
+            geometry=search_area,
             partition=self.part,
             crs=self.aligner.crs,
             request_timeout=self.request_timeout,
             session=self._session,
         )
-        self.input = dict(collection)
         self.aligner.logger.feedback_info(f"Adpf downloaded for year: {self.year}")
-        return super().load_data()
+        return collection
 
 
-class GRBSpecificDateParcelLoader(GeoJsonLoader):
+class GRBSpecificDateParcelLoader(ExtentReferenceLoader):
     """
     Loader for GRB parcel situations on a specific historical date.
 
@@ -266,6 +226,8 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
         - If the date refers to the current or a future year.
     """
 
+    reference_buffer = GRB_MAX_REFERENCE_BUFFER
+
     def __init__(
         self,
         date: str,
@@ -289,13 +251,14 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
                 f"No valid date, please provide a date in the format: {DATE_FORMAT}"
             ) from e
 
-        super().__init__(data=None, id_property=GRB_PARCEL_ID)
-        self.aligner = aligner
+        super().__init__(
+            aligner,
+            partition=partition,
+            request_timeout=request_timeout,
+            id_property=GRB_PARCEL_ID,
+        )
         check_crs(self.aligner)
         self.date = date_obj
-        self.part = partition
-        self.request_timeout = request_timeout
-        self._session = get_http_session()
         self.data_dict_source["source"] = "Adp"
         # This is a temporary source_url, that mimics the experimental implementation in
         # `get_collections_grb_parcels_by_date().
@@ -305,42 +268,17 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
         self.data_dict_source[VERSION_DATE] = date_obj.strftime(DATE_FORMAT)
         self.versiondate_info = {"name": GRB_VERSION_DATE, "format": datetime_format_TZ}
 
-    def load_data(self) -> Any:
-        """
-        Download and process parcel data for the specified historical date.
-
-        Returns
-        -------
-        Any
-            The result of the parent GeoJsonLoader's load_data method.
-
-        Raises
-        ------
-        ValueError
-            If thematic data has not been loaded into the aligner.
-        """
-        if not self.aligner.thematic_data:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-
-        geom_union = buffer_pos(
-            self.aligner.thematic_data.union, GRB_MAX_REFERENCE_BUFFER
-        )
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
+    def _download(self, search_area):
+        """Download the parcels of the date within the search area."""
         collection = get_collection_grb_parcels_by_date(
             date=self.date,
-            geometry=geom_union,
+            geometry=search_area,
             partition=self.part,
             crs=self.aligner.crs,
             request_timeout=self.request_timeout,
             session=self._session,
         )
-        self.input = dict(collection)
         self.aligner.logger.feedback_info(
             f"Parcels downloaded for specific date: {self.date.strftime(DATE_FORMAT)}"
         )
-        return super().load_data()
+        return collection

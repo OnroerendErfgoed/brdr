@@ -85,6 +85,7 @@ quartodoc:
         - GeoJsonLoader
         - GeoJsonFileLoader
         - GeoJsonUrlLoader
+        - ExtentReferenceLoader
         - OGCFeatureAPIReferenceLoader
         - WFSReferenceLoader
     - title: Processors

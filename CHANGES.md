@@ -690,3 +690,16 @@
   bugbear, logging; CI runs `ruff check .`). Fixed what it found: mutable
   default arguments, exceptions re-raised without their cause, unused
   variables.
+- **Loaders:** new base class `brdr.loader.ExtentReferenceLoader` for the
+  reference loaders that download the features around the thematic data
+  (`GRBActualLoader`, `GRBFiscalParcelLoader`,
+  `GRBSpecificDateParcelLoader`, `OGCFeatureAPIReferenceLoader`,
+  `WFSReferenceLoader`, `BRKLoader`, `BeCadastralParcelLoader`,
+  `BeAdministrativeBoundaryLoader`). It computes the search area (thematic
+  union + `reference_buffer`, also available as `search_area()`) and checks
+  that thematic data is loaded; a subclass only implements
+  `_download(search_area)`. Constructor arguments and attributes are
+  unchanged (`partition` and `part` are now the same on every loader). The
+  OGC API and WFS loaders now check the thematic data before contacting the
+  service, and all these loaders report a missing extent with the same
+  message.

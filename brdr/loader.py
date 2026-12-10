@@ -372,7 +372,104 @@ class GeoJsonUrlLoader(GeoJsonLoader):
         )
 
 
-class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
+_NO_THEMATIC_EXTENT = "Reference could not be loaded. Please load thematic data first"
+
+
+class ExtentReferenceLoader(GeoJsonLoader):
+    """
+    Base class of the reference loaders that download the reference features
+    around the thematic data of an aligner (GRB, BRK, OGC API Features, WFS,
+    Belgian cadastre, ...).
+
+    `load_data` buffers the union of the thematic data with
+    `reference_buffer` (the search area, see `search_area`) and hands it to
+    `_download`, which a subclass implements: it fetches the features within
+    the search area as a GeoJSON FeatureCollection and may set
+    ``id_property`` and source metadata (``data_dict_source``).
+
+    Attributes
+    ----------
+    aligner : Aligner
+        Provides the thematic data, the CRS and the feedback logger.
+    part : int
+        Grid cell size (m) to split the search area into separate requests;
+        values < 1 disable the splitting. Also available as `partition`.
+    request_timeout : int
+        Timeout in seconds of each HTTP request.
+    """
+
+    #: Buffer (m) around the thematic data within which reference features
+    #: are loaded.
+    reference_buffer: float = MAX_REFERENCE_BUFFER
+
+    def __init__(
+        self,
+        aligner: Any,
+        *,
+        partition: int = 1000,
+        request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
+        id_property: Optional[str] = None,
+        is_reference: bool = False,
+    ):
+        super().__init__(id_property=id_property, is_reference=is_reference)
+        self.aligner = aligner
+        self.part = partition
+        self.request_timeout = request_timeout
+        self._session = get_http_session()
+
+    @property
+    def partition(self) -> int:
+        return self.part
+
+    @partition.setter
+    def partition(self, value: int) -> None:
+        self.part = value
+
+    def search_area(self) -> BaseGeometry:
+        """
+        The area within which reference features are loaded: the union of
+        the thematic data buffered with `reference_buffer`.
+
+        Raises
+        ------
+        ValueError
+            If the aligner holds no (non-empty) thematic data.
+        """
+        if not self.aligner.thematic_data:
+            raise ValueError(_NO_THEMATIC_EXTENT)
+        area = buffer_pos(self.aligner.thematic_data.union, self.reference_buffer)
+        if area is None or area.is_empty:
+            raise ValueError(_NO_THEMATIC_EXTENT)
+        return area
+
+    def _download(self, search_area: BaseGeometry) -> FeatureCollection:
+        """
+        Download the reference features within `search_area`, in the CRS of
+        the aligner, as a GeoJSON FeatureCollection.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement _download(search_area)"
+        )
+
+    def load_data(self) -> AlignerFeatureCollection:
+        """
+        Download the reference features around the thematic data.
+
+        Returns
+        -------
+        AlignerFeatureCollection
+            The downloaded reference features.
+
+        Raises
+        ------
+        ValueError
+            If the aligner holds no thematic data yet.
+        """
+        self.input = dict(self._download(self.search_area()))
+        return super().load_data()
+
+
+class OGCFeatureAPIReferenceLoader(ExtentReferenceLoader):
     """
     Loader for OGC API - Features services.
 
@@ -411,32 +508,28 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
             Whether this is a reference layer: True.
 
         """
-        super().__init__(is_reference=is_reference)
-        self.aligner = aligner
+        super().__init__(
+            aligner,
+            partition=partition,
+            request_timeout=request_timeout,
+            id_property=id_property,
+            is_reference=is_reference,
+        )
         self.url = url
-        self.id_property = id_property
-        self.part = partition
         self.limit = limit
-        self.request_timeout = request_timeout
-        self._session = get_http_session()
         self.coll = collection
         self.data_dict_source["source"] = url
         self.data_dict_source["source_url"] = url + "/" + collection
 
-    def load_data(self) -> AlignerFeatureCollection:
+    def _download(self, search_area: BaseGeometry) -> FeatureCollection:
         """
         Validates the OGC service and downloads data within the thematic extent.
-
-        Returns
-        -------
-        AlignerFeatureCollection
-            The downloaded and processed reference data.
 
         Raises
         ------
         ValueError
-            If thematic data is missing, the collection is not found,
-            or the service does not support the Aligner's CRS.
+            If the collection is not found, or the service does not support
+            the Aligner's CRS.
 
         Notes
         -----
@@ -454,9 +547,6 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
         ```
 
         """
-        if not self.aligner.thematic_data:
-            raise ValueError("Thematic data not loaded")
-
         collections_url = self.url.rstrip("/") + "/collections"
         response = self._session.get(collections_url, timeout=self.request_timeout)
         response.raise_for_status()
@@ -480,30 +570,24 @@ class OGCFeatureAPIReferenceLoader(GeoJsonLoader):
         if self.aligner.crs not in supported_crs:
             raise ValueError(f"Unsupported CRS. Supported: {supported_crs}")
 
-        geom_union = buffer_pos(self.aligner.thematic_data.union, MAX_REFERENCE_BUFFER)
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
         ogcfeature_url = f"{collection_url}/items?"
         params = {"limit": self.limit, "crs": from_crs(self.aligner.crs), "f": "json"}
 
         collection = get_collection_by_partition(
             url=ogcfeature_url,
             params=params,
-            geometry=geom_union,
+            geometry=search_area,
             partition=self.part,
             crs=self.aligner.crs,
             request_timeout=self.request_timeout,
             session=self._session,
         )
-        self.input = dict(collection)
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
         self.aligner.logger.feedback_info(f"Downloaded from OGC API: {collection_url}")
-        return super().load_data()
+        return collection
 
 
-class WFSReferenceLoader(GeoJsonLoader):
+class WFSReferenceLoader(ExtentReferenceLoader):
     """
     Loader for OGC Web Feature Service (WFS) version 2.0.0.
 
@@ -556,11 +640,14 @@ class WFSReferenceLoader(GeoJsonLoader):
         is_reference : bool, optional
             Whether this is a reference layer: True.
         """
-        super().__init__(is_reference=is_reference)
-        self.aligner = aligner
+        super().__init__(
+            aligner,
+            partition=partition,
+            request_timeout=request_timeout,
+            id_property=id_property,
+            is_reference=is_reference,
+        )
         self.url = url
-        self.id_property = id_property
-        self.part = partition
         self.typename = typename
         self.data_dict_source["source"] = url
         self.data_dict_source["source_url"] = url
@@ -568,26 +655,17 @@ class WFSReferenceLoader(GeoJsonLoader):
         self.output_format = output_format
         self.max_pages = max_pages
         self.max_workers = max_workers
-        self.request_timeout = request_timeout
-        self._session = get_http_session()
 
-    def load_data(self) -> AlignerFeatureCollection:
+    def _download(self, search_area: BaseGeometry) -> FeatureCollection:
         """
         Downloads features via GetFeature based on capabilities and extent.
-
-        Returns
-        -------
-        AlignerFeatureCollection
-            The downloaded and processed reference data.
 
         Raises
         ------
         ValueError
-            If thematic data is missing, typename is not found,
-            or the service does not support the Aligner's CRS.
+            If the typename is not found, or the service does not support
+            the Aligner's CRS.
         """
-        if not self.aligner.thematic_data:
-            raise ValueError("Thematic data not loaded")
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
         params = {"service": "WFS", "version": "2.0.0", "request": "GetCapabilities"}
         response = self._session.get(
@@ -621,11 +699,6 @@ class WFSReferenceLoader(GeoJsonLoader):
         if self.aligner.crs not in supported_crs:
             raise ValueError(f"Unsupported CRS. Supported: {supported_crs}")
 
-        geom_union = buffer_pos(self.aligner.thematic_data.union, MAX_REFERENCE_BUFFER)
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
         params = {
             "SERVICE": "WFS",
             "REQUEST": "GetFeature",
@@ -640,7 +713,7 @@ class WFSReferenceLoader(GeoJsonLoader):
         collection = get_collection_by_partition(
             url=self.url,
             params=params,
-            geometry=geom_union,
+            geometry=search_area,
             partition=self.part,
             crs=self.aligner.crs,
             max_workers=self.max_workers,
@@ -649,6 +722,5 @@ class WFSReferenceLoader(GeoJsonLoader):
             session=self._session,
         )
 
-        self.input = dict(collection)
         self.aligner.logger.feedback_info(f"Downloaded from OGC WFS: {self.url}")
-        return super().load_data()
+        return collection

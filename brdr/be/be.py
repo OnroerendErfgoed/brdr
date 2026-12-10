@@ -10,17 +10,15 @@ from brdr.be.enums import VRBGType
 from brdr.constants import (
     DATE_FORMAT,
     VERSION_DATE,
-    MAX_REFERENCE_BUFFER,
     DOWNLOAD_LIMIT,
 )
 from brdr.geometry_utils import (
-    buffer_pos,
     from_crs,
     get_bbox,
     get_partitions,
     to_crs,
 )
-from brdr.loader import GeoJsonLoader
+from brdr.loader import ExtentReferenceLoader
 from brdr.utils.http import deduplicate_features
 from brdr.utils.http import get_collection_by_partition
 
@@ -161,7 +159,7 @@ def get_collection_cadastral_arcgis(
     }, name_reference_id
 
 
-class BeCadastralParcelLoader(GeoJsonLoader):
+class BeCadastralParcelLoader(ExtentReferenceLoader):
     """
     Reference loader for Belgian cadastral parcels.
 
@@ -211,49 +209,26 @@ class BeCadastralParcelLoader(GeoJsonLoader):
         ValueError
             If the aligner CRS is not supported or `service` is invalid.
         """
-        super().__init__()
-        self.aligner = aligner
-        if not self.aligner.crs in (to_crs(element) for element in BE_SUPPORTED_CRS):
+        super().__init__(aligner, partition=partition, request_timeout=request_timeout)
+        if self.aligner.crs not in (to_crs(element) for element in BE_SUPPORTED_CRS):
             raise ValueError(
                 f"BeCadastralParcelLoader only supports alignment in CRS '{BE_SUPPORTED_CRS}' while CRS '{self.aligner.crs}' is used"
             )
-        self.part = partition
         self.service = service.lower()
         if self.service not in {"arcgis", "wfs"}:
             raise ValueError("service must be 'arcgis' or 'wfs'")
         self.max_workers = max_workers
-        self.request_timeout = request_timeout
         self.data_dict_source["source"] = "Kadaster"
         # self.versiondate_info = {"name": "LastUpdDTS", "format": DATE_FORMAT}
 
-    def load_data(self):
+    def _download(self, search_area):
         """
-        Load cadastral reference data for the current thematic extent.
-
-        The thematic union is buffered with `MAX_REFERENCE_BUFFER`, then parcel
-        features are fetched from the configured backend and converted to the
-        internal feature collection format.
-
-        Returns
-        -------
-        AlignerFeatureCollection
-            Validated reference features ready for alignment.
-
-        Raises
-        ------
-        ValueError
-            If thematic data is missing or no valid thematic extent is available.
+        Fetch the parcels within the search area (the thematic union buffered
+        with `MAX_REFERENCE_BUFFER`) from the configured backend.
         """
-        if not self.aligner.thematic_data:
-            raise ValueError("Thematic data not loaded")
-        geom_union = buffer_pos(self.aligner.thematic_data.union, MAX_REFERENCE_BUFFER)
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
         if self.service == "arcgis":
             collection, id_property = get_collection_cadastral_arcgis(
-                geometry=geom_union,
+                geometry=search_area,
                 crs=self.aligner.crs,
                 partition=self.part,
                 max_workers=self.max_workers,
@@ -261,17 +236,16 @@ class BeCadastralParcelLoader(GeoJsonLoader):
             )
         else:
             collection, id_property = get_collection_cadastral(
-                geometry=geom_union,
+                geometry=search_area,
                 crs=self.aligner.crs,
                 partition=self.part,
             )
         self.id_property = id_property
-        self.input = dict(collection)
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
         self.aligner.logger.feedback_info(
             f"Cadaster downloaded (service={self.service})"
         )
-        return super().load_data()
+        return collection
 
 
 def get_collection_vrbg(
@@ -309,7 +283,7 @@ def get_collection_vrbg(
     )
 
 
-class BeAdministrativeBoundaryLoader(GeoJsonLoader):
+class BeAdministrativeBoundaryLoader(ExtentReferenceLoader):
     """
     Reference loader for Belgian administrative boundaries (VRBG).
 
@@ -356,9 +330,8 @@ class BeAdministrativeBoundaryLoader(GeoJsonLoader):
         ValueError
             If the aligner CRS is not supported.
         """
-        super().__init__()
-        self.aligner = aligner
-        if not self.aligner.crs in (to_crs(element) for element in BE_SUPPORTED_CRS):
+        super().__init__(aligner, partition=partition, request_timeout=request_timeout)
+        if self.aligner.crs not in (to_crs(element) for element in BE_SUPPORTED_CRS):
             raise ValueError(
                 f"BeAdministrativeBoundaryLoader only supports alignment in CRS '{BE_SUPPORTED_CRS}' while CRS '{self.aligner.crs}' is used"
             )
@@ -366,40 +339,18 @@ class BeAdministrativeBoundaryLoader(GeoJsonLoader):
             collection.value if isinstance(collection, VRBGType) else collection
         )
         self.id_property = id_property
-        self.partition = partition
         self.limit = limit
         self.max_workers = max_workers
         self.max_pages = max_pages
-        self.request_timeout = request_timeout
         self.data_dict_source["source"] = "VRBG"
         self.data_dict_source["source_url"] = (
             "https://geo.api.vlaanderen.be/VRBG/ogc/features/v1"
         )
 
-    def load_data(self):
-        """
-        Load administrative boundary reference data for the thematic extent.
-
-        Returns
-        -------
-        AlignerFeatureCollection
-            Validated reference features ready for alignment.
-
-        Raises
-        ------
-        ValueError
-            If thematic data is missing or no valid thematic extent is available.
-        """
-        if not self.aligner.thematic_data:
-            raise ValueError("Thematic data not loaded")
-        geom_union = buffer_pos(self.aligner.thematic_data.union, MAX_REFERENCE_BUFFER)
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-
+    def _download(self, search_area):
+        """Fetch the administrative boundaries within the search area."""
         collection = get_collection_vrbg(
-            geometry=geom_union,
+            geometry=search_area,
             collection=self.collection,
             crs=self.aligner.crs,
             partition=self.partition,
@@ -408,9 +359,8 @@ class BeAdministrativeBoundaryLoader(GeoJsonLoader):
             max_pages=self.max_pages,
             request_timeout=self.request_timeout,
         )
-        self.input = dict(collection)
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
         self.aligner.logger.feedback_info(
             f"VRBG boundaries downloaded (collection={self.collection})"
         )
-        return super().load_data()
+        return collection

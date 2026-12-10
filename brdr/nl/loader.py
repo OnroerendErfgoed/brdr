@@ -5,8 +5,8 @@ from brdr.constants import (
     VERSION_DATE,
     DOWNLOAD_LIMIT,
 )
-from brdr.geometry_utils import buffer_pos, to_crs, from_crs
-from brdr.loader import GeoJsonLoader
+from brdr.geometry_utils import to_crs, from_crs
+from brdr.loader import ExtentReferenceLoader
 from brdr.nl.constants import (
     BRK_VERSION_DATE,
     BRK_FEATURE_URL,
@@ -41,39 +41,30 @@ def get_collection_brk(
     return collection, name_reference_id
 
 
-class BRKLoader(GeoJsonLoader):
+class BRKLoader(ExtentReferenceLoader):
+    """Reference loader for the Dutch cadastral map (BRK)."""
+
+    reference_buffer = BRK_MAX_REFERENCE_BUFFER
+
     def __init__(self, brk_type: BRKType, aligner, partition: int = 1000):
-        super().__init__()
-        self.aligner = aligner
+        super().__init__(aligner, partition=partition)
         self.brk_type = brk_type
-        self.part = partition
         self.data_dict_source["source"] = brk_type.value
         self.data_dict_source["source_url"] = BRK_FEATURE_URL + "/" + brk_type.name
         self.versiondate_info = {"name": BRK_VERSION_DATE, "format": DATE_FORMAT}
 
-    def load_data(self):
-        if not self.aligner.thematic_data:
-            raise ValueError("Thematic data not loaded")
+    def _download(self, search_area):
         if self.aligner.crs != to_crs(BRK_CRS):
             raise ValueError(
                 f"BRKLoader only supports alignment in CRS '{BRK_CRS}' while CRS '{self.aligner.crs}' is used"
             )
-        geom_union = buffer_pos(
-            self.aligner.thematic_data.union, BRK_MAX_REFERENCE_BUFFER
-        )
-        if geom_union is None or geom_union.is_empty:
-            raise ValueError(
-                "Reference could not be loaded. Please load thematic data first"
-            )
-
         collection, id_property = get_collection_brk(
             brk_type=self.brk_type,
-            geometry=geom_union,
+            geometry=search_area,
             partition=self.part,
             crs=self.aligner.crs,
         )
         self.id_property = id_property
-        self.input = dict(collection)
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
         self.aligner.logger.feedback_info(f"BRK downloaded: {self.brk_type}")
-        return super().load_data()
+        return collection
