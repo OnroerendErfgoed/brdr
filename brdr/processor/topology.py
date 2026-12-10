@@ -1,5 +1,6 @@
 """Topology processor: aligns shared arcs to keep topology."""
 
+import threading
 from typing import Any
 
 from shapely.geometry.base import BaseGeometry
@@ -16,6 +17,11 @@ from brdr.typings import ProcessResult
 from brdr.utils.common import build_reverse_index_wkb
 from brdr.utils.common import config_fingerprint
 from brdr.utils.common import flatten_iter
+
+# Building the topology cache is expensive: the worker threads of one Aligner
+# must not build it at the same time (one lock for all instances, so that a
+# processor stays copyable and picklable).
+_TOPO_BUILD_LOCK = threading.Lock()
 
 
 class TopologyProcessor(BaseProcessor):
@@ -196,19 +202,23 @@ class TopologyProcessor(BaseProcessor):
         2. A mapping of arc IDs to LineStrings (`thematic_geometries_to_process`).
         3. A reverse index for quick feature lookup.
         """
-        if self.thematic_data is None or thematic_data != self.thematic_data:
-            self.thematic_geometries_to_process, self.topo_thematic = _generate_topo(
-                thematic_data
-            )
-            self.wkb_to_id = build_reverse_index_wkb(
-                {key: feat.geometry for key, feat in thematic_data.features.items()}
-            )
+        if self.thematic_data is not None and thematic_data == self.thematic_data:
+            return
+        with _TOPO_BUILD_LOCK:
+            # Built by another thread in the meantime?
+            if self.thematic_data is not None and thematic_data == self.thematic_data:
+                return
+            geometries_to_process, topo_thematic = _generate_topo(thematic_data)
             wkb_to_ids = {}
             for key, feat in thematic_data.features.items():
                 wkb_to_ids.setdefault(feat.geometry.wkb, []).append(key)
+            self.thematic_geometries_to_process = geometries_to_process
+            self.topo_thematic = topo_thematic
+            self.wkb_to_id = build_reverse_index_wkb(
+                {key: feat.geometry for key, feat in thematic_data.features.items()}
+            )
             self.wkb_to_ids = wkb_to_ids
-            self.id_to_arcs = _topojson_id_to_arcs(self.topo_thematic)
-            self.thematic_data = thematic_data
+            self.id_to_arcs = _topojson_id_to_arcs(topo_thematic)
             self._arc_result_cache = {}
-
-        return
+            # Last: other threads use the cache once this is set.
+            self.thematic_data = thematic_data

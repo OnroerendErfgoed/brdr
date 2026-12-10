@@ -5,6 +5,7 @@ import json
 import math
 import os.path
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
 
@@ -32,6 +33,7 @@ DEFAULT_REQUEST_TIMEOUT = 60
 
 
 _HTTP_SESSION: Session | None = None
+_HTTP_SESSION_LOCK = threading.Lock()
 
 
 def get_http_session() -> Session:
@@ -39,7 +41,11 @@ def get_http_session() -> Session:
     Return a shared HTTP session with connection pooling and retries.
     """
     global _HTTP_SESSION
-    if _HTTP_SESSION is None:
+    if _HTTP_SESSION is not None:
+        return _HTTP_SESSION
+    with _HTTP_SESSION_LOCK:
+        if _HTTP_SESSION is not None:
+            return _HTTP_SESSION
         session = requests.Session()
         retry = Retry(
             total=3,

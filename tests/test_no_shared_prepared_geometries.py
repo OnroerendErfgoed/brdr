@@ -59,3 +59,49 @@ def test_get_partitions_does_not_prepare_the_geometry():
     assert not shapely.is_prepared(geometry)
     assert partitions
     assert all(p.intersects(geometry) for p in partitions)
+
+
+@pytest.mark.parametrize(
+    "processor_name, as_lines",
+    [
+        ("AlignerGeometryProcessor", False),
+        ("DieussaertGeometryProcessor", False),
+        ("SnapGeometryProcessor", False),
+        ("TopologyProcessor", False),
+        ("NetworkGeometryProcessor", True),
+        ("AnchorGeometryProcessor", True),
+        ("DirectedNetworkGeometryProcessor", True),
+    ],
+)
+def test_threaded_results_equal_serial_results(processor_name, as_lines):
+    import brdr.processor as processors
+
+    # The anchor processor is slow on lines: a smaller case there.
+    count = 2 if processor_name == "AnchorGeometryProcessor" else 5
+    distances = [0, 1] if count == 2 else [0, 0.5, 1, 2]
+    thematic = {
+        f"t{i}": box(i * 10 + 0.2, 0.3, i * 10 + 10.4, 9.7) for i in range(count)
+    }
+    if as_lines:
+        thematic = {k: g.boundary for k, g in thematic.items()}
+    reference = {
+        f"r{i}_{j}": box(i * 10, j * 10, i * 10 + 10, j * 10 + 10)
+        for i in range(6)
+        for j in range(-1, 2)
+    }
+    results = {}
+    for max_workers in (8, -1):
+        aligner = Aligner(
+            crs="EPSG:31370",
+            config=AlignerConfig(log_metadata=True, add_observations=True),
+            processor=getattr(processors, processor_name)(ProcessorConfig()),
+        )
+        aligner.load_thematic_data(DictLoader(thematic))
+        aligner.load_reference_data(DictLoader(reference))
+        result = aligner.process(relevant_distances=distances, max_workers=max_workers)
+        results[max_workers] = {
+            (k, rd): pr["result"].wkb
+            for k, per_rd in result.results.items()
+            for rd, pr in per_rd.items()
+        }
+    assert results[8] == results[-1]

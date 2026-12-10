@@ -634,9 +634,16 @@ class Aligner:
                         # Affects every feature: stop instead of one warning
                         # per feature and distance.
                         executor.shutdown(wait=True, cancel_futures=True)
+                        self._flush_feedback()
                         raise
                     except ValueError as e:
                         process_failed(key, rd, e)
+                    except BaseException:
+                        # Unexpected error (or KeyboardInterrupt): do not start
+                        # the remaining calculations before raising it.
+                        executor.shutdown(wait=True, cancel_futures=True)
+                        self._flush_feedback()
+                        raise
 
         self._flush_feedback()
         self.logger.feedback_info(

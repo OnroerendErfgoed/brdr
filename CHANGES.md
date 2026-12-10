@@ -611,7 +611,7 @@
   now run in the PR fast lane; `hatch test` installs the optional extras so
   CLI, MCP and export tests no longer skip.
 
-# 0.19.0 (unreleased)
+# 0.18.2
 
 - **Fix: crash (access violation) with threads** (`max_workers` other than
   -1), seen in QGIS since 0.18.0. brdr prepared shared geometries in place
@@ -623,6 +623,11 @@
   prepared geometry), so no shared geometry is prepared anymore. Same
   results (A/B identical); reproduced with shapely 2.1.2 (crash in the first
   run) and gone after the fix (6 runs).
+  Further thread-safety: the `TopologyProcessor` builds its topology cache
+  once under a lock (worker threads built it at the same time), the shared
+  HTTP session is created under a lock, and an unexpected error in a worker
+  thread cancels the remaining calculations before it is raised. Threaded
+  results equal serial results for every processor (new test).
 - Feedback is thread-safe: the feedback object (e.g. a QGIS
   `QgsProcessingFeedback`, a Qt object) is no longer called from the worker
   threads of `Aligner.process` (`max_workers` other than -1). Their messages
@@ -752,4 +757,4 @@
   | `AlignerFeatureCollection.to_geojson()`, `.to_geodataframe()` | 0.18.0 | 0.20.0 |
   | `AlignerResult.get_results_as_geojson()`, `.get_results_as_geodataframe()`, `.save_results()` | 0.18.0 | 0.20.0 |
   | loader argument `_input=` | 0.18.0 | 0.20.0 |
-  | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.19.0 | 0.21.0 |
+  | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.18.2 | 0.20.0 |
