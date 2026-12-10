@@ -1,7 +1,7 @@
-import logging
 from datetime import datetime
 from typing import Any
 
+from brdr.logger import get_logger
 from brdr.be.grb.constants import (
     GRB_MAX_REFERENCE_BUFFER,
     GRB_SUPPORTED_CRS,
@@ -25,7 +25,7 @@ from brdr.loader import GeoJsonLoader
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
 from brdr.utils.http import get_http_session
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 datetime_format_TZ = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -146,7 +146,7 @@ class GRBActualLoader(GeoJsonLoader):
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
         self.aligner.logger.feedback_info(f"GRB downloaded: {self.grb_type}")
         collection = super().load_data()
-        for feature_id, feature in collection.features.items():
+        for _feature_id, feature in collection.features.items():
             if hasattr(feature, "data_id") and feature.data_id:
                 match self.grb_type:
                     case GRBType.ADP:
@@ -273,7 +273,7 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        logging.warning(
+        log.warning(
             "Loader for GRB parcel-situation on specific date (experimental); "
             "Use it with care!!!"
         )
@@ -284,10 +284,10 @@ class GRBSpecificDateParcelLoader(GeoJsonLoader):
                     "The GRBSpecificDateParcelLoader can only be used for dates "
                     "prior to the current year."
                 )
-        except Exception:
+        except Exception as e:
             raise ValueError(
                 f"No valid date, please provide a date in the format: {DATE_FORMAT}"
-            )
+            ) from e
 
         super().__init__(data=None, id_property=GRB_PARCEL_ID)
         self.aligner = aligner

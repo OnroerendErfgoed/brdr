@@ -1,6 +1,5 @@
 import copy
 import json
-import logging
 from typing import Any, Dict
 
 import topojson
@@ -8,6 +7,7 @@ from shapely import make_valid, LineString
 from shapely.geometry import GeometryCollection
 from shapely.geometry.base import BaseGeometry
 
+from brdr.logger import get_logger
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.geometry_utils import (
     safe_unary_union,
@@ -17,6 +17,8 @@ from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.typings import ProcessResult
 from brdr.utils.features import geojson_geometry_to_shapely
 from brdr.utils.common import union_process_result
+
+log = get_logger(__name__)
 
 
 def _dissolve_topo(
@@ -102,7 +104,7 @@ def _dissolve_topo(
 
             except (KeyError, TypeError, ValueError, AttributeError):
                 # If processing failed (e.g., TypeError or KeyError), use the original arc geometry
-                logging.warning(
+                log.warning(
                     "Falling back to original arc %s while dissolving thematic_id=%s",
                     arc_id,
                     thematic_id,
@@ -180,7 +182,7 @@ def _generate_topo(thematic_data):
         thematic_geometries[key] = feat.geometry
     topo_thematic = topojson.Topology(thematic_geometries, prequantize=False)
 
-    logging.debug("Generated topology with %s arcs", len(topo_thematic.output["arcs"]))
+    log.debug("Generated topology with %s arcs", len(topo_thematic.output["arcs"]))
 
     arc_id = 0
     arc_dict = {}
@@ -225,11 +227,11 @@ def _topojson_id_to_arcs(topojson):
 
     # TopoJSON features are contained under the "objects" key
     if "objects" not in topojson_data:
-        logging.error("TopoJSON data does not contain an 'objects' section.")
+        log.error("TopoJSON data does not contain an 'objects' section.")
         return dict_id_arcs
 
     # Iterate over all named geometry collections in 'objects' (e.g., 'data')
-    for object_name, geo_collection in topojson_data["objects"].items():
+    for _object_name, geo_collection in topojson_data["objects"].items():
         if "geometries" in geo_collection:
             # Iterate over each individual geometry feature within the collection
             for geometry in geo_collection["geometries"]:

@@ -1,14 +1,13 @@
-import logging
-
 from shapely import box
 
+from brdr.logger import get_logger
 from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
 from brdr.constants import DOWNLOAD_LIMIT
 from brdr.geometry_utils import to_crs, from_crs
 from brdr.utils.http import get_collection_by_partition
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 def get_collection_oe_objects(
@@ -53,9 +52,7 @@ def get_collection_oe_objects(
         typename = "lu:lu_wet_erfgobj_pub"
         id_property = "uri"
     else:
-        logging.warning(
-            "Undefined OE-type: " + str(oetype) + ": Empty collection returned"
-        )
+        log.warning("Undefined OE-type: " + str(oetype) + ": Empty collection returned")
         return {}, None
     crs = to_crs(crs)
     theme_url = (

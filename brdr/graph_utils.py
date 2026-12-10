@@ -1,4 +1,3 @@
-import logging
 from itertools import combinations
 from math import inf
 
@@ -17,6 +16,7 @@ from shapely.geometry import (
 )
 from shapely.ops import nearest_points, split
 
+from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.graph_backend import (
     DEFAULT_BACKEND,
@@ -43,6 +43,8 @@ from brdr.geometry_utils import (
     total_vertex_distance,
     to_multi,
 )
+
+log = get_logger(__name__)
 
 
 def _is_directed_graph(G):
@@ -456,7 +458,7 @@ def add_pseudonodes_to_ref_line(
     return G
 
 
-def remove_pseudonodes(G, tag, target_degrees=[2]):
+def remove_pseudonodes(G, tag, target_degrees=(2,)):
     degree_graph = G.to_undirected() if _is_directed_graph(G) else G
     nodes_to_remove = [
         n
@@ -587,7 +589,7 @@ def connect_network_gaps(G, snap_dist=0.001, gap_dist=0.1, merge_nodes=False):
         loops = list(selfloop_edges(G))
         G.remove_edges_from(loops)
         if loops:
-            logging.debug(f"Cleaned: {len(loops)} self-loops removed after merging.")
+            log.debug(f"Cleaned: {len(loops)} self-loops removed after merging.")
     return G
 
 
@@ -643,7 +645,7 @@ def connect_theme_and_reference(G, gap_dist=0.1, interconnect_dist=1.5):
 
 
 def connect_network_components(
-    G, interconnect_dist=2.0, edge_tags=["theme_lines", "ref_lines"]
+    G, interconnect_dist=2.0, edge_tags=("theme_lines", "ref_lines")
 ):
     if _is_directed_graph(G):
         components = list(weakly_connected_components(G))
@@ -707,7 +709,7 @@ def connect_network_components(
                     geometry=geom,
                     length=geom.length,
                 )
-                logging.debug(
+                log.debug(
                     f"Component {i} connected to another component (distance: {best_dist:.3f})"
                 )
     return G
@@ -1269,7 +1271,7 @@ def longest_linestring_from_multilinestring(multilinestring):
     if isinstance(multilinestring, LineString):
         return multilinestring
     if not isinstance(multilinestring, MultiLineString):
-        logging.warning(
+        log.warning(
             "Multilinestring expected. Other type detected; empty geometry returned"
         )
         return GeometryCollection()
@@ -1357,7 +1359,7 @@ def find_best_path_in_network(
     best_line = None
     for i, path in enumerate(all_paths_generator):
         if i > cutoff:
-            logging.warning(f"max paths tested while searching for geometry: {cutoff}")
+            log.warning(f"max paths tested while searching for geometry: {cutoff}")
             break
         if len(path) < 2:
             continue
@@ -1536,7 +1538,7 @@ def _prepare_network_path_search(
         )
 
     path_found = has_path(graph, start_node, end_node)
-    logging.debug("Path detected? - " + str(path_found))
+    log.debug("Path detected? - " + str(path_found))
     if not path_found and not _is_directed_graph(graph):
         graph = connect_network_components(
             graph,

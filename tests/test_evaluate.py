@@ -334,7 +334,7 @@ class TestEvaluate(unittest.TestCase):
             GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
         )
         with pytest.raises(ValueError):
-            aligner_result = aligner.evaluate(
+            aligner.evaluate(
                 relevant_distances=np.arange(10, 410, 10, dtype=int) / 100,
                 full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
                 max_predictions=1,
@@ -424,7 +424,7 @@ class TestEvaluate(unittest.TestCase):
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
-        evaluation_result = aligner.evaluate(
+        aligner.evaluate(
             relevant_distances=np.arange(0, 510, 50, dtype=int) / 100,
             full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
             max_predictions=3,

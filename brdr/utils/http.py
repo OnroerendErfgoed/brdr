@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import logging
 import math
 import os.path
 import tempfile
@@ -15,6 +14,7 @@ from requests import Session
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from brdr.logger import get_logger
 from brdr.constants import DOWNLOAD_LIMIT
 from brdr.geometry_utils import from_crs
 from brdr.geometry_utils import geodataframe_to_geojson
@@ -25,6 +25,8 @@ from brdr.geometry_utils import require_crs
 from brdr.geometry_utils import to_crs
 from brdr.logger import LOGGER
 from brdr.utils.features import make_feature_collection
+
+log = get_logger(__name__)
 
 DEFAULT_REQUEST_TIMEOUT = 60
 
@@ -500,7 +502,7 @@ def get_collection_by_partition(
 
                     features_list.extend(coll["features"])
             except Exception as exc:
-                logging.error(
+                log.error(
                     f"Partition request for {future_to_geom[future].bounds} "
                     f"generated an exception: {exc}"
                 )

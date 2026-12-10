@@ -77,7 +77,7 @@ dev = [
     "brdr[parquet]",
     "brdr[test]",
     "black~=26.10",
-    "flake8==7.1.1",
+    "ruff~=0.17",
     "hatchling~=1.28",
     "mypy~=1.14",
     "pip-tools~=7.5",
@@ -94,6 +94,25 @@ packages = ["brdr"]
 [tool.black]
 # Minimum supported version: output stays valid on all newer versions.
 target-version = ['py311']
+
+[tool.ruff]
+target-version = "py311"
+# Formatting is done by black; ruff only lints.
+line-length = 88
+
+[tool.ruff.lint]
+# E9: syntax errors, F: pyflakes (unused/undefined names, ...),
+# B: bugbear (likely bugs), LOG: logging misuse (e.g. the root logger).
+select = ["E9", "F", "B", "LOG"]
+ignore = [
+    "B024", # abstract base classes without abstract methods (BaseProcessor, Loader)
+    "B027", # empty optional hooks in abstract base classes
+    "B905", # zip() without strict=: lengths are equal by construction
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# typer declares CLI options as call defaults.
+extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 # Config for hatch environments
 [tool.hatch.envs.dev]

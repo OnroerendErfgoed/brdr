@@ -676,3 +676,17 @@
 - **AlignerResult** moved from `brdr/aligner.py` to the new `brdr/result.py`
   (with `RESULT_GEOMETRY_NAMES`); both stay importable from `brdr.aligner`.
   `aligner.py` shrinks from 2050 to 1210 lines.
+- **Logging:** every brdr module now logs through a child of the `BRDR`
+  logger (`BRDR.geometry_utils`, `BRDR.be.grb.loader`, ...; new helper
+  `brdr.logger.get_logger`) instead of the root logger. Configuring `BRDR`
+  (as brdrQ and `configure_console_logging` do) now covers every brdr
+  message, and brdr no longer configures the root logger as a side effect
+  (`logging.warning()` calls `logging.basicConfig()`).
+- **Fix:** the default `date_start`/`date_end` of `is_grb_changed` and
+  `get_affected_ids_by_grb_change`, and the default `year` of
+  `get_collection_grb_fiscal_parcels`, were the date the module was
+  imported instead of the date of the call.
+- **Lint:** ruff replaces flake8 (rules in `pyproject.toml`: pyflakes,
+  bugbear, logging; CI runs `ruff check .`). Fixed what it found: mutable
+  default arguments, exceptions re-raised without their cause, unused
+  variables.

@@ -22,7 +22,7 @@ def main() -> None:
             "The brdr CLI requires the optional 'cli' dependencies.\n"
             "Install them with: pip install brdr[cli]\n"
         )
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     app_main()
 
 

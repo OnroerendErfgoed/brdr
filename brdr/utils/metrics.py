@@ -1,11 +1,11 @@
 """Difference metrics between results and the stability of results over relevant distances."""
 
-import logging
 import weakref
 
 import numpy as np
 from shapely.geometry.base import BaseGeometry
 
+from brdr.logger import get_logger
 from brdr.constants import STABILITY
 from brdr.constants import ZERO_STREAK
 from brdr.enums import DiffMetric
@@ -15,6 +15,8 @@ from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import total_vertex_distance
 from brdr.typings import ProcessResult
+
+log = get_logger(__name__)
 
 
 def coverage_ratio(values, min_val=0, bin_count=10):
@@ -83,7 +85,7 @@ def determine_stability(x, y):
             streak = 0
             start_streak = None
             write_zero_streak = False
-            logging.debug("end_streak")
+            log.debug("end_streak")
 
     return dict_stability
 

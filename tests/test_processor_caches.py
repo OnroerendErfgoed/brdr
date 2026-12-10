@@ -102,7 +102,7 @@ def test_processor_with_cache_can_be_copied_and_pickled():
     processor = AlignerGeometryProcessor(ProcessorConfig())
     _results(lambda: processor)
     for clone in (copy.deepcopy(processor), pickle.loads(pickle.dumps(processor))):
-        assert _results(lambda: clone) == _results(
+        assert _results(lambda clone=clone: clone) == _results(
             lambda: AlignerGeometryProcessor(ProcessorConfig())
         )
 

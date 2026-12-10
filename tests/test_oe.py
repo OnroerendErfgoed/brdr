@@ -65,7 +65,7 @@ class TestOE:
         assert len(aligner.thematic_data.features.keys()) > 0
 
     def test_onroerenderfgoedloader_by_bbox_and_objectid(self, requests_mock):
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             OnroerendErfgoedLoader(
                 crs="EPSG:31370",
                 objectids=[42549],
@@ -73,7 +73,7 @@ class TestOE:
                 oetype=OEType.EO,
             )
 
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             OnroerendErfgoedLoader(
                 crs="EPSG:31370", objectids=None, bbox=None, oetype=OEType.EO
             )

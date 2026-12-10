@@ -1,4 +1,3 @@
-import logging
 from copy import deepcopy
 from datetime import date
 from datetime import datetime
@@ -9,6 +8,7 @@ from shapely import intersects
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
+from brdr.logger import get_logger
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.be.grb.constants import (
     GRB_FEATURE_URL,
@@ -35,7 +35,16 @@ from brdr.utils.http import get_collection
 from brdr.utils.http import get_collection_by_partition
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
+
+# Default of `date_start`/`date_end`: the date of the call (a default of
+# date.today() would be the date the module was imported).
+_TODAY = object()
+
+
+def _date_or_today(value):
+    return date.today() if value is _TODAY else value
+
 
 datetime_format_TZ = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -43,8 +52,8 @@ datetime_format_TZ = "%Y-%m-%dT%H:%M:%SZ"
 def is_grb_changed(
     geometry,
     grb_type=GRBType.ADP,
-    date_start=date.today(),
-    date_end=date.today(),
+    date_start=_TODAY,
+    date_end=_TODAY,
     border_distance=0,
     crs=GRB_DEFAULT_CRS,
 ):
@@ -65,6 +74,8 @@ def is_grb_changed(
     Returns: Boolean, indicating if GRB is changed underneath the geometry
 
     """
+    date_start = _date_or_today(date_start)
+    date_end = _date_or_today(date_end)
 
     last_version_date = get_last_version_date(
         geometry, grb_type=grb_type, crs=crs, border_distance=border_distance
@@ -80,8 +91,8 @@ def get_affected_ids_by_grb_change(
     thematic_geometries: Dict[Any, BaseGeometry],
     *,
     grb_type=GRBType.ADP,
-    date_start=date.today(),
-    date_end=date.today(),
+    date_start=_TODAY,
+    date_end=_TODAY,
     one_by_one=False,
     border_distance=0,
     geometry_thematic_union=None,
@@ -108,6 +119,8 @@ def get_affected_ids_by_grb_change(
         list of affected IDs
 
     """
+    date_start = _date_or_today(date_start)
+    date_end = _date_or_today(date_end)
 
     affected = []
     if one_by_one:
@@ -153,11 +166,11 @@ def get_affected_ids_by_grb_change(
         dict_changed_grb = {key: dict_changed_grb[key] for key in grb_intersections}
 
         if len(dict_changed_grb) == 0:
-            logging.info(
+            log.info(
                 f"No detected changes for thematic geometry in timespan (border distance: {str(border_distance)})"
             )
             return []
-        logging.info(
+        log.info(
             f"Changed parcels in timespan with border_distance {str(border_distance)}: {str(len(dict_changed_grb))}"
         )
         thematic_intersections = features_by_geometric_operation(
@@ -166,8 +179,8 @@ def get_affected_ids_by_grb_change(
             list(dict_changed_grb.values()),
             predicate="intersects",
         )
-        logging.info("Number of filtered features: " + str(len(thematic_intersections)))
-        for key, geom in thematic_geometries.items():
+        log.info("Number of filtered features: " + str(len(thematic_intersections)))
+        for key in thematic_geometries:
             if key in thematic_intersections:
                 affected.append(key)
     return affected
@@ -279,7 +292,7 @@ def get_collection_grb_actual(
 
 def get_collection_grb_fiscal_parcels(
     geometry,
-    year=str(datetime.now().year),
+    year=None,
     partition=1000,
     limit=DOWNLOAD_LIMIT,
     crs=GRB_DEFAULT_CRS,
@@ -287,6 +300,8 @@ def get_collection_grb_fiscal_parcels(
     session: Session | None = None,
 ):
     crs = to_crs(crs)
+    if year is None:
+        year = datetime.now().year
     url = GRB_FISCAL_PARCELS_URL + "/Adpf" + str(year) + "/items?"
     params = {"crs": from_crs(crs), "limit": limit}
     return get_collection_by_partition(
@@ -322,7 +337,7 @@ def get_collection_grb_parcels_by_date(
     # Filter on specific date: delete all features > specific_date
     # This is an experimental loader and results are not guaranteed; unclear if we have to use "year-1 & year" OR if we have to use "year & year + 1"
     collection_year_after_filtered = deepcopy(collection_year_after)
-    logging.debug(len(collection_year_after_filtered["features"]))
+    log.debug(len(collection_year_after_filtered["features"]))
     if (
         "features" in collection_year_after_filtered
         and len(collection_year_after_filtered["features"]) > 0
@@ -335,7 +350,7 @@ def get_collection_grb_parcels_by_date(
             if versiondate > date:
                 removed_features.append(feature)
                 collection_year_after_filtered["features"].remove(feature)
-    logging.debug(len(collection_year_after_filtered["features"]))
+    log.debug(len(collection_year_after_filtered["features"]))
     # if no features are removed, return the full collection of year_after
     if len(removed_features) == 0:
         return collection_year_after
@@ -368,7 +383,7 @@ def get_collection_grb_parcels_by_date(
     collection_specific_date = deepcopy(collection_year_after_filtered)
     filtered_features = collection_year_after_filtered["features"]
     specific_date_features = filtered_features + kept_features
-    logging.debug(len(specific_date_features))
+    log.debug(len(specific_date_features))
     collection_specific_date["features"] = specific_date_features
 
     return collection_specific_date

@@ -1,7 +1,6 @@
 """The result of an alignment run: `AlignerResult` and its export helpers."""
 
 import json
-import logging
 import os
 from collections import defaultdict
 from typing import Any
@@ -12,6 +11,7 @@ from typing import TYPE_CHECKING
 import geopandas as gpd
 from shapely.geometry.base import BaseGeometry
 
+from brdr.logger import get_logger
 from brdr.constants import AREA_CHANGE
 from brdr.constants import AREA_PERCENTAGE_CHANGE
 from brdr.constants import EVALUATION_FIELD_NAME
@@ -36,6 +36,8 @@ from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import get_geojsons_from_process_results
 from brdr.utils.features import write_featurecollection_to_geojson
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresult
+
+log = get_logger(__name__)
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner
@@ -330,7 +332,7 @@ class AlignerResult:
                 if add_metadata:
                     metadata_result = process_result.get("metadata", None)
                     if metadata_result is None:
-                        logging.debug("metadata not available")
+                        log.debug("metadata not available")
                         continue
                     prop_dictionary[theme_id][relevant_distance][
                         METADATA_FIELD_NAME
@@ -411,7 +413,7 @@ class AlignerResult:
                 if add_metadata:
                     metadata_result = process_result.get("metadata", None)
                     if metadata_result is None:
-                        logging.debug("metadata not available")
+                        log.debug("metadata not available")
                         continue
                     prop_dictionary[theme_id][relevant_distance][
                         METADATA_FIELD_NAME

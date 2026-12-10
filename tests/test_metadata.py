@@ -26,7 +26,7 @@ def test_metadata():
     aligner.load_reference_data(
         DictLoader({"ref_id_1": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")})
     )
-    result = aligner.process([1])
+    aligner.process([1])
     assert True  # TODO
 
 

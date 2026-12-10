@@ -9,6 +9,18 @@ import sys
 LOGGER = logging.getLogger("BRDR")
 
 _LOGGER_NAMES = ("BRDR", "brdr")
+
+
+def get_logger(module_name: str) -> logging.Logger:
+    """
+    The logger of a brdr module: a child of the "BRDR" logger, so that one
+    configuration of "BRDR" (level, handlers, propagation) covers every
+    message of brdr. Use as ``log = get_logger(__name__)``.
+    """
+    name = module_name.removeprefix("brdr.").removeprefix("brdr")
+    return LOGGER.getChild(name) if name else LOGGER
+
+
 _FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 _DATE_FORMAT = "%d-%b-%y %H:%M:%S"
 

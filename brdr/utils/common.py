@@ -1,7 +1,6 @@
 """General helpers: process results, observations, deprecation and optional dependencies."""
 
 import hashlib
-import logging
 import uuid
 import warnings
 
@@ -11,10 +10,13 @@ from shapely import node
 from shapely import polygonize
 from shapely.geometry.base import BaseGeometry
 
+from brdr.logger import get_logger
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import ensure_valid_output
 from brdr.geometry_utils import safe_unary_union
 from brdr.typings import ProcessResult
+
+log = get_logger(__name__)
 
 
 class MissingIdError(KeyError, ValueError):
@@ -70,7 +72,7 @@ def polygonize_reference_data(dict_ref):
             key = str(i)  # unique keys will be added (reference_id is lost)
             dict_ref[key] = make_valid(g)
         else:
-            logging.warning("geom excluded: " + str(g))
+            log.warning("geom excluded: " + str(g))
     return dict_ref
 
 

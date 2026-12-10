@@ -2986,7 +2986,7 @@ class TestSafeOperations(unittest.TestCase):
         self.assertTrue(result.is_valid)
 
     def test_geojson_to_multi(self):
-        geojson = thematic_json = {
+        geojson = {
             "type": "FeatureCollection",
             "name": "test",
             "crs": {

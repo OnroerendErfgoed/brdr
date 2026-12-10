@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 import tempfile
 import weakref
@@ -49,8 +48,11 @@ from shapely.ops import nearest_points
 from shapely.ops import substring
 from shapely.prepared import prep
 
+from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.logger import LOGGER
+
+log = get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # Validity cache
@@ -542,12 +544,10 @@ def safe_union(geom_a: BaseGeometry, geom_b: BaseGeometry) -> BaseGeometry:
     except GEOSException:
         try:
 
-            logging.warning(
-                "union_error for geoms:" + geom_a.wkt + " and " + geom_b.wkt
-            )
+            log.warning("union_error for geoms:" + geom_a.wkt + " and " + geom_b.wkt)
             geom = union(buffer(geom_a, 0.0000001), buffer(geom_b, 0.0000001))
         except Exception:  # noqa
-            logging.error("error: empty geometry returned")
+            log.error("error: empty geometry returned")
             geom = Polygon()
 
     return geom
@@ -584,14 +584,12 @@ def safe_equals(geom_a, geom_b):
     try:
         equal = equals(geom_a, geom_b)
     except GEOSException:
-        logging.debug("equals_error")
+        log.debug("equals_error")
         try:
-            logging.warning(
-                "equals_error for geoms:" + geom_a.wkt + " and " + geom_b.wkt
-            )
+            log.warning("equals_error for geoms:" + geom_a.wkt + " and " + geom_b.wkt)
             equal = equals(buffer(geom_a, 0.0000001), buffer(geom_b, 0.0000001))
         except Exception:  # noqa
-            logging.error("equals_error: False returned")
+            log.error("equals_error: False returned")
             equal = False
 
     return equal
@@ -635,12 +633,12 @@ def safe_intersection(geom_a: BaseGeometry, geom_b: BaseGeometry) -> BaseGeometr
         return _valid_result(intersection(ensure_valid(geom_a), ensure_valid(geom_b)))
     except GEOSException:
         try:
-            logging.warning(
+            log.warning(
                 "intersection_error for geoms:" + geom_a.wkt + " and " + geom_b.wkt
             )
             geom = intersection(buffer(geom_a, 0.0000001), buffer(geom_b, 0.0000001))
         except Exception:  # noqa
-            logging.error("error: empty geometry returned")
+            log.error("error: empty geometry returned")
             geom = Polygon()
 
     return geom
@@ -737,14 +735,14 @@ def safe_difference(geom_a, geom_b):
     try:
         return _valid_result(difference(ensure_valid(geom_a), ensure_valid(geom_b)))
     except GEOSException:
-        logging.debug("difference_error")
+        log.debug("difference_error")
         try:
-            logging.warning(
+            log.warning(
                 "difference_error for geoms:" + geom_a.wkt + " and " + geom_b.wkt
             )
             geom = difference(buffer(geom_a, 0.0000001), buffer(geom_b, 0.0000001))
         except Exception:  # noqa
-            logging.error("error: empty geometry returned")
+            log.error("error: empty geometry returned")
             geom = Polygon()
 
     return geom
@@ -784,7 +782,7 @@ def safe_symmetric_difference(geom_a, geom_b):
         geom = symmetric_difference(geom_a, geom_b)
     except GEOSException:
         try:
-            logging.warning(
+            log.warning(
                 "symmetric_difference_error for geoms:"
                 + geom_a.wkt
                 + " and "
@@ -794,7 +792,7 @@ def safe_symmetric_difference(geom_a, geom_b):
                 buffer(geom_a, 0.0000001), buffer(geom_b, 0.0000001)
             )
         except Exception:  # noqa
-            logging.error("error: empty geometry returned")
+            log.error("error: empty geometry returned")
             geom = Polygon()
 
     return geom
@@ -1099,7 +1097,7 @@ def _snap_point_to_reference(
     for geom in geometry.geoms:
         coords = list(geom.coords)
         coordinates = []
-        for idx, coord in enumerate(coords):
+        for idx, _coord in enumerate(coords):
             p = Point(coords[idx])
             p_snapped, bool_snapped, ref_vertices = _get_snapped_point(
                 p,
@@ -2113,7 +2111,7 @@ def to_crs(crs_input):
         crs = pyproj.CRS.from_user_input(crs_input)
         return crs
     except Exception as e:
-        raise ValueError(f"Error interpreting CRS: {e}")
+        raise ValueError(f"Error interpreting CRS: {e}") from e
 
 
 def from_crs(crs, format="uri"):
@@ -2149,7 +2147,7 @@ def from_crs(crs, format="uri"):
             auth = crs.to_authority()
             return str(auth[0]) + ":" + str(auth[1])
     except Exception as e:
-        raise ValueError(f"Error converting CRS: {e}")
+        raise ValueError(f"Error converting CRS: {e}") from e
 
 
 def multilinestring_multipoint_from_reference_intersection(reference_intersection):

@@ -188,7 +188,7 @@ class AlignerPredictor(BasePredictor):
                         process_results[theme_id][rd]["properties"][
                             PREDICTION_SCORE
                         ] = dict_stability[rd][ZERO_STREAK][3]
-            for rd, process_result in process_results[theme_id].items():
+            for process_result in process_results[theme_id].values():
                 if PREDICTION_SCORE in process_result["properties"]:
                     process_result["properties"][PREDICTION_COUNT] = prediction_count
         return AlignerResult(process_results)
@@ -233,7 +233,7 @@ class ConservativeAlignerPredictor(AlignerPredictor):
         )
         process_results = result.results
 
-        for theme_id, rd_results in process_results.items():
+        for _theme_id, rd_results in process_results.items():
             candidates: list[tuple[float, dict, float]] = []
             for rd, process_result in rd_results.items():
                 if not process_result:

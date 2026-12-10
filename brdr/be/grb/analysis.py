@@ -52,7 +52,11 @@ def get_parcel_lists(aligner, geom):
     return list(reference_features_list), parcel_100perc_list
 
 
-def get_buffer_data(aligner, geom, buffers=[0.1, 0.2, 0.5, 1, 2, 3, 4, 5]):
+# Default WKT columns of the false-positive analysis exports.
+WKT_COLUMNS = (ORIGINAL_WKT, BRDR_WKT, FALSE_POSITIVE_WKT, DOUBT_WKT)
+
+
+def get_buffer_data(aligner, geom, buffers=(0.1, 0.2, 0.5, 1, 2, 3, 4, 5)):
     buffer_dict = {}
     for buffer in buffers:
         buffer_dict[buffer] = {}
@@ -65,7 +69,7 @@ def get_buffer_data(aligner, geom, buffers=[0.1, 0.2, 0.5, 1, 2, 3, 4, 5]):
     return buffer_dict
 
 
-def get_coverage_data(aligner, geom, percentages=[0, 1, 5, 10, 50, 90, 95, 99, 100]):
+def get_coverage_data(aligner, geom, percentages=(0, 1, 5, 10, 50, 90, 95, 99, 100)):
 
     coverage_dict = {item: {"parcels": [], "count": 0} for item in percentages}
 
@@ -285,7 +289,7 @@ def get_false_positive_grb_parcels_dataframe(
 
         except Exception as e:
             if key is None:
-                raise KeyError("Error - No key found")
+                raise KeyError("Error - No key found") from e
             metrics["failed_ids"].append(key)
             print(f"Error processing feature {key}: {e}")
             dict_prediction_wkt[key] = GeometryCollection().wkt
@@ -341,7 +345,7 @@ def get_folder_path(analysis_name, add_timestamp=True):
 def export_wkt_columns_to_geojson(
     df,
     path,
-    wkt_columns=[ORIGINAL_WKT, BRDR_WKT, FALSE_POSITIVE_WKT, DOUBT_WKT],
+    wkt_columns=None,
     crs=GRB_DEFAULT_CRS,
 ):
     """
@@ -377,6 +381,8 @@ def export_wkt_columns_to_geojson(
         except Exception:
             return GeometryCollection()
 
+    if wkt_columns is None:
+        wkt_columns = list(WKT_COLUMNS)
     for col in wkt_columns:
         if col not in df.columns:
             print(f"Warning: Column '{col}' not found in DataFrame. Skipping.")
@@ -522,9 +528,11 @@ def export_analysis_results(
     metrics=None,
     column_name=FP_ESTIMATION_COLUMN_NAME,
     tolerance=2,
-    wkt_columns=[ORIGINAL_WKT, BRDR_WKT, FALSE_POSITIVE_WKT, DOUBT_WKT],
+    wkt_columns=None,
     crs=GRB_DEFAULT_CRS,
 ):
+    if wkt_columns is None:
+        wkt_columns = list(WKT_COLUMNS)
     if df is None:
         df = pd.read_csv(path / FP_ANALYSIS_CSV_NAME)
     if df is None or df.empty:

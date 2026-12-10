@@ -1,6 +1,6 @@
-import logging
 from datetime import datetime
 
+from brdr.logger import get_logger
 from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
 from brdr.be.oe.utils import get_collection_oe_objects
@@ -8,7 +8,7 @@ from brdr.constants import DOWNLOAD_LIMIT, DATE_FORMAT, VERSION_DATE
 from brdr.geometry_utils import to_crs
 from brdr.loader import GeoJsonLoader
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 class OnroerendErfgoedLoader(GeoJsonLoader):
@@ -50,5 +50,5 @@ class OnroerendErfgoedLoader(GeoJsonLoader):
         self.id_property = id_property
         self.input = dict(collection)
         self.data_dict_source[VERSION_DATE] = datetime.now().strftime(DATE_FORMAT)
-        logging.debug("OnroerendErfgoed-objects downloaded")
+        log.debug("OnroerendErfgoed-objects downloaded")
         return super().load_data()

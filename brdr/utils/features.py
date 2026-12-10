@@ -1,7 +1,6 @@
 """Feature collections: building, converting and writing them (GeoJSON, GeoPackage, GeoDataFrame)."""
 
 import json
-import logging
 import os.path
 from datetime import datetime
 from datetime import date
@@ -23,6 +22,7 @@ from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import Polygon
 
+from brdr.logger import get_logger
 from brdr.constants import AREA_ATTRIBUTE
 from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
@@ -32,6 +32,8 @@ from brdr.geometry_utils import normalize_geometry
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
 from brdr.utils.common import MissingIdError
+
+log = get_logger(__name__)
 
 
 def get_geojsons_from_process_results(
@@ -499,7 +501,7 @@ def geojson_to_dicts(collection, id_property=None):
             # A missing (null) geometry becomes an empty polygon; anything
             # else that can't be read is reported.
             if f.get("geometry") is not None:
-                logging.warning(f"Invalid geometry for feature {key!r}: {exc}")
+                log.warning(f"Invalid geometry for feature {key!r}: {exc}")
             geom = Polygon()
         if key in data_dict and not _same_geometry(data_dict[key], geom):
             raise ValueError(

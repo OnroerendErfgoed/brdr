@@ -97,3 +97,22 @@ def test_write_empty_featurecollection_to_geopackage(tmp_path, with_crs):
     assert len(gdf) == 0
     assert gdf.geometry.name == "geometry"
     assert (gdf.crs is not None) == with_crs
+
+
+def test_grb_change_dates_default_to_the_day_of_the_call(monkeypatch):
+    """date_start/date_end defaulted to the import date (date.today() as a
+    default argument), which is stale in a long-running session."""
+    import datetime as dt
+
+    import brdr.be.grb.utils as grb_utils
+
+    class _Date(dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2031, 5, 4)
+
+    monkeypatch.setattr(grb_utils, "date", _Date)
+    assert grb_utils._date_or_today(grb_utils._TODAY) == dt.date(2031, 5, 4)
+    assert grb_utils._date_or_today(None) is None  # explicit None: no filter
+    given = dt.date(2020, 1, 1)
+    assert grb_utils._date_or_today(given) is given
