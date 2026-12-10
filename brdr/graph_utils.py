@@ -46,6 +46,7 @@ from brdr.graph_backend import (
     shortest_path_length,
     shortest_simple_paths,
     single_source_dijkstra_path_length,
+    single_source_shortest_paths,
     weakly_connected_components,
 )
 from brdr.geometry_utils import (
@@ -1337,6 +1338,10 @@ def longest_linestring_from_multilinestring(multilinestring):
         if len(best_path) >= 2:
             return LineString(best_path)
 
+    longest_path = _longest_shortest_path_per_source(graph)
+    if longest_path is not None:
+        return LineString(longest_path)
+
     longest_path = []
     max_length = 0
     for source in graph.nodes:
@@ -1356,6 +1361,45 @@ def longest_linestring_from_multilinestring(multilinestring):
                 except NoPath:
                     continue
     return LineString(longest_path)
+
+
+def _longest_shortest_path_per_source(graph):
+    """
+    The geometrically longest of the shortest paths between all node pairs,
+    as the pairwise loop in ``longest_linestring_from_multilinestring``
+    finds it, with one Dijkstra run per source instead of one per pair.
+
+    The paths from one source form a tree (each path is the path to its
+    second-last node plus one edge), so the segment lengths of a path are
+    those of its second-last node plus one; they are added with ``sum`` as in
+    the pairwise loop (Python's ``sum`` of floats is compensated, so a running
+    total would differ in the last bits). Pairs are compared in the same
+    order.
+    Returns None when the graph does not use rustworkx (then the pairwise
+    loop runs).
+    """
+    nodes = list(graph.nodes)
+    longest_path = []
+    max_length = 0
+    for source in nodes:
+        paths = single_source_shortest_paths(graph, source, weight="weight")
+        if paths is None:
+            return None
+        segments = {source: []}
+        lengths = {}
+        for target, path in sorted(paths.items(), key=lambda item: len(item[1])):
+            previous = path[-2]
+            segments[target] = segments[previous] + [
+                _point_distance(previous[0], previous[1], target[0], target[1])
+            ]
+            lengths[target] = sum(segments[target])
+        for target in nodes:
+            if target == source or target not in paths:
+                continue
+            if lengths[target] > max_length:
+                max_length = lengths[target]
+                longest_path = paths[target]
+    return longest_path
 
 
 def find_best_path_in_network(

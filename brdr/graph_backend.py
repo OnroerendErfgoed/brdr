@@ -429,6 +429,34 @@ def shortest_path(graph, source, target, weight=None):
     )
 
 
+def single_source_shortest_paths(graph, source, weight=None):
+    """Shortest paths from ``source`` to every reachable node (source
+    excluded), or None when the graph does not use rustworkx.
+
+    The path to a target is the one ``shortest_path(graph, source, target,
+    weight)`` returns on rustworkx: Dijkstra fixes the path of a node when it
+    is settled, and ``shortest_path`` only stops searching at that moment.
+    """
+    if not _can_use_rustworkx(graph, source):
+        return None
+    rx_graph, node_to_index, index_to_node = _rustworkx_view(graph)
+    try:
+        paths = _call_rustworkx(
+            rx.dijkstra_shortest_paths,
+            rx_graph,
+            node_to_index[source],
+            None,
+            _rustworkx_cost_fn(weight),
+        )
+    except _HiddenEdge:
+        return None
+    return {
+        index_to_node[target]: [index_to_node[idx] for idx in path]
+        for target, path in paths.items()
+        if target != node_to_index[source]
+    }
+
+
 def shortest_path_length(graph, source, target, weight=None):
     if _can_use_rustworkx(graph, source, target):
         rx_graph, node_to_index, _ = _rustworkx_view(graph)

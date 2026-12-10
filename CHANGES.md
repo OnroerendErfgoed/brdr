@@ -697,6 +697,14 @@
   its points and projections in bulk, and the nearest points on the
   reference border are computed for all vertices of a ring at once
   (identical results, A/B on `examples/input/dossiers.geojson`).
+- **Performance, lines with Snap (and other users of
+  `longest_linestring_from_multilinestring`):** when the parts of a result
+  form a loop, the longest of the shortest paths between all node pairs was
+  found with one shortest-path search per pair (n²). With rustworkx (the
+  default backend when installed) it now uses one Dijkstra run per node,
+  with the same paths and the same length sums (identical results on 347
+  cases). E.g. one dossier boundary in `examples/input/dossiers.geojson`
+  340 s -> 5.5 s. Without rustworkx the pairwise search is used as before.
 - **Anchor (and Directed Anchor): path search between anchors.** Before,
   all simple paths through the whole routing network were tried in
   depth-first order (up to 1001 paths); on a meshed network this took minutes
