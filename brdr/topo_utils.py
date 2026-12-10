@@ -95,9 +95,16 @@ def _dissolve_topo(
                 # Extract the longest linestring if the result is a MultiLineString
                 linestring = longest_linestring_from_multilinestring(result_line)
 
-                if linestring.geom_type == "MultiLineString":
-                    # Raise error if the resulting geometry is still a MultiLineString after processing
-                    raise TypeError("Processed result is a MultiLineString.")
+                if (
+                    linestring is None
+                    or linestring.is_empty
+                    or linestring.geom_type != "LineString"
+                ):
+                    # No usable line (still a MultiLineString, or empty or
+                    # another type): keep the original arc
+                    raise TypeError(
+                        f"Processed result is not a LineString: {linestring}"
+                    )
 
                 # Convert the coordinates of the resulting linestring into the TopoJSON arc format
                 new_arc = [list(coord) for coord in linestring.coords]

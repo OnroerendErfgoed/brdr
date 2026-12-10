@@ -641,6 +641,9 @@
   `--processor`/`--config` in `brdr actualize-grb` and
   `processor`/`processor_config` in the MCP tool `actualize_grb`. The default
   is unchanged (`AlignerGeometryProcessor` with the default config).
+- Fix: the `TopologyProcessor` failed with `NotImplementedError` when an arc
+  was processed to an empty geometry (or another non-LineString): the
+  original arc is kept, as already done for a MultiLineString.
 - `geom_to_wkt` writes WKT at full precision instead of shapely's default
   of 6 decimals (used for the prediction WKT columns in
   `brdr.be.grb.analysis`): the WKT reads back to the same geometry.

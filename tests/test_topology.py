@@ -214,6 +214,25 @@ class TestTopology(unittest.TestCase):
                     1.0,
                 )
 
+    def test_dissolve_topo_keeps_original_arc_for_empty_result(self):
+        # An arc that is processed to an empty geometry (seen on real data as
+        # an empty GeometryCollection) falls back to the original arc instead
+        # of failing on .coords.
+        from shapely import GeometryCollection
+
+        aligner = Aligner(crs="EPSG:31370")
+        poly = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
+        aligner.load_thematic_data(DictLoader({"a": poly}))
+        thematic_geometries_to_process, topo = _generate_topo(aligner.thematic_data)
+        process_results = {
+            arc_id: {1.0: {"result": GeometryCollection()}}
+            for arc_id in thematic_geometries_to_process
+        }
+        result = _dissolve_topo(
+            "a", process_results, poly, thematic_geometries_to_process, topo, 1.0
+        )
+        self.assertTrue(safe_equals(result["result"], poly))
+
     def test_topology_arc_cache_invalidates_on_config_change(self):
         processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
         aligner = Aligner(crs="EPSG:31370")
