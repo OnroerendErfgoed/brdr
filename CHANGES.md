@@ -693,6 +693,10 @@
   vertex points are created in bulk and point distances are computed without
   shapely objects. E.g. a large parcel with ~2500 reference parcels
   11-12 s -> 4 s.
+  Also the refinement near reference vertices (`max_segment_length`) creates
+  its points and projections in bulk, and the nearest points on the
+  reference border are computed for all vertices of a ring at once
+  (identical results, A/B on `examples/input/dossiers.geojson`).
 - **Anchor (and Directed Anchor): path search between anchors.** Before,
   all simple paths through the whole routing network were tried in
   depth-first order (up to 1001 paths); on a meshed network this took minutes

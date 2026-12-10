@@ -957,7 +957,7 @@ def _refine_multiline_near_reference_vertices(
     if len(ref_coords) == 0:
         return multiline
 
-    ref_vertex_points = [Point(c) for c in ref_coords]
+    ref_vertex_points = list(shapely.points(np.asarray(ref_coords, dtype=float)))
     ref_vertex_tree = STRtree(ref_vertex_points) if ref_vertex_points else None
 
     refined_lines = []
@@ -986,7 +986,7 @@ def _refine_multipolygon_near_reference_vertices(
     if len(ref_coords) == 0:
         return multipolygon
 
-    ref_vertex_points = [Point(c) for c in ref_coords]
+    ref_vertex_points = list(shapely.points(np.asarray(ref_coords, dtype=float)))
     ref_vertex_tree = STRtree(ref_vertex_points) if ref_vertex_points else None
 
     refined_polygons = []
@@ -1053,26 +1053,34 @@ def _refine_line_near_reference_vertices(
     if not nearby_ref_points:
         return line
 
-    # Keep original vertices and only add local refinement around projected ref vertices.
-    sample_distances = [0.0, line.length]
-    sample_distances.extend([line.project(Point(c)) for c in line.coords[1:-1]])
+    # Keep original vertices and only add local refinement around projected ref
+    # vertices. Projections and interpolations in bulk (the same GEOS calls
+    # as line.project / line.interpolate).
+    line_length = line.length
+    sample_distances = [0.0, line_length]
+    inner = get_coordinates(line)[1:-1]
+    if len(inner):
+        sample_distances.extend(
+            shapely.line_locate_point(line, shapely.points(inner)).tolist()
+        )
 
     half_step = max_segment_length / 2.0
-    for p in nearby_ref_points:
-        d = float(line.project(p))
+    for d in shapely.line_locate_point(line, nearby_ref_points).tolist():
         sample_distances.extend(
             [
                 max(0.0, d - half_step),
                 d,
-                min(line.length, d + half_step),
+                min(line_length, d + half_step),
             ]
         )
 
     sample_distances = sorted(set(round(float(d), 9) for d in sample_distances))
+    interpolated = get_coordinates(
+        shapely.line_interpolate_point(line, sample_distances)
+    ).tolist()
     new_coords = []
-    for d in sample_distances:
-        p = line.interpolate(d)
-        coord = (float(p.x), float(p.y))
+    for x, y in interpolated:
+        coord = (x, y)
         if not new_coords or coord != new_coords[-1]:
             new_coords.append(coord)
 
@@ -1095,7 +1103,11 @@ def _snap_point_to_reference(
         geometry = MultiPoint([geometry])
 
     ref_border, ref_borders, ref_coords = _get_ref_objects(reference)
-    ref_vertices_objs = [Point(c) for c in ref_coords]
+    ref_vertices_objs = (
+        list(shapely.points(np.asarray(ref_coords, dtype=float)))
+        if len(ref_coords)
+        else []
+    )
     tree = STRtree(ref_vertices_objs) if ref_vertices_objs else None
     end_vertices, angle_vertices = _get_reference_vertex_priority_sets(
         ref_borders, angle_threshold_degrees=angle_threshold_degrees
@@ -1322,6 +1334,8 @@ def _get_snapped_coordinates(
     )
     tree = STRtree(ref_vertices_objs) if ref_vertices_objs else None
     nearest_on_border = _NearestOnLines(ref_border) if not ref_border.is_empty else None
+    if nearest_on_border is not None:
+        nearest_on_border.prime(coords)
     end_vertices, angle_vertices = _get_reference_vertex_priority_sets(
         ref_borders, angle_threshold_degrees=angle_threshold_degrees
     )
@@ -1497,7 +1511,38 @@ class _NearestOnLines:
                 self.parts = parts
                 self.tree = STRtree(parts)
 
+        self._known = {}
+
+    def prime(self, coords) -> None:
+        """Compute the nearest point for all ``coords`` at once (the same
+        GEOS shortest-line calculation as ``point``, in bulk)."""
+        xy = np.asarray(coords, dtype=float).reshape(-1, 2)
+        if len(xy) == 0:
+            return
+        points = shapely.points(xy)
+        if self.tree is None:
+            targets = np.full(len(points), self.geometry, dtype=object)
+        else:
+            input_idx, tree_idx = self.tree.query_nearest(points, all_matches=True)
+            if len(input_idx) == 0:
+                return
+            first = np.full(len(points), -1, dtype=np.int64)
+            # lowest part index per input point (as in ``point``)
+            order = np.lexsort((tree_idx, input_idx))
+            input_sorted, tree_sorted = input_idx[order], tree_idx[order]
+            starts = np.r_[0, np.flatnonzero(np.diff(input_sorted)) + 1]
+            first[input_sorted[starts]] = tree_sorted[starts]
+            found = first >= 0
+            points, xy = points[found], xy[found]
+            targets = self.parts[first[found]]
+        nearest = shapely.get_point(shapely.shortest_line(targets, points), 0)
+        for (x, y), p in zip(xy.tolist(), nearest):
+            self._known[(x, y)] = p
+
     def point(self, point: Point) -> Point:
+        known = self._known.get((point.x, point.y))
+        if known is not None:
+            return known
         if self.tree is None:
             return nearest_points(self.geometry, point)[0]
         hits = self.tree.query_nearest(point, all_matches=True)
