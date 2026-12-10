@@ -4073,3 +4073,22 @@ class TestGeodataframeToGeojson(unittest.TestCase):
         assert result["type"] == "FeatureCollection"
         assert props["LastUpdDTS"] == "2018-10-06T15:27:28"
         assert props["count"] == 3
+
+
+def test_geom_to_wkt_keeps_full_precision():
+    import numpy as np
+    import shapely
+
+    from brdr.geometry_utils import geom_to_wkt
+
+    polygon = shapely.Polygon(
+        [
+            (173456.123456789012, 201234.987654321098),
+            (173466.1, 201234.9),
+            (173460.0000000001, 201244.3),
+        ]
+    )
+    back = shapely.from_wkt(geom_to_wkt(polygon))
+    assert np.array_equal(
+        shapely.get_coordinates(back), shapely.get_coordinates(polygon)
+    )

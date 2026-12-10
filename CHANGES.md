@@ -613,6 +613,9 @@
 
 # 0.19.0 (unreleased)
 
+- `geom_to_wkt` writes WKT at full precision instead of shapely's default
+  of 6 decimals (used for the prediction WKT columns in
+  `brdr.be.grb.analysis`): the WKT reads back to the same geometry.
 - **Export performance** (slower since 0.18.0, reported from brdrQ), same
   output (A/B: identical GeoJSON text, GeoPackage geometries and
   attributes). Leuven reference layer (48 578 parcels): GeoJSON 10.4 s ->

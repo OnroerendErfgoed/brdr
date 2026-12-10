@@ -862,14 +862,16 @@ def geom_from_wkt(wkt_string):
 
 def geom_to_wkt(shapely_geometry):
     """
-    Converts a shapely-geometry into WellKnownText (WKT)
+    Converts a shapely-geometry into WellKnownText (WKT) at full precision
+    (no rounding of the coordinates, so the WKT reads back to the same
+    geometry).
     Args:
         shapely_geometry:
 
     Returns: WellKnownText (WKT) - string
 
     """
-    return to_wkt(shapely_geometry)
+    return to_wkt(shapely_geometry, rounding_precision=-1)
 
 
 def snap_geometry_to_reference(
