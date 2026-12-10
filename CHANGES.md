@@ -613,6 +613,11 @@
 
 # 0.19.0 (unreleased)
 
+- Feedback is thread-safe: the feedback object (e.g. a QGIS
+  `QgsProcessingFeedback`, a Qt object) is no longer called from the worker
+  threads of `Aligner.process` (`max_workers` other than -1). Their messages
+  are queued and pushed from the calling thread, in order
+  (`Logger.flush`, `brdr.logger.mark_worker_thread`).
 - `update_featurecollection_to_actual_grb` accepts a `processor` (with its
   `ProcessorConfig`, e.g. `od_strategy`, `snap_strategy`,
   `threshold_overlap_percentage`); before, the GRB actualisation always used

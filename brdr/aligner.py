@@ -44,6 +44,7 @@ from brdr.geometry_utils import to_crs
 from brdr.loader import Loader
 from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
+from brdr.logger import mark_worker_thread
 from brdr.metadata import (
     get_metadata_observations_from_process_result as _get_metadata_observations_core,
 )
@@ -381,6 +382,14 @@ class Aligner:
         self.reference_data.crs = self.crs
         self.reference_data.is_reference = True
 
+    def _flush_feedback(self) -> None:
+        """Pushes the queued feedback messages of worker threads (of the
+        Aligner and its processor) to the feedback object, from this thread."""
+        self.logger.flush()
+        processor_logger = getattr(self.processor, "logger", None)
+        if processor_logger is not None and processor_logger is not self.logger:
+            processor_logger.flush()
+
     def _check_loader_crs(self, loader: Loader) -> None:
         """
         Align a loader that has its own ``crs`` (e.g. OnroerendErfgoedLoader)
@@ -609,11 +618,16 @@ class Aligner:
         if max_workers == -1:
             run_process()
         else:
-            with ThreadPoolExecutor(max_workers) as executor:
+            # Worker threads never call the feedback object (not thread-safe
+            # in QGIS); their messages are flushed here, in this thread.
+            with ThreadPoolExecutor(
+                max_workers, initializer=mark_worker_thread
+            ) as executor:
                 run_process(executor)
                 self.logger.feedback_debug("processing started RD calculations")
                 future_to_key = {future: key_rd for key_rd, future in futures.items()}
                 for future in as_completed(future_to_key):
+                    self._flush_feedback()
                     key, rd = future_to_key[future]
                     try:
                         process_results[key][rd] = future.result()
@@ -625,6 +639,7 @@ class Aligner:
                     except ValueError as e:
                         process_failed(key, rd, e)
 
+        self._flush_feedback()
         self.logger.feedback_info(
             "End of processing series: " + str(relevant_distances)
         )
