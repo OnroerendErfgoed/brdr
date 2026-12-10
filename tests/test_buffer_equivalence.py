@@ -8,7 +8,7 @@ from shapely import LineString, MultiLineString, MultiPoint, Point, STRtree
 from brdr.geometry_utils import _SNAP_BUFFER_MITRE_LIMIT
 from brdr.geometry_utils import _buffer_parts_near
 from brdr.geometry_utils import buffer_pos
-from brdr.processor import _buffer_parts
+from brdr.processor.base import _buffer_parts
 
 
 def _random_border(rng, n_rings=40):

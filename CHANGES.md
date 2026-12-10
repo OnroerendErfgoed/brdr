@@ -656,3 +656,10 @@
   `DeprecationWarning`). The duplicated candidate query and directed-network
   direction lookup of the Network and Anchor processors are shared helpers
   now. Results unchanged.
+- **Processors, layout:** the 3600-line `brdr/processor.py` is now the
+  package `brdr/processor/` with one module per processor family (`base`,
+  `snap`, `dieussaert`, `network`, `anchor`, `aligner_geometry`,
+  `topology`). `from brdr.processor import ...` works as before for all
+  processor classes; private helpers moved to their submodule (e.g.
+  `brdr.processor.base._buffer_parts`), so code that patches them with
+  `unittest.mock` must target the submodule.

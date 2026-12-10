@@ -1,0 +1,214 @@
+"""Topology processor: aligns shared arcs to keep topology."""
+
+from typing import Any
+
+from shapely.geometry.base import BaseGeometry
+
+from brdr.configs import ProcessorConfig
+from brdr.enums import ProcessorID
+from brdr.feature_data import AlignerFeatureCollection
+from brdr.processor.base import BaseProcessor
+from brdr.processor.network import NetworkGeometryProcessor
+from brdr.topo_utils import _dissolve_topo
+from brdr.topo_utils import _generate_topo
+from brdr.topo_utils import _topojson_id_to_arcs
+from brdr.typings import ProcessResult
+from brdr.utils import build_reverse_index_wkb
+from brdr.utils import config_fingerprint
+from brdr.utils import flatten_iter
+
+
+class TopologyProcessor(BaseProcessor):
+    """
+    Processor that aligns geometries while preserving topological relationships.
+
+    Instead of processing features independently, the TopologyProcessor
+    decomposes thematic data into unique 'arcs' (shared boundaries). Each arc
+    is aligned once using network-based processing, ensuring that shared
+    boundaries remain perfectly snapped together in the final output.
+
+    Attributes
+    ----------
+    processor_id : ProcessorID
+        The unique identifier for this processor (ProcessorID.TOPOLOGY).
+    thematic_data : AlignerFeatureCollection, optional
+        Cached reference to the full thematic dataset used for topology building.
+    topo_thematic : dict, optional
+        The generated TopoJSON-like structure of the thematic data.
+    thematic_geometries_to_process : dict, optional
+        Mapping of arc IDs to their respective LineString geometries.
+    id_to_arcs : dict, optional
+        Mapping of feature IDs to the list of arc IDs that form their boundary.
+    wkb_to_id : dict, optional
+        Reverse index mapping geometry WKB strings to feature IDs.
+    """
+
+    processor_id = ProcessorID.TOPOLOGY
+
+    def __init__(self, config: ProcessorConfig, feedback: Any = None):
+        """
+        Initializes the TopologyProcessor with internal cache storage.
+        """
+        super().__init__(config, feedback)
+        self.thematic_data = None
+        self.topo_thematic = None
+        self.thematic_geometries_to_process = None
+        self.id_to_arcs = None
+        self.wkb_to_id = None
+        self.wkb_to_ids = None
+        self._arc_result_cache = {}
+
+    def _process_core(
+        self,
+        *,
+        input_geometry: BaseGeometry,
+        reference_data: AlignerFeatureCollection,
+        mitre_limit: float,
+        correction_distance: float,
+        relevant_distance: float,
+        thematic_data: AlignerFeatureCollection,
+        **kwargs: Any,
+    ) -> ProcessResult:
+        """
+        Aligns a geometry by processing its topological arcs.
+
+        This method identifies which unique arcs belong to the input geometry,
+        aligns those arcs using the `NetworkGeometryProcessor`, and then
+        reconstructs the final geometry.
+
+        Parameters
+        ----------
+        input_geometry : BaseGeometry
+            The specific thematic geometry to align.
+        reference_data : AlignerFeatureCollection
+            The reference dataset used for alignment.
+        mitre_limit : float
+            Mitre limit for buffering operations.
+        correction_distance : float
+            Distance used for cleaning and noise reduction.
+        relevant_distance : float
+            The maximum distance for alignment.
+        thematic_data : AlignerFeatureCollection
+            The full thematic collection required to build/query the topology.
+        **kwargs : Any
+            Additional arguments.
+
+        Returns
+        -------
+        ProcessResult
+            The reconstructed geometry where shared boundaries are consistently aligned.
+
+        Notes
+        -----
+        The topological workflow ensures "gapless" alignment:
+
+
+
+        ```{mermaid}
+        graph TD
+            In[Input Geometry] --> Cache{Cache Built?}
+            Cache -- No --> Build[Build Topology: Extract Arcs]
+            Build --> Cache
+            Cache -- Yes --> Map[Map Geometry to Arc IDs]
+            Map --> Loop[For each unique Arc]
+            Loop --> Net[Align Arc via NetworkProcessor]
+            Net --> Loop
+            Loop --> Dissolve[Reconstruct Polygon from Aligned Arcs]
+            Dissolve --> End[Final ProcessResult]
+        ```
+        """
+        self.check_area_limit(input_geometry)
+        self._build_topo_cache(thematic_data)
+
+        # Identify the feature ID. Prefer explicit thematic_id from caller to
+        # avoid ambiguity when multiple thematic features share identical WKB.
+        id_thematic = kwargs.get("thematic_id")
+        if id_thematic is None:
+            candidates = self.wkb_to_ids.get(input_geometry.wkb, [])
+            if len(candidates) == 1:
+                id_thematic = candidates[0]
+            elif len(candidates) > 1:
+                raise ValueError(
+                    "Ambiguous topology lookup: multiple thematic features share "
+                    "the same geometry WKB. Provide thematic_id explicitly."
+                )
+            else:
+                raise KeyError("Input geometry not found in thematic topology cache.")
+
+        # Get all unique arcs that make up this feature
+        arcs_to_process = flatten_iter(self.id_to_arcs[id_thematic])
+        processor = self._delegate(NetworkGeometryProcessor)
+        process_results = {}
+        reference_signature = id(reference_data.features)
+        config_signature = (config_fingerprint(self.config),)
+
+        # Align each arc individually (shared arcs are processed once per batch)
+        for key in arcs_to_process:
+            key = abs(key)
+            geometry = self.thematic_geometries_to_process[key]
+            process_results[key] = {}
+            cache_key = (
+                key,
+                float(relevant_distance),
+                float(correction_distance),
+                float(mitre_limit),
+                reference_signature,
+                config_signature,
+            )
+            cached_result = self._arc_result_cache.get(cache_key)
+            if cached_result is None:
+                cached_result = processor.process(
+                    correction_distance=correction_distance,
+                    mitre_limit=mitre_limit,
+                    reference_data=reference_data,
+                    input_geometry=geometry,
+                    relevant_distance=relevant_distance,
+                )
+                self._arc_result_cache[cache_key] = cached_result
+            process_results[key][relevant_distance] = cached_result
+
+        # Reconstruct the original polygon structure using the new arc geometries
+        return _dissolve_topo(
+            id_thematic,
+            process_results,
+            input_geometry,
+            self.thematic_geometries_to_process,
+            self.topo_thematic,
+            relevant_distance,
+        )
+
+    def _build_topo_cache(self, thematic_data: AlignerFeatureCollection):
+        """
+        Builds and caches the topological structure of the thematic data.
+
+        This is an expensive operation performed only once per dataset change.
+        It decomposes all features into a set of non-overlapping arcs.
+
+        Parameters
+        ----------
+        thematic_data : AlignerFeatureCollection
+            The dataset to analyze for shared boundaries.
+
+        Notes
+        -----
+        The cache consists of:
+        1. A TopoJSON-like structure (`topo_thematic`).
+        2. A mapping of arc IDs to LineStrings (`thematic_geometries_to_process`).
+        3. A reverse index for quick feature lookup.
+        """
+        if self.thematic_data is None or thematic_data != self.thematic_data:
+            self.thematic_geometries_to_process, self.topo_thematic = _generate_topo(
+                thematic_data
+            )
+            self.wkb_to_id = build_reverse_index_wkb(
+                {key: feat.geometry for key, feat in thematic_data.features.items()}
+            )
+            wkb_to_ids = {}
+            for key, feat in thematic_data.features.items():
+                wkb_to_ids.setdefault(feat.geometry.wkb, []).append(key)
+            self.wkb_to_ids = wkb_to_ids
+            self.id_to_arcs = _topojson_id_to_arcs(self.topo_thematic)
+            self.thematic_data = thematic_data
+            self._arc_result_cache = {}
+
+        return
