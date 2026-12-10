@@ -780,6 +780,8 @@ def run_grb_actualisation(
     crs: str = GRB_DEFAULT_CRS,
     attributes: bool = True,
     max_workers: Optional[int] = None,
+    processor_id: ProcessorID = ProcessorID.ALIGNER,
+    processor_config: Optional[ProcessorConfig] = None,
 ) -> Dict[str, Any]:
     """
     Re-evaluates a thematic GeoJSON (file/URL or inline) against the latest
@@ -789,8 +791,8 @@ def run_grb_actualisation(
     `brdr.be.grb.grb.update_featurecollection_to_actual_grb` -- the function
     behind brdrQ's "auto-update borders" algorithm. Unlike
     `run_alignment`/`run_prediction`/`run_evaluation`, the underlying brdr
-    function builds its own `Aligner` internally (so there is no processor
-    selection here) and returns plain GeoJSON, not an `AlignmentRun`.
+    function builds its own `Aligner` internally and returns plain GeoJSON,
+    not an `AlignmentRun`.
 
     Parameters
     ----------
@@ -821,6 +823,11 @@ def run_grb_actualisation(
         Whether to include the original thematic attributes in the result.
     max_workers : int, optional
         Number of parallel threads to use for processing.
+    processor_id : ProcessorID, default ProcessorID.ALIGNER
+        Processor used for the alignment, see `build_processor`.
+    processor_config : ProcessorConfig, optional
+        Configuration of that processor (e.g. `od_strategy`, `snap_strategy`,
+        `threshold_overlap_percentage`). Default: `ProcessorConfig()`.
 
     Returns
     -------
@@ -861,6 +868,7 @@ def run_grb_actualisation(
         crs=crs,
         attributes=attributes,
         max_workers=max_workers,
+        processor=build_processor(processor_id, processor_config),
     )
 
 

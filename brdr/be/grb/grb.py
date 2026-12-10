@@ -20,6 +20,7 @@ from brdr.constants import (
 from brdr.enums import FullReferenceStrategy, AlignerResultType, Evaluation
 from brdr.loader import GeoJsonLoader
 from brdr.logger import Logger
+from brdr.processor import BaseProcessor
 
 
 def _last_version_date(properties, base_metadata_field):
@@ -52,6 +53,7 @@ def update_featurecollection_to_actual_grb(
     crs: str = GRB_DEFAULT_CRS,
     attributes: bool = True,
     max_workers: Optional[int] = None,
+    processor: Optional[BaseProcessor] = None,
 ) -> Dict[str, Any]:
     """
     Update a thematic feature collection to the most recent version of the GRB.
@@ -92,6 +94,11 @@ def update_featurecollection_to_actual_grb(
         Whether to include the original thematic attributes in the result.
     max_workers : int, optional
         The number of parallel threads to use for processing.
+    processor : BaseProcessor, optional
+        The processor used for the alignment, with its `ProcessorConfig`
+        (e.g. `od_strategy`, `snap_strategy`, `threshold_overlap_percentage`).
+        If None, the Aligner's default processor (`AlignerGeometryProcessor`
+        with the default config) is used.
 
     Returns
     -------
@@ -126,7 +133,9 @@ def update_featurecollection_to_actual_grb(
     aligner_config.max_workers = max_workers
     aligner_config.log_metadata = True
     aligner_config.add_observations = True
-    aligner = Aligner(crs=crs, feedback=feedback, config=aligner_config)
+    aligner = Aligner(
+        crs=crs, feedback=feedback, config=aligner_config, processor=processor
+    )
     aligner.load_thematic_data(
         GeoJsonLoader(data=featurecollection, id_property=id_theme_fieldname)
     )

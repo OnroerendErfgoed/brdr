@@ -613,6 +613,14 @@
 
 # 0.19.0 (unreleased)
 
+- `update_featurecollection_to_actual_grb` accepts a `processor` (with its
+  `ProcessorConfig`, e.g. `od_strategy`, `snap_strategy`,
+  `threshold_overlap_percentage`); before, the GRB actualisation always used
+  the default processor and config (reported from brdrQ AutoUpdateBorders).
+  Also `processor_id`/`processor_config` in `brdr.ops.run_grb_actualisation`,
+  `--processor`/`--config` in `brdr actualize-grb` and
+  `processor`/`processor_config` in the MCP tool `actualize_grb`. The default
+  is unchanged (`AlignerGeometryProcessor` with the default config).
 - `geom_to_wkt` writes WKT at full precision instead of shapely's default
   of 6 decimals (used for the prediction WKT columns in
   `brdr.be.grb.analysis`): the WKT reads back to the same geometry.

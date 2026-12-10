@@ -520,6 +520,8 @@ def actualize_grb(
     max_workers: Annotated[
         Optional[int], Field(description="Number of parallel threads to use.")
     ] = None,
+    processor: Processor = ProcessorChoice.aligner,
+    processor_config: ProcessorConfigArg = None,
     include: Include = None,
     max_features: MaxFeatures = DEFAULT_MAX_FEATURES,
 ) -> Dict[str, Any]:
@@ -530,6 +532,7 @@ def actualize_grb(
     summary has a feature count and a count per evaluation label.
     """
 
+    proc_cfg, _ = _config_overrides(processor_config, None, False)
     result = run_grb_actualisation(
         thematic,
         id_property=id_property,
@@ -542,6 +545,8 @@ def actualize_grb(
         crs=crs,
         attributes=attributes,
         max_workers=max_workers,
+        processor_id=resolve_processor_id(processor),
+        processor_config=proc_cfg,
     )
     return {
         "summary": summarize_grb_actualisation(result),

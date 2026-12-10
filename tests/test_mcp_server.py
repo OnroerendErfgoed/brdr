@@ -355,3 +355,8 @@ def test_aligner_config_typo_raises_tool_error():
 
 def test_actualize_grb_accepts_max_workers():
     assert "max_workers" in _schema("actualize_grb")["properties"]
+
+
+def test_actualize_grb_accepts_processor():
+    properties = _schema("actualize_grb")["properties"]
+    assert "processor" in properties and "processor_config" in properties
