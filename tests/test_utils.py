@@ -76,6 +76,23 @@ class TestUtils(unittest.TestCase):
             dict_processresult, geom_thematic, reference_union=None
         )
 
+    def test_get_geojsons_from_process_results_skips_missing_results(self):
+        # evaluate() leaves None for distances without a (distinct) prediction
+        from brdr.utils.features import get_geojsons_from_process_results
+
+        process_results = {
+            "theme_1": {
+                1.0: {"result": Point(0, 0), "properties": {"score": 10}},
+                2.0: None,
+            }
+        }
+        from pyproj import CRS
+
+        collections = get_geojsons_from_process_results(
+            process_results, crs=CRS.from_epsg(31370), id_field="theme_id"
+        )
+        self.assertEqual(len(collections["result"]["features"]), 1)
+
     def test_get_geodataframe_from_process_results_flattened(self):
         process_results = {
             "theme_1": {

@@ -646,6 +646,10 @@
   projection direction is much longer (a type check compared with a list, so
   this branch never ran and such stretches became a straight line or a
   detour). Snap results can change for these stretches.
+- Fix: exporting an `evaluate` result to GeoJSON (`to_geojson`,
+  `to_geojson_file`) failed with `TypeError` when a distance had no result
+  (`None`, a distance without a distinct prediction); such distances are now
+  skipped, as the GeoDataFrame export already did.
 - Fix: the `TopologyProcessor` failed with `NotImplementedError` when an arc
   was processed to an empty geometry (or another non-LineString): the
   original arc is kept, as already done for a MultiLineString.

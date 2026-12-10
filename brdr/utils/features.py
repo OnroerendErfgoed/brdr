@@ -64,9 +64,12 @@ def get_geojsons_from_process_results(
 
         prop_dict = dict(series_prop_dict or {}).get(theme_id, {})
         for relevant_distance, process_result in results_dict.items():
+            if process_result is None:
+                # e.g. a distance without a (distinct) prediction in evaluate
+                continue
             properties = prop_dict.get(relevant_distance, {})
             properties[id_field] = theme_id
-            properties.update(process_result["properties"])
+            properties.update(process_result.get("properties") or {})
             for results_type, value in process_result.items():
                 if not isinstance(value, BaseGeometry):
                     continue
