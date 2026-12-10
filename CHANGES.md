@@ -646,6 +646,16 @@
   projection direction is much longer (a type check compared with a list, so
   this branch never ran and such stretches became a straight line or a
   detour). Snap results can change for these stretches.
+- `brdr_metadata` for lines and points: area observations are only written
+  where the overlap is measured as an area. Before, every reference feature
+  also got `brdr:area_overlap` (0) and `brdr:area_overlap_percentage`
+  holding the length or count percentage (also published, correctly, as
+  `brdr:length_overlap_percentage` / `brdr:count_overlap_percentage`), and
+  the feature `brdr:area` (0) and, for lines, `brdr:area_open_domain` (0).
+  The same applies to a polygon against line or point references. Polygon
+  metadata is unchanged; existing metadata is still read; `evaluate` gives
+  the same evaluations. Consumers that read the area fields of lines or
+  points should read the length/count fields.
 - Fix: exporting an `evaluate` result to GeoJSON (`to_geojson`,
   `to_geojson_file`) failed with `TypeError` when a distance had no result
   (`None`, a distance without a distinct prediction); such distances are now

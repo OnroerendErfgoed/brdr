@@ -242,3 +242,61 @@ def test_evaluator_reads_base_observation_via_descriptor():
     )
     assert obs is not None
     assert obs["area"] == 1.0
+
+
+def _metadata_properties(thematic_wkt, reference_wkt):
+    from brdr.metadata import reverse_metadata_observations_to_brdr_observation
+
+    config = AlignerConfig(log_metadata=True, add_observations=True)
+    aligner = Aligner(crs="EPSG:31370", config=config)
+    aligner.load_thematic_data(DictLoader({"t": from_wkt(thematic_wkt)}))
+    aligner.load_reference_data(DictLoader({"r": from_wkt(reference_wkt)}))
+    result = aligner.process([1]).results["t"][1]
+    metadata = result["metadata"]
+    props = {o["observed_property"] for o in metadata["observations"]}
+    return props, reverse_metadata_observations_to_brdr_observation(metadata)
+
+
+def test_metadata_line_has_no_area_observations():
+    # A line overlap is a length: its percentage is published as
+    # length_overlap_percentage only, without area observations of 0.
+    props, back = _metadata_properties(
+        "LINESTRING (0 0, 10 0)", "POLYGON ((0 -5, 0 5, 20 5, 20 -5, 0 -5))"
+    )
+    assert "brdr:length_overlap_percentage" in props
+    assert "brdr:length_overlap" in props
+    assert not props & {
+        "brdr:area_overlap",
+        "brdr:area_overlap_percentage",
+        "brdr:area",
+        "brdr:area_open_domain",
+    }
+    assert back["measure_type"] == "length"
+    assert back["reference_features"]["r"]["percentage"] == 100
+    assert back["reference_features"]["r"]["full"] is True
+
+
+def test_metadata_point_has_no_area_observations():
+    props, back = _metadata_properties(
+        "POINT (1 1)", "POLYGON ((0 0, 0 5, 5 5, 5 0, 0 0))"
+    )
+    assert "brdr:count_overlap_percentage" in props
+    assert not props & {
+        "brdr:area_overlap",
+        "brdr:area_overlap_percentage",
+        "brdr:area",
+    }
+    assert back["measure_type"] == "count"
+    assert back["reference_features"]["r"]["full"] is True
+
+
+def test_metadata_polygon_keeps_area_observations():
+    props, back = _metadata_properties(
+        "POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))", "POLYGON ((0 1, 0 10,8 10,10 1,0 1))"
+    )
+    assert {
+        "brdr:area_overlap",
+        "brdr:area_overlap_percentage",
+        "brdr:area",
+    } <= props
+    assert back["measure_type"] == "area"

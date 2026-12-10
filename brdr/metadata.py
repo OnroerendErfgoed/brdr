@@ -63,8 +63,11 @@ def get_metadata_observations_from_process_result(
                     "used": result_id,
                 }
             )
+        # Area observations only where the overlap is measured as an area: for
+        # lines and points the percentage is a length or count percentage
+        # (published below under its own name) and the area is always 0.
         area = observations_dict.get("area")
-        if area is not None:
+        if area is not None and feature_measure_type == "area":
             observations.append(
                 {
                     **observation_metadata,
@@ -77,7 +80,7 @@ def get_metadata_observations_from_process_result(
                 }
             )
         percentage = observations_dict.get("percentage")
-        if percentage is not None:
+        if percentage is not None and feature_measure_type == "area":
             observations.append(
                 {
                     **observation_metadata,
@@ -129,7 +132,7 @@ def get_metadata_observations_from_process_result(
         )
 
     area = observation.get("area")
-    if area is not None:
+    if area is not None and measure_type == "area":
         observations.append(
             {
                 **observation_metadata,
@@ -160,7 +163,7 @@ def get_metadata_observations_from_process_result(
     area_od = None
     if isinstance(reference_od, dict):
         area_od = reference_od.get("area")
-    if area_od is not None:
+    if area_od is not None and measure_type == "area":
         observations.append(
             {
                 **observation_metadata,
