@@ -149,6 +149,41 @@ class BackendGraph:
 
         return wrapped
 
+    # The methods the network processor calls most often, defined directly:
+    # going through ``__getattr__`` (and a wrapper closure for mutations) for
+    # every call costs more than the NetworkX operation itself.
+    def is_directed(self) -> bool:
+        return self.directed
+
+    def has_node(self, n) -> bool:
+        return self._graph.has_node(n)
+
+    def has_edge(self, u, v) -> bool:
+        return self._graph.has_edge(u, v)
+
+    def get_edge_data(self, u, v, default=None):
+        return self._graph.get_edge_data(u, v, default)
+
+    @property
+    def nodes(self):
+        return self._graph.nodes
+
+    @property
+    def edges(self):
+        return self._graph.edges
+
+    def add_node(self, node_for_adding, **attr):
+        self._graph.add_node(node_for_adding, **attr)
+        self._mark_mutated()
+
+    def add_edge(self, u_of_edge, v_of_edge, **attr):
+        self._graph.add_edge(u_of_edge, v_of_edge, **attr)
+        self._mark_mutated()
+
+    def remove_edge(self, u, v):
+        self._graph.remove_edge(u, v)
+        self._mark_mutated()
+
     def __getstate__(self):
         state = self.__dict__.copy()
         state["_rx_cache"] = None
@@ -451,6 +486,12 @@ def all_simple_paths(graph, source, target, cutoff=None):
     on meshed networks, and counts ``cutoff`` in nodes instead of edges.
     """
     return nx.all_simple_paths(unwrap_graph(graph), source, target, cutoff=cutoff)
+
+
+def shortest_simple_paths(graph, source, target, weight=None):
+    """Always NetworkX: simple paths from shortest to longest, yielded lazily
+    (Yen's algorithm), so callers can stop after the first few."""
+    return nx.shortest_simple_paths(unwrap_graph(graph), source, target, weight=weight)
 
 
 def astar_path(graph, source, target, heuristic=None, weight=None):

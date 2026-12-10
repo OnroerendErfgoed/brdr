@@ -671,6 +671,33 @@
   per part and merged, instead of as one geometry (identical results;
   about 1.5-1.9x faster for the NetworkGeometryProcessor and for lines with
   the default AlignerGeometryProcessor).
+- **Performance, Network (also Directed Network):** building the routing
+  network is vectorized: nearest reference segments, projections, segment
+  creation, end points and the crossing check are done in bulk, and point
+  distances are computed without shapely objects (as GEOS does). Identical
+  results (A/B on 2600 results); network building about 2x faster, e.g.
+  12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Performance, Snap:** the nearest point on the reference border is found
+  via a spatial index on its parts (the same part GEOS would pick, first at
+  the smallest distance) instead of against the whole border union, the
+  vertex angles for `PREFER_ENDS_AND_ANGLES` are computed vectorized (angles
+  within 1e-6 degrees of the threshold are recomputed one by one), reference
+  vertex points are created in bulk and point distances are computed without
+  shapely objects. E.g. a large parcel with ~2500 reference parcels
+  11-12 s -> 4 s.
+- **Anchor (and Directed Anchor): path search between anchors.** Before,
+  all simple paths through the whole routing network were tried in
+  depth-first order (up to 1001 paths); on a meshed network this took minutes
+  per feature and the best of the first paths found was often a long detour.
+  Now only the network within a corridor around the stretch between two
+  anchors is used (2 x relevant distance, at least 2 m) and the 50 shortest
+  paths through it are tried, shortest first
+  (`find_best_path_in_network(..., corridor_distance=, max_paths=)`; without
+  these arguments it works as before, so the Network processors are
+  unchanged). **Results change**: identical where the old search found the
+  right path, otherwise the detours are gone (e.g. a 50.8 m border: 524 m
+  route before, exactly on the border now); features that took more than
+  120 s now take 0.2-10 s.
 - **Performance, Dieussaert:** the overlays of a feature with each reference
   parcel (intersection, difference, prepared test) are computed once and
   reused for all relevant distances when the feature's outer geometry is the

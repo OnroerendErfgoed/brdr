@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 import geopandas as gpd
 import numpy as np
+from math import sqrt
 import pyproj
 import shapely
 import requests
@@ -1314,8 +1315,13 @@ def _get_snapped_coordinates(
     border_parts_tree = None
 
     # Initialize Spatial Index (STRtree) for log(N) vertex lookups
-    ref_vertices_objs = [Point(c) for c in ref_coords]
+    ref_vertices_objs = (
+        list(shapely.points(np.asarray(ref_coords, dtype=float)))
+        if len(ref_coords)
+        else []
+    )
     tree = STRtree(ref_vertices_objs) if ref_vertices_objs else None
+    nearest_on_border = _NearestOnLines(ref_border) if not ref_border.is_empty else None
     end_vertices, angle_vertices = _get_reference_vertex_priority_sets(
         ref_borders, angle_threshold_degrees=angle_threshold_degrees
     )
@@ -1333,6 +1339,7 @@ def _get_snapped_coordinates(
         tolerance,
         end_vertices=end_vertices,
         angle_vertices=angle_vertices,
+        nearest_on_line=nearest_on_border,
     )
 
     for idx in range(1, len(coords)):
@@ -1348,6 +1355,7 @@ def _get_snapped_coordinates(
             tolerance,
             end_vertices=end_vertices,
             angle_vertices=angle_vertices,
+            nearest_on_line=nearest_on_border,
         )
 
         coordinates.append(p_start_snapped.coords[0])
@@ -1419,6 +1427,7 @@ def _get_snapped_coordinates(
                         tolerance + _SNAP_EDGE_MARGIN,
                         end_vertices=end_vertices,
                         angle_vertices=angle_vertices,
+                        nearest_on_line=nearest_on_border,
                     )
 
                     if first == p_start:
@@ -1459,6 +1468,44 @@ def _get_snapped_coordinates(
     return coordinates
 
 
+def _point_distance(x0, y0, x1, y1):
+    """Distance between two points, computed like GEOS does for two Points
+    (sqrt(dx * dx + dy * dy)), without creating shapely objects."""
+    dx = x0 - x1
+    dy = y0 - y1
+    return sqrt(dx * dx + dy * dy)
+
+
+class _NearestOnLines:
+    """
+    ``nearest_points(geometry, point)[0]`` for a large MultiLineString, via a
+    spatial index on its parts.
+
+    GEOS goes through the parts in order and keeps the first part with the
+    smallest distance; the nearest point on that part is the same as on the
+    whole geometry. With an index only the nearest parts are measured: the
+    first one (lowest index) of the parts at the smallest distance is used.
+    """
+
+    def __init__(self, geometry: BaseGeometry):
+        self.geometry = geometry
+        self.parts = None
+        self.tree = None
+        if geometry.geom_type == "MultiLineString":
+            parts = get_parts(geometry)
+            if len(parts) > 1:
+                self.parts = parts
+                self.tree = STRtree(parts)
+
+    def point(self, point: Point) -> Point:
+        if self.tree is None:
+            return nearest_points(self.geometry, point)[0]
+        hits = self.tree.query_nearest(point, all_matches=True)
+        if len(hits) == 0:
+            return nearest_points(self.geometry, point)[0]
+        return nearest_points(self.parts[int(np.min(hits))], point)[0]
+
+
 def _as_coord_tuple(point: Point) -> Tuple[float, float]:
     return (float(point.x), float(point.y))
 
@@ -1497,35 +1544,46 @@ def _get_reference_vertex_priority_sets(
     for border in ref_borders:
         if border is None or border.is_empty or border.geom_type == "Point":
             continue
-        coords = list(border.coords)
+        coords = get_coordinates(border)
         if len(coords) < 2:
             continue
 
-        is_closed = coords[0] == coords[-1]
+        is_closed = bool(np.all(coords[0] == coords[-1]))
         unique_coords = coords[:-1] if is_closed else coords
         n = len(unique_coords)
         if n < 2:
             continue
 
+        coord_list = unique_coords.tolist()
         if not is_closed:
-            end_vertices.add((float(unique_coords[0][0]), float(unique_coords[0][1])))
-            end_vertices.add((float(unique_coords[-1][0]), float(unique_coords[-1][1])))
+            end_vertices.add(tuple(coord_list[0]))
+            end_vertices.add(tuple(coord_list[-1]))
 
         if n < 3:
             continue
 
-        for i in range(n):
-            if not is_closed and (i == 0 or i == n - 1):
-                continue
-            prev_i = (i - 1) % n
-            next_i = (i + 1) % n
-            angle = _vertex_angle_degrees(
-                unique_coords[prev_i], unique_coords[i], unique_coords[next_i]
+        # The angle at every vertex at once (vectors to the previous and the
+        # next vertex); angles within 1e-6 degrees of the threshold are
+        # computed again one by one, so that rounding never decides.
+        indices = np.arange(n) if is_closed else np.arange(1, n - 1)
+        here = unique_coords[indices]
+        ab = unique_coords[(indices - 1) % n] - here
+        cb = unique_coords[(indices + 1) % n] - here
+        norm_a = np.sqrt(ab[:, 0] * ab[:, 0] + ab[:, 1] * ab[:, 1])
+        norm_b = np.sqrt(cb[:, 0] * cb[:, 0] + cb[:, 1] * cb[:, 1])
+        degenerate = (norm_a == 0.0) | (norm_b == 0.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cos_theta = (ab[:, 0] * cb[:, 0] + ab[:, 1] * cb[:, 1]) / (norm_a * norm_b)
+        angles = np.degrees(np.arccos(np.clip(cos_theta, -1.0, 1.0)))
+        angles[degenerate] = 180.0
+        near = np.abs(angles - angle_threshold_degrees) <= 1e-6
+        for k in np.flatnonzero(near):
+            i = int(indices[k])
+            angles[k] = _vertex_angle_degrees(
+                coord_list[(i - 1) % n], coord_list[i], coord_list[(i + 1) % n]
             )
-            if angle <= angle_threshold_degrees:
-                angle_vertices.add(
-                    (float(unique_coords[i][0]), float(unique_coords[i][1]))
-                )
+        for k in np.flatnonzero(angles <= angle_threshold_degrees):
+            angle_vertices.add(tuple(coord_list[int(indices[k])]))
 
     return end_vertices, angle_vertices
 
@@ -1551,10 +1609,14 @@ def _get_sublinestring_coordinates(
     )
     if line_substring is None or line_substring.is_empty:
         return coordinates
+    (sx, sy), (ex, ey) = p_start.coords[0], p_end.coords[0]
     for line in list(to_multi(line_substring).geoms):
         for p in line.coords:
-            point = Point(p)
-            if (point.distance(p_start) + point.distance(p_end)) / 2 <= tolerance:
+            # (distance to p_start + distance to p_end) / 2, as Point.distance
+            if (
+                _point_distance(p[0], p[1], sx, sy)
+                + _point_distance(p[0], p[1], ex, ey)
+            ) / 2 <= tolerance:
                 coordinates.append(p)
     return coordinates
 
@@ -1624,7 +1686,7 @@ def _get_line_substring(
         line_substring_2 = line_merge(MultiLineString(sublines))
         if (
             line_substring_2.length < line_substring.length
-            and line_substring_2.geom_type == ["LineString"]
+            and line_substring_2.geom_type == "LineString"
         ):
             line_substring = line_substring_2
         if line_substring.length > 3 * distance_start_end:
@@ -1879,6 +1941,7 @@ def _get_snapped_point(
     tolerance: float,
     end_vertices: set = None,
     angle_vertices: set = None,
+    nearest_on_line: "_NearestOnLines" = None,
 ) -> Tuple[Point, bool, bool]:
     """
     Determines the nearest point to the input from a reference line or spatial tree.
@@ -1920,7 +1983,10 @@ def _get_snapped_point(
     # 1. Check proximity to the reference line
     if not ref_line.is_empty:
         # p_on_line is the projection of the point onto the line
-        p_on_line, _ = nearest_points(ref_line, point)
+        if nearest_on_line is not None:
+            p_on_line = nearest_on_line.point(point)
+        else:
+            p_on_line, _ = nearest_points(ref_line, point)
         dist_line = p_on_line.distance(point)
         p_nearest_line = p_on_line
 
