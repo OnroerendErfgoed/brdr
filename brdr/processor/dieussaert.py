@@ -932,12 +932,14 @@ class DieussaertGeometryProcessor(BaseProcessor):
         ):
             # relevant intersection and relevant difference
 
+            # buffer_neg_pos(geom_difference) = buffer_pos of its negative
+            # buffer, which is geom_relevant_difference: reuse it.
             geom_x = safe_difference(
                 geom_reference,
                 safe_intersection(
                     geom_difference,
-                    buffer_neg_pos(
-                        geom_difference,
+                    buffer_pos(
+                        geom_relevant_difference,
                         buffer_distance,
                         mitre_limit=mitre_limit,
                     ),
