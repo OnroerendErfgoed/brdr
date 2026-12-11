@@ -337,3 +337,34 @@ class TestTopology(unittest.TestCase):
 
         assert not result.is_empty
         assert safe_equals(outside, expected_outside)
+
+    def test_topology_processor_aligns_shared_arc_used_in_reverse(self):
+        # A uses the shared border at x=10 in reverse (TopoJSON ~index): it
+        # must be aligned for A too, so both neighbours share x=10.5.
+        aligner = Aligner(
+            crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig())
+        )
+        aligner.load_thematic_data(
+            DictLoader(
+                {
+                    "A": Polygon([(0, 0), (10, 0), (10, 10), (0, 10)]),
+                    "B": Polygon([(10, 0), (20, 0), (20, 10), (10, 10)]),
+                }
+            )
+        )
+        aligner.load_reference_data(
+            DictLoader(
+                {
+                    "RA": Polygon([(0, 0), (10.5, 0), (10.5, 10), (0, 10)]),
+                    "RB": Polygon([(10.5, 0), (20, 0), (20, 10), (10.5, 10)]),
+                }
+            )
+        )
+        results = aligner.process(relevant_distances=[1.0]).results
+        result_a = results["A"][1.0]["result"]
+        result_b = results["B"][1.0]["result"]
+
+        assert result_a.geom_type == "Polygon"
+        assert result_a.area == pytest.approx(105.0)
+        assert result_b.area == pytest.approx(95.0)
+        assert result_a.intersection(result_b).area == pytest.approx(0.0)

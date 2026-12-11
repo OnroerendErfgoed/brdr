@@ -706,6 +706,11 @@
   distances are computed without shapely objects (as GEOS does). Identical
   results (A/B on 2600 results); network building about 2x faster, e.g.
   12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Fix, Topology:** an arc that a feature uses in reverse (TopoJSON
+  `~index`, i.e. `-index - 1`) was looked up as `abs(index)`: the wrong arc
+  was aligned and the shared border was not aligned for that feature, giving
+  a broken result and gaps or overlaps with the neighbour. 47 of 107 Leuven
+  parcels had such an arc.
 - **Performance, Topology:** dissolving the aligned arcs back into a feature
   works on that feature and its own arcs instead of a deep copy of the
   topology of all features (twice per feature and relevant distance), which

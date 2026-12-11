@@ -150,7 +150,8 @@ class TopologyProcessor(BaseProcessor):
 
         # Align each arc individually (shared arcs are processed once per batch)
         for key in arcs_to_process:
-            key = abs(key)
+            # TopoJSON refers to an arc used in reverse as ~index (-index - 1)
+            key = key if key >= 0 else ~key
             geometry = self.thematic_geometries_to_process[key]
             process_results[key] = {}
             cache_key = (
