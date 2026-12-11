@@ -1,6 +1,9 @@
 """Shared helpers and the processor base class."""
 
+import hashlib
+import threading
 from abc import ABC
+from collections import OrderedDict
 from typing import List
 from typing import Any
 
@@ -86,6 +89,55 @@ def _buffer_parts(geom, distance, mitre_limit=5):
             shapely_buffer(parts, distance, join_style="mitre", mitre_limit=mitre_limit)
         )
     )
+
+
+class _EqualityCache:
+    """
+    Bounded, thread-safe cache of `geometric_equality` answers.
+
+    `predict`/`evaluate` compute many relevant distances per feature and
+    often get the same preliminary result for consecutive distances; the
+    check against the original geometry was then computed again each time.
+    The answer depends only on both geometries and the parameters, so a
+    cached answer is the same answer. The key is a digest of the WKB of
+    both geometries (exact coordinates) plus the parameters.
+    """
+
+    def __init__(self, maxsize=2048):
+        self._maxsize = maxsize
+        self._data = OrderedDict()
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _digest(geom):
+        return hashlib.blake2b(geom.wkb, digest_size=20).digest()
+
+    def equal(self, geom_a, geom_b, correction_distance, mitre_limit):
+        key = (
+            self._digest(geom_a),
+            self._digest(geom_b),
+            correction_distance,
+            mitre_limit,
+        )
+        with self._lock:
+            answer = self._data.get(key)
+            if answer is not None:
+                self._data.move_to_end(key)
+                return answer
+        answer = geometric_equality(
+            geom_a,
+            geom_b,
+            correction_distance=correction_distance,
+            mitre_limit=mitre_limit,
+        )
+        with self._lock:
+            self._data[key] = answer
+            if len(self._data) > self._maxsize:
+                self._data.popitem(last=False)
+        return answer
+
+
+_EQUALITY_CACHE = _EqualityCache()
 
 
 def _difference_with_part_buffers(geom, parts_geom, distance, mitre_limit=5):
@@ -1086,7 +1138,7 @@ class BaseProcessor(ABC):
                     }
                 )
 
-            if geometric_equality(
+            if _EQUALITY_CACHE.equal(
                 geom_preresult,
                 geom_thematic,
                 correction_distance=correction_distance,
