@@ -29,7 +29,7 @@ from brdr.graph_utils import build_custom_network
 from brdr.graph_utils import find_best_path_in_network
 from brdr.graph_utils import get_non_pseudo_coords
 from brdr.processor.base import BaseProcessor
-from brdr.processor.base import _buffer_parts
+from brdr.processor.base import _difference_with_part_buffers
 from brdr.processor.base import _context
 from brdr.processor.base import _to_multi_network_fast
 from brdr.typings import ProcessResult
@@ -318,11 +318,10 @@ class NetworkGeometryProcessor(BaseProcessor):
         reference_intersection = _to_multi_network_fast(reference_intersection_raw)
         if reference_intersection.is_empty:
             return geom_to_process
-        reference_intersection_buffered = _buffer_parts(
-            reference_intersection, relevant_distance
-        )
-        thematic_difference_raw = safe_difference(
-            geom_to_process, reference_intersection_buffered
+        # The part of the line farther than relevant_distance from the
+        # reference lines near it.
+        thematic_difference_raw = _difference_with_part_buffers(
+            geom_to_process, reference_intersection, relevant_distance
         )
         thematic_difference = _to_multi_network_fast(thematic_difference_raw)
 

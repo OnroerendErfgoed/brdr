@@ -706,6 +706,12 @@
   distances are computed without shapely objects (as GEOS does). Identical
   results (A/B on 2600 results); network building about 2x faster, e.g.
   12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Performance, Network (also Directed Network):** the part of a feature
+  border far from the reference is found by subtracting the buffer of each
+  nearby reference line in turn instead of merging all buffers first (the
+  merge took ~20% of the time). Same set; not always bit-identical: on
+  `examples/input/dossiers.geojson` and Leuven data 2 of 6337 results differ,
+  by at most 3e-10 m, with the same predictions. About 10-30% faster.
 - **Performance, Snap:** the nearest point on the reference border is found
   via a spatial index on its parts (the same part GEOS would pick, first at
   the smallest distance) instead of against the whole border union, the

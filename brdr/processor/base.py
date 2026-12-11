@@ -4,7 +4,9 @@ from abc import ABC
 from typing import List
 from typing import Any
 
+import numpy as np
 from shapely import GeometryCollection
+from shapely import STRtree
 from shapely import MultiLineString
 from shapely import MultiPolygon
 from shapely import Point
@@ -84,6 +86,32 @@ def _buffer_parts(geom, distance, mitre_limit=5):
             shapely_buffer(parts, distance, join_style="mitre", mitre_limit=mitre_limit)
         )
     )
+
+
+def _difference_with_part_buffers(geom, parts_geom, distance, mitre_limit=5):
+    """
+    ``geom`` minus the `buffer_pos` of ``parts_geom``, without merging the
+    buffers: the buffer of every part that meets ``geom`` is subtracted in
+    turn.
+
+    The result is the same set as subtracting the merged buffer
+    (`_buffer_parts`), and much faster for many parts (the network processor:
+    the noded reference lines near a feature), but not always bit-identical:
+    where the line crosses a buffer edge the coordinates can differ in the
+    last bits (measured: at most a few nanometres).
+    """
+    parts = get_parts(parts_geom)
+    if len(parts) <= 1:
+        return safe_difference(geom, buffer_pos(parts_geom, distance, mitre_limit))
+    buffers = shapely_buffer(
+        parts, distance, join_style="mitre", mitre_limit=mitre_limit
+    )
+    result = geom
+    for index in np.sort(STRtree(buffers).query(geom, predicate="intersects")):
+        result = safe_difference(result, buffers[index])
+        if result.is_empty:
+            break
+    return result
 
 
 _LEGACY_CONTEXT_KWARGS = {
