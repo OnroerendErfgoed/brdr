@@ -15,6 +15,7 @@ from shapely import MultiPolygon
 from shapely import Point
 from shapely import Polygon
 from shapely import buffer as shapely_buffer
+from shapely import get_dimensions
 from shapely import get_parts
 from shapely import line_merge
 from shapely import normalize
@@ -647,26 +648,70 @@ class BaseProcessor(ABC):
         return geometry
 
     @staticmethod
-    def _polygonal_parts(geometry: BaseGeometry) -> BaseGeometry:
+    def _parts_like(geometry: BaseGeometry, input_geometry: BaseGeometry):
         """
-        Only the polygons of ``geometry``.
+        Only the parts of ``geometry`` with the dimension of ``input_geometry``.
 
-        Cutting a polygon with a very narrow part (a spike) at the edge of the
-        processing area can collapse that part into a line or point in the
-        overlay. For a polygon input those leftovers are no part of the
-        result: they made the part to process a GeometryCollection (which
-        the processors refuse: no result) or stayed behind as loose lines.
+        Cutting a very narrow part of a polygon (a spike) or a line at the
+        edge of the processing area can collapse it into a lower-dimensional
+        leftover (a line, a point). Those are no part of the result: they
+        made the part to process a GeometryCollection (which the processors
+        refuse: no result) or stayed behind as loose lines or points. A
+        degenerate part (a line of length 0, a polygon of area 0) is no part
+        of the result either.
         """
-        polygons = [
+        dimension = get_dimensions(input_geometry)
+        parts = list(get_parts(geometry))
+        kept = [
             part
-            for part in get_parts(geometry)
-            if isinstance(part, (Polygon, MultiPolygon)) and not part.is_empty
+            for part in parts
+            if not part.is_empty
+            and get_dimensions(part) == dimension
+            and (
+                dimension == 0
+                or (dimension == 1 and part.length > 0)
+                or (dimension == 2 and part.area > 0)
+            )
         ]
-        if len(polygons) == len(get_parts(geometry)):
+        if len(kept) == len(parts):
             return geometry
-        if not polygons:
+        if not kept:
             return GeometryCollection()
-        return safe_unary_union(polygons)
+        return safe_unary_union(kept)
+
+    def _area_with_edge_lines(
+        self,
+        processing_area: BaseGeometry,
+        input_geometry: BaseGeometry,
+        context_distance: float,
+        edge_tolerance: float,
+    ) -> BaseGeometry:
+        """
+        The processing area, extended around the parts of a line that run
+        along its boundary.
+
+        A line that follows the area boundary (the area drawn along the same
+        parcel border) is neither clearly inside nor outside: the aligned
+        part was cut off as soon as it moved just outside the area, and the
+        original part was dropped as lying on the area: a gap. Such parts are
+        processed too: the area is extended around them by the context
+        distance (the farthest the line can move).
+        """
+        band = buffer_pos(processing_area.boundary, edge_tolerance)
+        along = [
+            part
+            for part in get_parts(safe_intersection(input_geometry, band))
+            if isinstance(part, LineString)
+            and part.length > 2 * edge_tolerance + context_distance
+        ]
+        if not along:
+            return processing_area
+        extension = shapely_buffer(
+            MultiLineString(along), context_distance, cap_style="flat"
+        )
+        return self._valid_geometry_or_empty(
+            safe_unary_union([processing_area, extension])
+        )
 
     def _processing_context_distance(
         self, relevant_distance: float, correction_distance: float
@@ -876,6 +921,24 @@ class BaseProcessor(ABC):
             }
             return union_process_result(process_result)
 
+        is_polygonal = isinstance(input_geometry, (Polygon, MultiPolygon))
+        is_lineal = isinstance(input_geometry, (LineString, MultiLineString))
+        if is_lineal:
+            context_distance = self._processing_context_distance(
+                relevant_distance, correction_distance
+            )
+            processing_area_valid = self._area_with_edge_lines(
+                processing_area_valid,
+                input_geometry,
+                context_distance,
+                # The line is not aligned yet: it can lie beside the parcel
+                # border the area follows. Measured on GRB parcels:
+                # half the relevant distance removes the gaps, a smaller
+                # tolerance leaves most of them.
+                edge_tolerance=max(
+                    0.5 * float(relevant_distance), correction_distance, 1e-6
+                ),
+            )
         work_area = self._processing_work_area(
             processing_area_valid,
             relevant_distance,
@@ -889,10 +952,9 @@ class BaseProcessor(ABC):
         scoped_out = self._valid_geometry_or_empty(
             safe_difference(input_geometry, processing_area_valid)
         )
-        is_polygonal = isinstance(input_geometry, (Polygon, MultiPolygon))
-        if is_polygonal:
-            scoped_in = self._polygonal_parts(scoped_in)
-            scoped_out = self._polygonal_parts(scoped_out)
+        if is_polygonal or is_lineal:
+            scoped_in = self._parts_like(scoped_in, input_geometry)
+            scoped_out = self._parts_like(scoped_out, input_geometry)
         scoped_result = None
 
         if scoped_in.is_empty:
@@ -905,11 +967,9 @@ class BaseProcessor(ABC):
             committed_in = self._valid_geometry_or_empty(
                 safe_intersection(aligned_in, processing_area_valid)
             )
-            if (
-                isinstance(input_geometry, (LineString, MultiLineString))
-                and not committed_in.is_empty
-                and not scoped_out.is_empty
-            ):
+            if is_polygonal or is_lineal:
+                committed_in = self._parts_like(committed_in, input_geometry)
+            if is_lineal and not committed_in.is_empty and not scoped_out.is_empty:
                 merged_result = self._valid_geometry_or_empty(
                     self._connect_line_seams(
                         committed_in,
@@ -937,7 +997,7 @@ class BaseProcessor(ABC):
                         buffer_pos(
                             buffer_neg(
                                 buffer_pos(
-                                    self._polygonal_parts(merged_result),
+                                    self._parts_like(merged_result, input_geometry),
                                     correction_distance,
                                     mitre_limit=mitre_limit,
                                 ),
@@ -948,6 +1008,16 @@ class BaseProcessor(ABC):
                             mitre_limit=mitre_limit,
                         )
                     )
+
+        if is_lineal and not merged_result.is_empty:
+            merged_result = self._parts_like(merged_result, input_geometry)
+            # Pieces shorter than correction_distance are noise of the
+            # clipped processing (e.g. a stub at a vertex), as slivers
+            # narrower than correction_distance are for polygons.
+            pieces = list(get_parts(merged_result))
+            long_pieces = [p for p in pieces if p.length >= correction_distance]
+            if long_pieces and len(long_pieces) < len(pieces):
+                merged_result = line_merge(safe_unary_union(long_pieces))
 
         if merged_result.is_empty:
             process_result = ProcessResult()

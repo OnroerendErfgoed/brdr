@@ -160,3 +160,31 @@ def test_polygon_with_spike_gives_polygon_result(rd, pa):
     assert result is not None
     assert result["result"].geom_type in ("Polygon", "MultiPolygon")
     assert result["result"].is_valid
+
+
+@pytest.mark.parametrize(
+    "processor_cls", [NetworkGeometryProcessor, AlignerGeometryProcessor]
+)
+@pytest.mark.parametrize("offset", [0.0, 0.2])
+def test_line_along_area_boundary_has_no_gap(processor_cls, offset):
+    # The area follows a parcel border and the line runs along that same
+    # border (on it or just beside it): neither clearly inside nor outside.
+    reference = _parcel_grid()
+    line = shapely.LineString(
+        [
+            (-5, 15 + offset),
+            (12, 10 + offset),
+            (25, 10 + offset),
+            (40, 10 + offset),
+            (55, 15),
+        ]
+    )
+    pa = box(10, 0, 30, 10)
+    aligner = _aligner(processor_cls, line, reference)
+    for rd in (0.5, 1.0):
+        result = aligner.process(relevant_distances=[rd], processing_area=pa).results[
+            "t"
+        ][rd]["result"]
+        assert result.geom_type in ("LineString", "MultiLineString")
+        assert len(_line_parts(result)) == 1
+        assert result.length > 0.9 * line.length

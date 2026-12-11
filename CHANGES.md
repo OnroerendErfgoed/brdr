@@ -706,6 +706,16 @@
   distances are computed without shapely objects (as GEOS does). Identical
   results (A/B on 2600 results); network building about 2x faster, e.g.
   12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Fix, processing_area (lines):** a line running along the boundary of
+  the processing area (the area drawn along the parcel border the line
+  follows) lost pieces: the aligned part was cut off as soon as it moved
+  just outside the area and the original part was dropped as lying on it.
+  Parts of a line within half the relevant distance of the area boundary
+  are now processed too (the area is extended around them by the context
+  distance). Loose points, zero-length parts and pieces shorter than
+  `correction_distance` left by the clipping are dropped. Measured on GRB
+  parcels with Network, Snap and Anchor: 26 of 528 line results broken
+  or not a line before, 2 after (lines without spikes).
 - **Fix, processing_area (polygons):** a very narrow part of the input (a
   spike) cut at the edge of the processing area or work area collapsed into
   a line: the part to process became a GeometryCollection (no result at all)
