@@ -214,7 +214,11 @@ def union_process_result(process_result: ProcessResult) -> ProcessResult:
         if key in ["properties", "metadata", "observations"]:
             process_result[key] = process_result.get(key, {})  # noqa
             continue
-        value = process_result.get(key, GeometryCollection())  # noqa
+        # Only create the (empty) default when the key is missing: creating an
+        # empty GeometryCollection parses WKT in Shapely.
+        value = (
+            process_result[key] if key in process_result else GeometryCollection()
+        )  # noqa
         if isinstance(value, BaseGeometry):
             # Real (uncached) validity check: outputs are always valid.
             value = ensure_valid_output(safe_unary_union(value))

@@ -706,6 +706,14 @@
   distances are computed without shapely objects (as GEOS does). Identical
   results (A/B on 2600 results); network building about 2x faster, e.g.
   12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Performance, Topology:** dissolving the aligned arcs back into a feature
+  works on that feature and its own arcs instead of a deep copy of the
+  topology of all features (twice per feature and relevant distance), which
+  grew quadratically with the number of features. 107 Leuven parcels: 6-10x
+  faster for this step. Identical results.
+- **Performance, Directed Network / Directed Anchor:** node degrees in a
+  directed graph are read from an undirected view instead of an undirected
+  copy (which deep-copied every edge with its LineString). Identical results.
 - **Performance, all processors:** the check whether a result equals the
   input (post-processing) is cached per pair of geometries: `predict` and
   `evaluate` often get the same preliminary result for consecutive
