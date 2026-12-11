@@ -73,6 +73,20 @@ def _is_directed_graph(G):
     return hasattr(G, "is_directed") and G.is_directed()
 
 
+def _degree_graph(G):
+    """
+    A graph with the undirected degrees of ``G``, for reading degrees only.
+
+    For a directed graph this is an undirected *view* (same nodes in the same
+    order, same degrees as ``G.to_undirected()``) instead of a copy: the copy
+    deep-copies every edge's data, including its LineString.
+    """
+    if not _is_directed_graph(G):
+        return G
+    graph = G.unwrap() if isinstance(G, BackendGraph) else G
+    return graph.to_undirected(as_view=True)
+
+
 def _has_edge_any_direction(G, u, v):
     return G.has_edge(u, v) or (_is_directed_graph(G) and G.has_edge(v, u))
 
@@ -487,7 +501,7 @@ def add_pseudonodes_to_ref_line(
 
 
 def remove_pseudonodes(G, tag, target_degrees=(2,)):
-    degree_graph = G.to_undirected() if _is_directed_graph(G) else G
+    degree_graph = _degree_graph(G)
     nodes_to_remove = [
         n
         for n, d in G.nodes(data=True)
@@ -590,7 +604,7 @@ def connect_network_gaps(G, snap_dist=0.001, gap_dist=0.1, merge_nodes=False):
     all_points = _node_points(all_nodes)
     global_tree = STRtree(all_points)
     nodes_to_relabel = {}
-    degree_graph = G.to_undirected() if _is_directed_graph(G) else G
+    degree_graph = _degree_graph(G)
     endpoints = [n for n, deg in degree_graph.degree() if deg <= 1]
 
     for ep in endpoints:
@@ -636,9 +650,7 @@ def connect_theme_and_reference(G, gap_dist=0.1, interconnect_dist=1.5):
     if not theme_edges:
         return G
     theme_sub = G.edge_subgraph(theme_edges)
-    degree_graph = (
-        theme_sub.to_undirected() if _is_directed_graph(theme_sub) else theme_sub
-    )
+    degree_graph = _degree_graph(theme_sub)
     theme_endpoints = [n for n, deg in degree_graph.degree() if deg == 1]
     if not theme_endpoints:
         return G
@@ -752,7 +764,7 @@ def connect_network_components(
 
 
 def connect_unconnected_greedy(G, max_spatial_dist=50, detour_ratio=3.0):
-    degree_graph = G.to_undirected() if _is_directed_graph(G) else G
+    degree_graph = _degree_graph(G)
     dead_ends = [n for n, d in degree_graph.degree() if d == 1]
     if not dead_ends:
         return G
