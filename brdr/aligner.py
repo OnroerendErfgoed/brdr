@@ -437,7 +437,10 @@ class Aligner:
         processing_area : BaseGeometry, optional
             Optional scope geometry. When provided, only the part of each thematic
             geometry intersecting this area is processed/aligned. The remainder is
-            kept unchanged and merged back into the final result.
+            kept unchanged and merged back into the final result (for polygons
+            the seam is cleaned of holes and slivers narrower than
+            `correction_distance`; a line running along the area boundary is
+            processed there too).
 
         Returns
         -------

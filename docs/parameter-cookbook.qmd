@@ -82,8 +82,14 @@ This page provides practical guidance for the most important `brdr` parameters.
     (the processor sees the area plus a context band, with the reference
     polygons crossing the area boundary taken whole)
   - outside the area: the original geometry, unchanged
+  - polygons: the seam along the area boundary is cleaned like the
+    post-processing does (holes and slivers narrower than
+    `correction_distance` are removed), so outside the area the geometry is
+    unchanged up to numerical noise
   - lines: reconnected at the area boundary (ends moved together within
-    `correction_distance`, otherwise a short connector along the boundary)
+    `correction_distance`, otherwise a short connector along the boundary);
+    parts of a line within half the relevant distance of the area boundary
+    (an area drawn along the border the line follows) are processed too
 
 ## Directed network parameters
 
