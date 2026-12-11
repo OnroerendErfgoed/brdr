@@ -94,7 +94,7 @@ DEPRECATIONS = {
     "AlignerResult.save_results()": ("0.18.0", "0.20.0"),
     "_input=": ("0.18.0", "0.20.0"),
     "reference_candidates/reference_elements_candidates/"
-    "reference_union_candidates=": ("0.18.2", "0.20.0"),
+    "reference_union_candidates=": ("0.19.0", "0.20.0"),
 }
 
 

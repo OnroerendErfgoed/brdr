@@ -1,6 +1,6 @@
 [project]
 name = "brdr"
-version = "0.18.2"
+version = "0.19.0"
 description = "BRDR - a Python library to assist in realigning geometries (OGC Simple Features) to reference borders "
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }
@@ -37,7 +37,7 @@ dependencies = [
     "pyproj~=3.7",
     "osmnx~=2.0",
     "geopandas~=1.1, >=1.1.2",
-        "pyogrio~=0.12",
+    "pyogrio~=0.12",
 ]
 [project.urls]
 Documentation = "https://onroerenderfgoed.github.io/brdr/"

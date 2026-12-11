@@ -583,283 +583,84 @@
   - The CLI, MCP server, `brdr.ops`, `update_featurecollection_to_actual_grb`,
     all examples and the docs now use the new export API.
 
-# 0.18.1
+# 0.19.0
 
-- **Logging:** brdr no longer attaches a stdout handler to its `BRDR` logger
-  at import time. Log output on stdout corrupted the MCP server's JSON-RPC
-  stream and could mix with CLI output. Warnings still appear on stderr
-  through Python's default handler; the CLI and MCP server log to stderr.
-  Scripts that want brdr's messages can call
-  `brdr.logger.configure_console_logging(level=...)`.
-- **Downloads:** `fetch_all_ogc_features` / `get_collection` now raise a
-  `RuntimeError` when a page cannot be retrieved, instead of silently
-  returning an incomplete reference layer. Pages are returned in order.
-- Fixed a crash (`AttributeError`) in cursor-based (`next` link) pagination
-  when no HTTP session was passed, e.g. from the GRB utilities.
-- A failed request is retried without `outputFormat` only on a client error
-  (4xx), no longer on server errors or rate limits.
-- `Aligner.process` validates `relevant_distances`: each must be a finite
-  number >= 0; they are processed sorted and without duplicates.
-- New `brdr.errors.BrdrConfigError` (a `ValueError`): a configuration that
-  cannot work for any feature, such as the Dieussaert processor with
-  linear references, now raises once instead of a warning and an empty
-  result per feature and distance.
-- `OpenDomainStrategy` is now a `str` enum like the other enums, so it
-  round-trips through JSON/YAML.
-- `evaluate(thematic_ids=...)`: faster lookup of the selected ids.
-- Tests: pagination and HTTP failure tests; mocked loader/GRB/BE/OSM tests
-  now run in the PR fast lane; `hatch test` installs the optional extras so
-  CLI, MCP and export tests no longer skip.
+### Fixes
 
-# 0.18.2
+- **Crash with threads** (`max_workers` other than -1, seen in QGIS): no
+  shared geometry is prepared in place anymore; the Topology cache, the HTTP
+  session and the feedback object (e.g. QGIS `QgsProcessingFeedback`, now
+  only called from the calling thread) are thread-safe. Threaded results
+  equal serial results for every processor.
+- **TopologyProcessor:** an arc used in reverse (TopoJSON `~index`) was
+  looked up as `abs(index)`, giving broken results and gaps or overlaps with
+  neighbours; an arc processed to an empty geometry no longer fails.
+- **processing_area:** polygons with a narrow spike no longer give an empty
+  or mixed result; the seam between the aligned part and the unchanged part
+  is cleaned like the post-processing (holes and slivers narrower than
+  `correction_distance`), and the original part outside the area is always
+  kept whole. A line running along the area boundary is processed there
+  too, short leftovers of the clipping are dropped.
+- **Snap:** between two snapped vertices on a closed reference border, the
+  shorter way round the border is used again.
+- **GRB actualisation** (`update_featurecollection_to_actual_grb`, CLI
+  `actualize-grb`, MCP `actualize_grb`) accepts a processor and its config
+  instead of always using the default.
+- **Downloads:** a page that cannot be retrieved raises a `RuntimeError`
+  instead of returning an incomplete reference layer; fixed a crash in
+  cursor-based pagination without a session.
+- **Logging:** brdr no longer writes to stdout at import (it corrupted the
+  MCP JSON-RPC stream) and no longer configures the root logger; every
+  module logs through a child of the `BRDR` logger
+  (`brdr.logger.configure_console_logging` to show messages).
+- **Exports:** `brdr_metadata` is written as one JSON column in tabular
+  exports (so `evaluate` can read it back); exporting an `evaluate` result
+  with a distance without result no longer fails; WKT is written at full
+  precision.
+- Smaller fixes: `relevant_distances` are validated (finite, >= 0, sorted,
+  unique); a configuration that can never work raises the new
+  `brdr.errors.BrdrConfigError`; `OpenDomainStrategy` is a `str` enum; GRB
+  date defaults are taken at call time instead of import time.
 
-- **Fix: crash (access violation) with threads** (`max_workers` other than
-  -1), seen in QGIS since 0.18.0. brdr prepared shared geometries in place
-  (`shapely.prepared.prep`): the input geometry (also returned as the result
-  when it is unchanged) in `compare_to_reference`, and the outer geometry
-  cached for all relevant distances in the Dieussaert processor. GEOS is not
-  thread-safe for a geometry prepared while another thread uses it. The
-  intersects tests now use the STRtree query with a predicate (a temporary
-  prepared geometry), so no shared geometry is prepared anymore. Same
-  results (A/B identical); reproduced with shapely 2.1.2 (crash in the first
-  run) and gone after the fix (6 runs).
-  Further thread-safety: the `TopologyProcessor` builds its topology cache
-  once under a lock (worker threads built it at the same time), the shared
-  HTTP session is created under a lock, and an unexpected error in a worker
-  thread cancels the remaining calculations before it is raised. Threaded
-  results equal serial results for every processor (new test).
-- Feedback is thread-safe: the feedback object (e.g. a QGIS
-  `QgsProcessingFeedback`, a Qt object) is no longer called from the worker
-  threads of `Aligner.process` (`max_workers` other than -1). Their messages
-  are queued and pushed from the calling thread, in order
-  (`Logger.flush`, `brdr.logger.mark_worker_thread`).
-- `update_featurecollection_to_actual_grb` accepts a `processor` (with its
-  `ProcessorConfig`, e.g. `od_strategy`, `snap_strategy`,
-  `threshold_overlap_percentage`); before, the GRB actualisation always used
-  the default processor and config (reported from brdrQ AutoUpdateBorders).
-  Also `processor_id`/`processor_config` in `brdr.ops.run_grb_actualisation`,
-  `--processor`/`--config` in `brdr actualize-grb` and
-  `processor`/`processor_config` in the MCP tool `actualize_grb`. The default
-  is unchanged (`AlignerGeometryProcessor` with the default config).
-- Fix, Snap: between two snapped vertices on a closed reference border, the
-  shorter way round the border is now used when the substring in the
-  projection direction is much longer (a type check compared with a list, so
-  this branch never ran and such stretches became a straight line or a
-  detour). Snap results can change for these stretches.
-- Tabular exports (`to_gdf`, GeoPackage, Parquet) write `brdr_metadata` (and
-  `brdr_observations`, `metadata`, `observations`) as one JSON string column
-  instead of flattening it into `brdr_metadata__...` columns, so `evaluate`
-  can read the metadata back from such a file. Other nested properties are
-  still flattened.
-- `brdr_metadata`: the relevant distance input is typed `xsd:decimal`
-  (was `xsd:integer`, while the value is usually a decimal).
-- `brdr_metadata` for lines and points: area observations are only written
-  where the overlap is measured as an area. Before, every reference feature
-  also got `brdr:area_overlap` (0) and `brdr:area_overlap_percentage`
-  holding the length or count percentage (also published, correctly, as
-  `brdr:length_overlap_percentage` / `brdr:count_overlap_percentage`), and
-  the feature `brdr:area` (0) and, for lines, `brdr:area_open_domain` (0).
-  The same applies to a polygon against line or point references. Polygon
-  metadata is unchanged; existing metadata is still read; `evaluate` gives
-  the same evaluations. Consumers that read the area fields of lines or
-  points should read the length/count fields.
-- Fix: exporting an `evaluate` result to GeoJSON (`to_geojson`,
-  `to_geojson_file`) failed with `TypeError` when a distance had no result
-  (`None`, a distance without a distinct prediction); such distances are now
-  skipped, as the GeoDataFrame export already did.
-- Fix: the `TopologyProcessor` failed with `NotImplementedError` when an arc
-  was processed to an empty geometry (or another non-LineString): the
-  original arc is kept, as already done for a MultiLineString.
-- `geom_to_wkt` writes WKT at full precision instead of shapely's default
-  of 6 decimals (used for the prediction WKT columns in
-  `brdr.be.grb.analysis`): the WKT reads back to the same geometry.
-- **Export performance** (slower since 0.18.0, reported from brdrQ), same
-  output (A/B: identical GeoJSON text, GeoPackage geometries and
-  attributes). Leuven reference layer (48 578 parcels): GeoJSON 10.4 s ->
-  2.4 s, GeoPackage export of 7 layers 19.4 s -> 5.2 s.
-  - `normalize_geometry` returns a valid 2D geometry as is (validity
-    cache) instead of copying and re-checking it: geometries loaded or
-    produced by brdr are not checked again on export (also ~8% faster
-    loading).
-  - GeoJSON coordinates are read with numpy at full precision instead of
-    being rounded one by one by the geojson package.
-  - `write_featurecollection_to_geopackage` finds the invalid or 3D
-    geometries in one vectorized pass and only repairs those, instead of a
-    pandas row loop over every feature.
-- **Performance, Snap:** where a segment enters the tolerance zone, only the
-  reference parts near the segment are buffered instead of the complete
-  reference border or all reference vertices. About 6x faster `process`
-  and 8x faster `predict` with the SnapGeometryProcessor on the Leuven test
-  data; also speeds up the open-domain `SNAP_*` strategies.
-- **Snap, behaviour:** the point where a segment enters the tolerance zone
-  lies at exactly the tolerance from the reference, so floating-point noise
-  decided whether it snapped. It now always snaps (margin of 0.01 mm). This
-  makes results stable, but borderline cases can differ from 0.18.x (e.g. a
-  prediction found at a neighbouring relevant distance).
-- **Performance, Network:** the reference lines near a feature are buffered
-  per part and merged, instead of as one geometry (identical results;
-  about 1.5-1.9x faster for the NetworkGeometryProcessor and for lines with
-  the default AlignerGeometryProcessor).
-- **Performance, Network (also Directed Network):** building the routing
-  network is vectorized: nearest reference segments, projections, segment
-  creation, end points and the crossing check are done in bulk, and point
-  distances are computed without shapely objects (as GEOS does). Identical
-  results (A/B on 2600 results); network building about 2x faster, e.g.
-  12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
-- **Fix, processing_area (lines):** a line running along the boundary of
-  the processing area (the area drawn along the parcel border the line
-  follows) lost pieces: the aligned part was cut off as soon as it moved
-  just outside the area and the original part was dropped as lying on it.
-  Parts of a line within half the relevant distance of the area boundary
-  are now processed too (the area is extended around them by the context
-  distance). Loose points, zero-length parts and pieces shorter than
-  `correction_distance` left by the clipping are dropped. Measured on GRB
-  parcels with Network, Snap and Anchor: 26 of 528 line results broken
-  or not a line before, 2 after (lines without spikes).
-- **Fix, processing_area (polygons):** a very narrow part of the input (a
-  spike) cut at the edge of the processing area or work area collapsed into
-  a line: the part to process became a GeometryCollection (no result at all)
-  or a loose line stayed in the result. Only the polygons are kept now. The
-  aligned part inside the area and the unchanged part outside it are merged
-  and then cleaned like the post-processing does (positive, negative and
-  positive buffer with `correction_distance`), which removes the hairline
-  holes and slivers along the seam. Outside the area the input is kept
-  unchanged up to numerical noise.
-- **Fix, Topology:** an arc that a feature uses in reverse (TopoJSON
-  `~index`, i.e. `-index - 1`) was looked up as `abs(index)`: the wrong arc
-  was aligned and the shared border was not aligned for that feature, giving
-  a broken result and gaps or overlaps with the neighbour. 47 of 107 Leuven
-  parcels had such an arc.
-- **Performance, Topology:** dissolving the aligned arcs back into a feature
-  works on that feature and its own arcs instead of a deep copy of the
-  topology of all features (twice per feature and relevant distance), which
-  grew quadratically with the number of features. 107 Leuven parcels: 6-10x
-  faster for this step. Identical results.
-- **Performance, Directed Network / Directed Anchor:** node degrees in a
-  directed graph are read from an undirected view instead of an undirected
-  copy (which deep-copied every edge with its LineString). Identical results.
-- **Performance, all processors:** the check whether a result equals the
-  input (post-processing) is cached per pair of geometries: `predict` and
-  `evaluate` often get the same preliminary result for consecutive
-  distances. Identical results; ~1-6% less CPU time for `predict`.
-- **Performance, Network (also Directed Network):** the part of a feature
-  border far from the reference is found by subtracting the buffer of each
-  nearby reference line in turn instead of merging all buffers first (the
-  merge took ~20% of the time). Same set; not always bit-identical: on
-  `examples/input/dossiers.geojson` and Leuven data 2 of 6337 results differ,
-  by at most 3e-10 m, with the same predictions. About 10-30% faster.
-- **Performance, Snap:** the nearest point on the reference border is found
-  via a spatial index on its parts (the same part GEOS would pick, first at
-  the smallest distance) instead of against the whole border union, the
-  vertex angles for `PREFER_ENDS_AND_ANGLES` are computed vectorized (angles
-  within 1e-6 degrees of the threshold are recomputed one by one), reference
-  vertex points are created in bulk and point distances are computed without
-  shapely objects. E.g. a large parcel with ~2500 reference parcels
-  11-12 s -> 4 s.
-  Also the refinement near reference vertices (`max_segment_length`) creates
-  its points and projections in bulk, and the nearest points on the
-  reference border are computed for all vertices of a ring at once
-  (identical results, A/B on `examples/input/dossiers.geojson`).
-- **Performance, lines with Snap (and other users of
-  `longest_linestring_from_multilinestring`):** when the parts of a result
-  form a loop, the longest of the shortest paths between all node pairs was
-  found with one shortest-path search per pair (n²). With rustworkx (the
-  default backend when installed) it now uses one Dijkstra run per node,
-  with the same paths and the same length sums (identical results on 347
-  cases). E.g. one dossier boundary in `examples/input/dossiers.geojson`
-  340 s -> 5.5 s. Without rustworkx the pairwise search is used as before.
-- **Anchor (and Directed Anchor): path search between anchors.** Before,
-  all simple paths through the whole routing network were tried in
-  depth-first order (up to 1001 paths); on a meshed network this took minutes
-  per feature and the best of the first paths found was often a long detour.
-  Now only the network within a corridor around the stretch between two
-  anchors is used (2 x relevant distance, at least 2 m) and the 50 shortest
-  paths through it are tried, shortest first
-  (`find_best_path_in_network(..., corridor_distance=, max_paths=)`; without
-  these arguments it works as before, so the Network processors are
-  unchanged). **Results change**: identical where the old search found the
-  right path, otherwise the detours are gone (e.g. a 50.8 m border: 524 m
-  route before, exactly on the border now); features that took more than
-  120 s now take 0.2-10 s.
-- **Performance, Dieussaert:** the overlays of a feature with each reference
-  parcel (intersection, difference, prepared test) are computed once and
-  reused for all relevant distances when the feature's outer geometry is the
-  same, which is almost always the case (identical results; about 12% faster
-  `process`/`predict` for polygons).
-- Composite processors (`AlignerGeometryProcessor`, `AnchorGeometryProcessor`,
-  `TopologyProcessor`) reuse their Dieussaert/Network delegate instead of
-  creating a new one per call, so the delegate's caches are kept.
-- **Performance, `DiffMetric.REFERENCE_USAGE`:** the buffer of the reference
-  union is computed once instead of per feature and distance, and only its
-  local piece is intersected with each result (identical values; `predict`
-  on 6 Leuven features 20 s -> 2.5 s).
-- **Processors, structure:** `BaseProcessor.process` is now a concrete
-  template: it validates the input, handles `processing_area` and calls the
-  new `_process_core`, which each processor implements. This replaces seven
-  copies of the processing-area wrapper and the internal
-  `_processing_area_applied` flag (still accepted and ignored). Custom
-  processors that override `process` keep working; new ones only need to
-  implement `_process_core` to get processing-area support.
-- **Processors, reference preselection:** the reference features the
-  Aligner preselects per thematic geometry are now passed as one typed
-  `brdr.typings.ReferenceContext` (`candidates`, `elements`, `union`) in the
-  keyword argument `reference_context`, built by the new
-  `BaseProcessor.build_reference_context`. The separate keyword arguments
-  `reference_candidates`, `reference_elements_candidates` and
-  `reference_union_candidates` are deprecated (still honoured, with a
-  `DeprecationWarning`). The duplicated candidate query and directed-network
-  direction lookup of the Network and Anchor processors are shared helpers
-  now. Results unchanged.
-- **Processors, layout:** the 3600-line `brdr/processor.py` is now the
-  package `brdr/processor/` with one module per processor family (`base`,
-  `snap`, `dieussaert`, `network`, `anchor`, `aligner_geometry`,
-  `topology`). `from brdr.processor import ...` works as before for all
-  processor classes; private helpers moved to their submodule (e.g.
-  `brdr.processor.base._buffer_parts`), so code that patches them with
-  `unittest.mock` must target the submodule.
-- **Utils, layout:** `brdr/utils.py` is now the package `brdr/utils/`:
-  `common` (process results, observations, deprecation helpers),
-  `features` (building, converting and writing feature collections),
-  `http` (downloading reference data) and `metrics` (difference metrics and
-  stability). Every public name is still importable from `brdr.utils`;
-  private helpers and module state (e.g. the shared HTTP session) live in
-  their submodule, so patch e.g. `brdr.utils.http.get_http_session`.
-  Names that `utils.py` only imported from elsewhere (e.g. `DOWNLOAD_LIMIT`)
-  are no longer available from `brdr.utils`: import them from where they
-  are defined.
-- **AlignerResult** moved from `brdr/aligner.py` to the new `brdr/result.py`
-  (with `RESULT_GEOMETRY_NAMES`); both stay importable from `brdr.aligner`.
-  `aligner.py` shrinks from 2050 to 1210 lines.
-- **Logging:** every brdr module now logs through a child of the `BRDR`
-  logger (`BRDR.geometry_utils`, `BRDR.be.grb.loader`, ...; new helper
-  `brdr.logger.get_logger`) instead of the root logger. Configuring `BRDR`
-  (as brdrQ and `configure_console_logging` do) now covers every brdr
-  message, and brdr no longer configures the root logger as a side effect
-  (`logging.warning()` calls `logging.basicConfig()`).
-- **Fix:** the default `date_start`/`date_end` of `is_grb_changed` and
-  `get_affected_ids_by_grb_change`, and the default `year` of
-  `get_collection_grb_fiscal_parcels`, were the date the module was
-  imported instead of the date of the call.
-- **Lint:** ruff replaces flake8 (rules in `pyproject.toml`: pyflakes,
-  bugbear, logging; CI runs `ruff check .`). Fixed what it found: mutable
-  default arguments, exceptions re-raised without their cause, unused
-  variables.
-- **Loaders:** new base class `brdr.loader.ExtentReferenceLoader` for the
-  reference loaders that download the features around the thematic data
-  (`GRBActualLoader`, `GRBFiscalParcelLoader`,
-  `GRBSpecificDateParcelLoader`, `OGCFeatureAPIReferenceLoader`,
-  `WFSReferenceLoader`, `BRKLoader`, `BeCadastralParcelLoader`,
-  `BeAdministrativeBoundaryLoader`). It computes the search area (thematic
-  union + `reference_buffer`, also available as `search_area()`) and checks
-  that thematic data is loaded; a subclass only implements
-  `_download(search_area)`. Constructor arguments and attributes are
-  unchanged (`partition` and `part` are now the same on every loader). The
-  OGC API and WFS loaders now check the thematic data before contacting the
-  service, and all these loaders report a missing extent with the same
-  message.
-- **Deprecations now name their removal version** ("deprecated since brdr X
-  and will be removed in brdr Y"); the schedule is kept in one place,
-  `brdr.utils.common.DEPRECATIONS`, and a test fails once a removal is due:
+### Behaviour changes
+
+- **Snap:** the point where a segment enters the tolerance zone always
+  snaps (margin 0.01 mm); borderline cases can differ from 0.18.
+- **Anchor / Directed Anchor:** paths between anchors are searched in a
+  corridor around the stretch (50 shortest paths) instead of all simple
+  paths: no more long detours, and minutes per feature become seconds.
+- **`brdr_metadata` for lines and points:** area observations are only
+  written where the overlap is an area; read the length/count fields
+  instead.
+
+### Performance
+
+Identical results unless stated (A/B tested).
+
+- Export (GeoJSON, GeoPackage) about 4x faster, as before 0.18.0.
+- Snap about 3-8x faster; Network and Directed Network about 2-3x faster
+  (results may differ by at most 3e-10 m); Topology 6-10x faster on
+  dissolving; Dieussaert about 12% faster for polygons; finding the longest
+  path in looped lines (Snap) from minutes to seconds with rustworkx;
+  `DiffMetric.REFERENCE_USAGE` up to 8x faster; caching of the equality
+  check in the post-processing (1-6%).
+
+### Structure and API
+
+- `brdr/processor.py` is now the package `brdr/processor/` (one module per
+  processor family) and `brdr/utils.py` the package `brdr/utils/`; all
+  public imports keep working. `AlignerResult` moved to `brdr/result.py`
+  (still importable from `brdr.aligner`). Code that patches private helpers
+  with `unittest.mock` must target the submodule.
+- `BaseProcessor.process` is a template that handles validation and
+  `processing_area`; new processors only implement `_process_core`.
+- Processors receive the preselected references as one
+  `brdr.typings.ReferenceContext` (`reference_context=`); the separate
+  `reference_*_candidates` arguments are deprecated.
+- New base class `brdr.loader.ExtentReferenceLoader` for the loaders that
+  download references around the thematic data.
+- Deprecations name their removal version; the schedule is kept in
+  `brdr.utils.common.DEPRECATIONS`:
 
   | deprecated | since | removed in |
   |---|---|---|
@@ -867,4 +668,10 @@
   | `AlignerFeatureCollection.to_geojson()`, `.to_geodataframe()` | 0.18.0 | 0.20.0 |
   | `AlignerResult.get_results_as_geojson()`, `.get_results_as_geodataframe()`, `.save_results()` | 0.18.0 | 0.20.0 |
   | loader argument `_input=` | 0.18.0 | 0.20.0 |
-  | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.18.2 | 0.20.0 |
+  | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.19.0 | 0.20.0 |
+
+### Docs and tooling
+
+- The processor guide is rewritten: per processor its use cases, how it
+  works, relative speed, pros, cons and risks.
+- ruff replaces flake8; the optional extras are installed for `hatch test`.

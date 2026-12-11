@@ -70,6 +70,6 @@ def test_warning_names_the_removal_version_and_points_at_the_caller():
             reference_candidates=["r"],
         )
     (warning,) = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-    assert "since brdr 0.18.2" in str(warning.message)
+    assert "since brdr 0.19.0" in str(warning.message)
     assert "removed in brdr 0.20.0" in str(warning.message)
     assert pathlib.Path(warning.filename).name == "test_deprecations.py"

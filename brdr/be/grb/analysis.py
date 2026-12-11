@@ -23,8 +23,11 @@ from brdr.geometry_utils import (
     from_crs,
 )
 from brdr.loader import DictLoader
+from brdr.logger import get_logger
 from brdr.utils.features import geojson_geometry_to_shapely
 from brdr.viz import export_boxplot, export_histogram
+
+log = get_logger(__name__)
 
 METRICS_TXT = "metrics.txt"
 STATS_TXT = "stats.txt"
@@ -141,21 +144,21 @@ def get_false_positive_grb_parcels_dataframe(
 
     features = data.get("features", []) if data else []
     metrics["total_count"] = len(features)
-    print(f"Nr of features: {metrics['total_count']}")
+    log.info("Nr of features: %s", metrics["total_count"])
     count = 0
 
     for f in features:
         count += 1
-        print(f"{datetime.now()}: Processing feature {count}/{metrics['total_count']}")
+        log.info("Processing feature %s/%s", count, metrics["total_count"])
         key = None
         try:
             key = f["properties"][id_name]
             geom = geojson_geometry_to_shapely(f["geometry"])
             if geom.area > area_limit:
-                print(f"Feature {key} skipped based on area {geom.area} m²")
+                log.info("Feature %s skipped based on area %s m²", key, geom.area)
                 metrics["skipped_ids"].append(key)
                 continue
-            print(f"Feature - key: {str(key)}")
+            log.debug("Feature - key: %s", key)
             dict_theme = {key: geom}
 
             aligner_config = AlignerConfig()
@@ -224,8 +227,12 @@ def get_false_positive_grb_parcels_dataframe(
                 dict_prediction_state[key] = state
                 score = results[rd]["properties"]["brdr_prediction_score"]
                 dict_prediction_score[key] = score
-                print(
-                    f"brdr correction: '{state}' with relevant distance {rd}  & score {str(score)} for ID {key}"
+                log.info(
+                    "brdr correction: '%s' with relevant distance %s & score %s for ID %s",
+                    state,
+                    rd,
+                    score,
+                    key,
                 )
                 geom = results[rd]["result"]
                 dict_prediction_wkt[key] = geom_to_wkt(geom)
@@ -291,7 +298,7 @@ def get_false_positive_grb_parcels_dataframe(
             if key is None:
                 raise KeyError("Error - No key found") from e
             metrics["failed_ids"].append(key)
-            print(f"Error processing feature {key}: {e}")
+            log.error("Error processing feature %s: %s", key, e)
             dict_prediction_wkt[key] = GeometryCollection().wkt
             dict_fp_wkt[key] = GeometryCollection().wkt
             dict_doubt_wkt[key] = GeometryCollection().wkt
@@ -385,7 +392,7 @@ def export_wkt_columns_to_geojson(
         wkt_columns = list(WKT_COLUMNS)
     for col in wkt_columns:
         if col not in df.columns:
-            print(f"Warning: Column '{col}' not found in DataFrame. Skipping.")
+            log.warning("Column '%s' not found in DataFrame. Skipping.", col)
             continue
 
         # 1. Identify property columns: Exclude ALL columns listed in wkt_columns
@@ -409,8 +416,10 @@ def export_wkt_columns_to_geojson(
         final_destination = output_path / file_name
 
         gdf.to_file(final_destination, driver="GeoJSON")
-        print(
-            f"Successfully exported {col} (properties cleaned) to {final_destination}"
+        log.info(
+            "Successfully exported %s (properties cleaned) to %s",
+            col,
+            final_destination,
         )
 
 
@@ -439,7 +448,7 @@ def export_stats(df, column_name, tolerance, path, filename=STATS_TXT):
         # 1. Perform calculations
     data = df[column_name].dropna()
     if data.empty:
-        print(f"Warning: Column '{column_name}' is empty after dropping NaNs.")
+        log.warning("Column '%s' is empty after dropping NaNs.", column_name)
         return
 
     mean_error = data.mean()
@@ -484,7 +493,7 @@ def export_stats(df, column_name, tolerance, path, filename=STATS_TXT):
                 # Format numbers
                 f.write(f"{k:<30}: {v:.3f}\n")
 
-    print(f"Statistics for '{column_name}' written to: {file_path}")
+    log.info("Statistics for '%s' written to: %s", column_name, file_path)
 
 
 def export_metrics(metrics, path, filename=METRICS_TXT):
@@ -536,7 +545,7 @@ def export_analysis_results(
     if df is None:
         df = pd.read_csv(path / FP_ANALYSIS_CSV_NAME)
     if df is None or df.empty:
-        print("Warning: No data to export.")
+        log.warning("No data to export.")
         return
     # Export while dropping wkt columns
     df.drop(columns=wkt_columns).to_csv(path / FP_ANALYSIS_CSV_NAME, index=False)
