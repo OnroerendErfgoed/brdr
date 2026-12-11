@@ -1008,6 +1008,15 @@ class BaseProcessor(ABC):
                             mitre_limit=mitre_limit,
                         )
                     )
+                    # The smoothing may remove narrow parts outside the area
+                    # (spikes, slivers of the original): add the original
+                    # part outside the area back, so nothing outside it is
+                    # lost. The union with the smoothed result (one piece)
+                    # adds no new seam along the area boundary.
+                    if not scoped_out.is_empty:
+                        merged_result = self._valid_geometry_or_empty(
+                            safe_unary_union([merged_result, scoped_out])
+                        )
 
         if is_lineal and not merged_result.is_empty:
             merged_result = self._parts_like(merged_result, input_geometry)

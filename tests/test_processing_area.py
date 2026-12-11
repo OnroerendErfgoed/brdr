@@ -127,20 +127,11 @@ def test_predict_with_area_only_changes_inside(processor_cls, theme):
             assert len(_line_parts(result)) == 1
 
 
-# A square with a spike: out to (26.5, 10.6) and back to a point on that
-# segment (zero width). Cut at the edge of the processing area or work area,
-# the spike collapses to a line in the overlay.
+# A rectangle with a narrow spike (about 1 mm wide at its base) out to
+# (26.5, 10.6). Cut at the edge of the processing area or work area, the
+# spike can collapse to a line in the overlay.
 SPIKY_SQUARE = shapely.Polygon(
-    [
-        (0, 0),
-        (20, 0),
-        (20, 10),
-        (26.5, 10.6),
-        (21.5, 10.0 + 0.6 * 1.5 / 6.5),
-        (21.5, 10.0 + 0.6 * 1.5 / 6.5),
-        (21, 10),
-        (0, 10),
-    ]
+    [(0, 0), (22, 0), (22, 10), (26.5, 10.6), (22 - 1e-10, 10), (0, 10)]
 )
 
 
@@ -188,3 +179,37 @@ def test_line_along_area_boundary_has_no_gap(processor_cls, offset):
         assert result.geom_type in ("LineString", "MultiLineString")
         assert len(_line_parts(result)) == 1
         assert result.length > 0.9 * line.length
+
+
+def test_polygon_outside_area_is_kept_whole():
+    # The seam cleaning (buffers) may not remove anything outside the area,
+    # such as the spike of the input.
+    reference = {"a": box(0, 0, 10.3, 10.2), "b": box(10.3, 0, 20.3, 10.2)}
+    pa = box(-5, -5, 8, 15)
+    aligner = _aligner(AlignerGeometryProcessor, SPIKY_SQUARE, reference)
+    result = aligner.process(relevant_distances=[1.0], processing_area=pa).results["t"][
+        1.0
+    ]["result"]
+
+    original_outside = shapely.difference(SPIKY_SQUARE, pa)
+    assert shapely.difference(original_outside, result).is_empty
+    assert (
+        shapely.difference(shapely.difference(result, pa), original_outside).area < 1e-6
+    )
+
+
+def test_parts_like_drops_collapsed_leftovers():
+    # A spike cut at the area edge can collapse into a line (seen on GRB
+    # data): for a polygon input only the polygons are kept, for a line
+    # input only the lines of non-zero length.
+    from brdr.processor.base import BaseProcessor
+
+    square = box(0, 0, 10, 10)
+    spike_line = shapely.LineString([(10, 5), (14, 5)])
+    collapsed = shapely.GeometryCollection([square, spike_line, shapely.Point(20, 20)])
+    assert shapely.equals(BaseProcessor._parts_like(collapsed, square), square)
+
+    line = shapely.LineString([(0, 0), (5, 0)])
+    zero_length = shapely.LineString([(7, 7), (7, 7)])
+    mixed = shapely.GeometryCollection([line, zero_length, shapely.Point(1, 1)])
+    assert shapely.equals(BaseProcessor._parts_like(mixed, line), line)
