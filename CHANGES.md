@@ -706,6 +706,15 @@
   distances are computed without shapely objects (as GEOS does). Identical
   results (A/B on 2600 results); network building about 2x faster, e.g.
   12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Fix, processing_area (polygons):** a very narrow part of the input (a
+  spike) cut at the edge of the processing area or work area collapsed into
+  a line: the part to process became a GeometryCollection (no result at all)
+  or a loose line stayed in the result. Only the polygons are kept now. The
+  aligned part inside the area and the unchanged part outside it are merged
+  and then cleaned like the post-processing does (positive, negative and
+  positive buffer with `correction_distance`), which removes the hairline
+  holes and slivers along the seam. Outside the area the input is kept
+  unchanged up to numerical noise.
 - **Fix, Topology:** an arc that a feature uses in reverse (TopoJSON
   `~index`, i.e. `-index - 1`) was looked up as `abs(index)`: the wrong arc
   was aligned and the shared border was not aligned for that feature, giving

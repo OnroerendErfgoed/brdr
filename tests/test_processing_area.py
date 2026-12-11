@@ -125,3 +125,38 @@ def test_predict_with_area_only_changes_inside(processor_cls, theme):
         assert shapely.hausdorff_distance(outside, expected_outside) < 0.01
         if processor_cls is NetworkGeometryProcessor:
             assert len(_line_parts(result)) == 1
+
+
+# A square with a spike: out to (26.5, 10.6) and back to a point on that
+# segment (zero width). Cut at the edge of the processing area or work area,
+# the spike collapses to a line in the overlay.
+SPIKY_SQUARE = shapely.Polygon(
+    [
+        (0, 0),
+        (20, 0),
+        (20, 10),
+        (26.5, 10.6),
+        (21.5, 10.0 + 0.6 * 1.5 / 6.5),
+        (21.5, 10.0 + 0.6 * 1.5 / 6.5),
+        (21, 10),
+        (0, 10),
+    ]
+)
+
+
+@pytest.mark.parametrize("rd", [0.5, 1.0])
+@pytest.mark.parametrize(
+    "pa", [box(18, 5, 24, 15), box(22, 5, 30, 15), box(15, -5, 23, 15)]
+)
+def test_polygon_with_spike_gives_polygon_result(rd, pa):
+    # The collapsed spike made the part to process a GeometryCollection
+    # (refused: no result) or stayed behind as a loose line.
+    reference = {"a": box(0, 0, 10.3, 10.2), "b": box(10.3, 0, 20.3, 10.2)}
+    aligner = _aligner(AlignerGeometryProcessor, SPIKY_SQUARE, reference)
+    result = aligner.process(relevant_distances=[rd], processing_area=pa).results["t"][
+        rd
+    ]
+
+    assert result is not None
+    assert result["result"].geom_type in ("Polygon", "MultiPolygon")
+    assert result["result"].is_valid

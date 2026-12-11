@@ -317,7 +317,9 @@ class TestTopology(unittest.TestCase):
         expected_outside = safe_difference(thematic_geom, scope)
 
         assert not result.is_empty
-        assert safe_equals(outside, expected_outside)
+        # Unchanged up to numerical noise: the seam is cleaned with buffers
+        # (as in the post-processing), which recomputes the coordinates.
+        assert outside.symmetric_difference(expected_outside).area < 1e-6
 
     def test_topology_processor_line_processing_area_partial_outside_contains_original_outside(
         self,

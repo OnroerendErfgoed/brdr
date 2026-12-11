@@ -646,6 +646,28 @@ class BaseProcessor(ABC):
             return GeometryCollection()
         return geometry
 
+    @staticmethod
+    def _polygonal_parts(geometry: BaseGeometry) -> BaseGeometry:
+        """
+        Only the polygons of ``geometry``.
+
+        Cutting a polygon with a very narrow part (a spike) at the edge of the
+        processing area can collapse that part into a line or point in the
+        overlay. For a polygon input those leftovers are no part of the
+        result: they made the part to process a GeometryCollection (which
+        the processors refuse: no result) or stayed behind as loose lines.
+        """
+        polygons = [
+            part
+            for part in get_parts(geometry)
+            if isinstance(part, (Polygon, MultiPolygon)) and not part.is_empty
+        ]
+        if len(polygons) == len(get_parts(geometry)):
+            return geometry
+        if not polygons:
+            return GeometryCollection()
+        return safe_unary_union(polygons)
+
     def _processing_context_distance(
         self, relevant_distance: float, correction_distance: float
     ) -> float:
@@ -867,6 +889,10 @@ class BaseProcessor(ABC):
         scoped_out = self._valid_geometry_or_empty(
             safe_difference(input_geometry, processing_area_valid)
         )
+        is_polygonal = isinstance(input_geometry, (Polygon, MultiPolygon))
+        if is_polygonal:
+            scoped_in = self._polygonal_parts(scoped_in)
+            scoped_out = self._polygonal_parts(scoped_out)
         scoped_result = None
 
         if scoped_in.is_empty:
@@ -900,6 +926,28 @@ class BaseProcessor(ABC):
                 merged_result = self._valid_geometry_or_empty(
                     safe_unary_union([committed_in, scoped_out])
                 )
+                if is_polygonal:
+                    # The inside and outside parts are cut at the area
+                    # boundary in two separate overlays, so their common
+                    # edge does not coincide exactly: hairline holes and
+                    # slivers along the seam. Clean them like the
+                    # post-processing does (`_smooth_geom`): positive,
+                    # negative and positive buffer with correction_distance.
+                    merged_result = self._valid_geometry_or_empty(
+                        buffer_pos(
+                            buffer_neg(
+                                buffer_pos(
+                                    self._polygonal_parts(merged_result),
+                                    correction_distance,
+                                    mitre_limit=mitre_limit,
+                                ),
+                                2 * correction_distance,
+                                mitre_limit=mitre_limit,
+                            ),
+                            correction_distance,
+                            mitre_limit=mitre_limit,
+                        )
+                    )
 
         if merged_result.is_empty:
             process_result = ProcessResult()
