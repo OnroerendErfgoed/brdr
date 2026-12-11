@@ -706,6 +706,10 @@
   distances are computed without shapely objects (as GEOS does). Identical
   results (A/B on 2600 results); network building about 2x faster, e.g.
   12 Leuven parcels 11.0 s -> 2.8 s (DirectedNetwork, polygons).
+- **Performance, all processors:** the check whether a result equals the
+  input (post-processing) is cached per pair of geometries: `predict` and
+  `evaluate` often get the same preliminary result for consecutive
+  distances. Identical results; ~1-6% less CPU time for `predict`.
 - **Performance, Network (also Directed Network):** the part of a feature
   border far from the reference is found by subtracting the buffer of each
   nearby reference line in turn instead of merging all buffers first (the
