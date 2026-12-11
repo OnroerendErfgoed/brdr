@@ -174,7 +174,7 @@ class AlignerDescriptor(BaseDescriptor):
                             "id": "brdr:relevant_distance",
                             "type": "ssn:Input",
                             "input_value": {
-                                "type": "xsd:integer",
+                                "type": "xsd:decimal",
                                 "value": relevant_distance,
                             },
                         },

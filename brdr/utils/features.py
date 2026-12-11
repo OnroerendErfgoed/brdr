@@ -26,6 +26,8 @@ from shapely.geometry.polygon import Polygon
 
 from brdr.logger import get_logger
 from brdr.constants import AREA_ATTRIBUTE
+from brdr.constants import METADATA_FIELD_NAME
+from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
 from brdr.geometry_utils import from_crs
@@ -109,11 +111,29 @@ def get_geojsons_from_process_results(
     return geojsons
 
 
+# Fields that are kept whole, as one JSON string column, in tabular exports:
+# evaluate() and the GRB actualisation read them back from one property.
+_JSON_COLUMN_FIELDS = frozenset(
+    {
+        METADATA_FIELD_NAME,
+        OBSERVATION_FIELD_NAME,
+        "metadata",
+        "observations",
+    }
+)
+
+
+def _json_column_value(value):
+    return json.dumps(value, ensure_ascii=False, default=geojson_serializor)
+
+
 def _flatten_dict(input_dict: dict, parent_key: str = "", sep: str = "__") -> dict:
     flat = {}
     for key, value in (input_dict or {}).items():
         new_key = f"{parent_key}{sep}{key}" if parent_key else str(key)
-        if isinstance(value, dict):
+        if key in _JSON_COLUMN_FIELDS and isinstance(value, (dict, list)):
+            flat[new_key] = _json_column_value(value)
+        elif isinstance(value, dict):
             flat.update(_flatten_dict(value, parent_key=new_key, sep=sep))
         else:
             flat[new_key] = value
@@ -169,6 +189,8 @@ def get_geodataframe_from_process_results(
                             feature_id=theme_id,
                             context=f"GeoDataFrame export ({key})",
                         )
+                    elif key in _JSON_COLUMN_FIELDS and isinstance(value, dict):
+                        row[key] = _json_column_value(value)
                     elif isinstance(value, dict):
                         row.update(_flatten_dict(value, parent_key=key))
                     elif isinstance(value, list):

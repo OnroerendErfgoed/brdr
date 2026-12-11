@@ -239,3 +239,52 @@ def test_deprecated_feature_collection_methods_warn():
         collection.to_geojson()
     with pytest.warns(DeprecationWarning, match="to_gdf"):
         collection.to_geodataframe()
+
+
+def test_tabular_export_keeps_metadata_in_one_json_column(tmp_path):
+    # brdr_metadata (and the observations) are written as one JSON column,
+    # so evaluate() can read them back from a GeoPackage.
+    import geopandas as gpd
+
+    from brdr.configs import AlignerConfig
+    from brdr.constants import EVALUATION_FIELD_NAME
+    from brdr.enums import AlignerResultType
+    from brdr.enums import Evaluation
+    from brdr.loader import GeoDataFrameLoader
+
+    reference = {"r1": from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))")}
+    aligner = Aligner(
+        crs="EPSG:31370",
+        config=AlignerConfig(add_observations=True, log_metadata=True),
+    )
+    aligner.load_thematic_data(
+        DictLoader({"t1": from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
+    )
+    aligner.load_reference_data(DictLoader(reference))
+    result = aligner.process(relevant_distances=[2])
+
+    gdf = result.to_gdf(aligner, include_metadata=True)
+    assert not [c for c in gdf.columns if c.startswith("brdr_metadata__")]
+    metadata = json.loads(gdf.iloc[0]["brdr_metadata"])
+    assert set(metadata) == {"actuation", "observations"}
+    relevant_distance = metadata["actuation"]["procedure"]["ssn:hasInput"][0]
+    assert relevant_distance["input_value"]["type"] == "xsd:decimal"
+
+    path = tmp_path / "aligned.gpkg"
+    result.to_gpkg(aligner, str(path), layer="aligned")
+    stored = gpd.read_file(path)
+    id_field = aligner.thematic_data.id_fieldname
+    evaluator = Aligner(crs="EPSG:31370")
+    evaluator.load_thematic_data(
+        GeoDataFrameLoader(
+            id_property=id_field, data=stored[[id_field, "brdr_metadata", "geometry"]]
+        )
+    )
+    evaluator.load_reference_data(DictLoader(reference))
+    evaluated = evaluator.evaluate(metadata_field="brdr_metadata").get_results(
+        aligner=evaluator, result_type=AlignerResultType.EVALUATED_PREDICTIONS
+    )
+    assert (
+        evaluated["t1"][0.0]["properties"][EVALUATION_FIELD_NAME]
+        == Evaluation.EQUALITY_BY_ID
+    )

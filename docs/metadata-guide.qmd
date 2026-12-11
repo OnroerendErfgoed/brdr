@@ -58,10 +58,10 @@ fc = result.to_geojson(aligner, include_metadata=True)
 
 GeoJSON exports (`to_geojson`, `to_geojson_file`) keep `brdr_metadata` as one
 nested JSON object per feature. The tabular exports (`to_gdf`, GeoPackage,
-Parquet) flatten it into columns such as `brdr_metadata__actuation__id` and
-`brdr_metadata__observations`. To store metadata for a later `evaluate` or
-GRB actualisation, keep it as one object (GeoJSON) or as one JSON string per
-feature: `evaluate` does not reassemble flattened columns.
+Parquet) write it as **one column with a JSON string** (as are
+`brdr_observations`, `metadata` and `observations`); other nested properties
+are still flattened into `parent__child` columns. Both forms are read back by
+`evaluate`, so an exported GeoPackage can be evaluated again later.
 
 ## Measure types: area, length, count
 
@@ -146,7 +146,7 @@ overlaps are **observations** of the result.
 | `result_time` | time of the calculation |
 | `procedure.id` | processor id (e.g. `2024:aligner2024a`) |
 | `procedure.implementedBy` | processor class (e.g. `AlignerGeometryProcessor`) |
-| `procedure.ssn:hasInput` | the inputs; now `brdr:relevant_distance` with its value |
+| `procedure.ssn:hasInput` | the inputs; now `brdr:relevant_distance` with its value (`xsd:decimal`) |
 | `reference_geometries` | every reference feature within 10 m of the input geometry (also ones the result does not overlap) |
 
 Per reference geometry: `id` (its `brdr_id`), `type` (`geo:Polygon`,
@@ -225,7 +225,7 @@ reference gets `length_*` observations for that reference feature.
         {
           "id": "brdr:relevant_distance",
           "type": "ssn:Input",
-          "input_value": {"type": "xsd:integer", "value": 1}
+          "input_value": {"type": "xsd:decimal", "value": 1}
         }
       ]
     }

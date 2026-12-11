@@ -646,6 +646,13 @@
   projection direction is much longer (a type check compared with a list, so
   this branch never ran and such stretches became a straight line or a
   detour). Snap results can change for these stretches.
+- Tabular exports (`to_gdf`, GeoPackage, Parquet) write `brdr_metadata` (and
+  `brdr_observations`, `metadata`, `observations`) as one JSON string column
+  instead of flattening it into `brdr_metadata__...` columns, so `evaluate`
+  can read the metadata back from such a file. Other nested properties are
+  still flattened.
+- `brdr_metadata`: the relevant distance input is typed `xsd:decimal`
+  (was `xsd:integer`, while the value is usually a decimal).
 - `brdr_metadata` for lines and points: area observations are only written
   where the overlap is measured as an area. Before, every reference feature
   also got `brdr:area_overlap` (0) and `brdr:area_overlap_percentage`
