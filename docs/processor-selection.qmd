@@ -115,7 +115,10 @@ covers the area (cadastral parcels, GRB parcels or buildings). This is the
 workhorse for parcel-like data.
 
 **Speed.** Fastest of all processors; the cost grows mostly with the number of
-reference polygons near the feature.
+reference polygons near the feature. For a series of relevant distances
+(`predict`/`evaluate`) it computes the result once per stretch of distances
+where every reference decision stays the same and reuses it
+(`AlignerConfig.reuse_equal_results`).
 
 **Pros.**
 

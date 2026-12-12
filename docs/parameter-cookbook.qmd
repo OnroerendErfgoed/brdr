@@ -120,6 +120,15 @@ Practical rule:
 - When `processing_area` is used, the processor queries the references for the
   area plus its context band itself (no preselection per geometry).
 - `evaluate(...)` includes caching for repeated observation comparisons on identical predicted geometries.
+- Dieussaert (and the default processor for polygons) first determines, per
+  thematic geometry and for every relevant distance, the decision for each
+  reference polygon (fully in, out, or followed partially). Consecutive
+  distances with the same fixed decisions give the same result: it is
+  computed once and reused (`AlignerConfig(reuse_equal_results=...)`, on by
+  default). This roughly halves the time of `predict`/`evaluate` on
+  parcel data; distances where a reference is followed partially, and the
+  snapping open-domain strategies (`SNAP_PREFER_*`, `SNAP_NO_PREFERENCE`,
+  `SNAP_ONLY_VERTICES`), are processed for every distance as before.
 - These optimizations are transparent; no extra configuration is needed besides optional profiling.
 
 ## All parameters
@@ -167,6 +176,7 @@ same list, and `brdr config init` writes it as a commented YAML file.
 | `log_metadata` | `False` | If True, detailed metadata about the alignment process will be added to ProcessResult |
 | `add_observations` | `False` | If True, observations of the resulting geometry are added to metadata. See [Observations & Metadata](metadata-guide.qmd). |
 | `profile_performance` | `False` | If True, collect lightweight runtime metrics during processing. |
+| `reuse_equal_results` | `True` | When processing several relevant distances, compute the result once for consecutive distances where it cannot change and reuse it (Dieussaert, and the default processor for polygons); only the fields that depend on the distance itself are computed per distance. Same results, faster `predict`/`evaluate`. Set to `False` to process every distance. |
 | `line_stability_tolerance` | `0.5` | Tolerance (in CRS units) used to detect stable predictions for lines (`DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`): each result is compared with the first result of the current stable stretch, and counts as unchanged while it stays within this distance of it. |
 
 ## Related

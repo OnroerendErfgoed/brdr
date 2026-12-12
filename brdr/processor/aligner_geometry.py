@@ -55,6 +55,20 @@ class AlignerGeometryProcessor(BaseProcessor):
             self.config.buffer_multiplication_factor,
         )
 
+    def plan_distance_groups(self, *, input_geometry, **kwargs):
+        # Polygons are processed by the Dieussaert processor (distance 0, the
+        # unchanged input, is never grouped).
+        if isinstance(input_geometry, (Polygon, MultiPolygon)):
+            return self._delegate(DieussaertGeometryProcessor).plan_distance_groups(
+                input_geometry=input_geometry, **kwargs
+            )
+        return None
+
+    def derive_process_result(self, base_result, *, input_geometry, **kwargs):
+        return self._delegate(DieussaertGeometryProcessor).derive_process_result(
+            base_result, input_geometry=input_geometry, **kwargs
+        )
+
     def _process_core(
         self,
         *,

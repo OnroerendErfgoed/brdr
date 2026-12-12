@@ -167,6 +167,10 @@ def _difference_with_part_buffers(geom, parts_geom, distance, mitre_limit=5):
     return result
 
 
+# The result fields that depend on the relevant distance itself, also when
+# the result is the same (see `BaseProcessor.derive_process_result`).
+RELEVANT_RESULT_KEYS = ("result_relevant_intersection", "result_relevant_diff")
+
 _LEGACY_CONTEXT_KWARGS = {
     "reference_candidates": "candidates",
     "reference_elements_candidates": "elements",
@@ -350,6 +354,44 @@ class BaseProcessor(ABC):
 
     def _validate_input(self, input_geometry: BaseGeometry) -> None:
         """Hook to reject unsupported input before any processing."""
+
+    def plan_distance_groups(
+        self,
+        *,
+        input_geometry: BaseGeometry,
+        reference_data: AlignerFeatureCollection,
+        relevant_distances: list[float],
+        mitre_limit: float,
+        correction_distance: float,
+    ) -> list[list[float]] | None:
+        """
+        Optional hook: groups of consecutive relevant distances (sorted, as
+        given) that give the same result for `input_geometry`. The Aligner
+        processes the first distance of each group and derives the others
+        with `derive_process_result`. None (the default): every distance is
+        processed.
+        """
+        return None
+
+    def derive_process_result(
+        self,
+        base_result: ProcessResult,
+        *,
+        input_geometry: BaseGeometry,
+        reference_data: AlignerFeatureCollection,
+        relevant_distance: float,
+        mitre_limit: float,
+        correction_distance: float,
+        **kwargs: Any,
+    ) -> ProcessResult:
+        """
+        The result for `relevant_distance` from `base_result`, the result of
+        the first distance of its group (see `plan_distance_groups`).
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} plans distance groups but does not "
+            "implement derive_process_result"
+        )
 
     def build_reference_context(
         self,
@@ -1359,6 +1401,58 @@ class BaseProcessor(ABC):
                 "result_relevant_diff": relevant_diff,
                 "properties": {REMARK_FIELD_NAME: remarks},
             }
+        )
+
+    def _postprocess_returns_input(
+        self,
+        geom_preresult: BaseGeometry,
+        geom_thematic: BaseGeometry,
+        reference_union: BaseGeometry,
+        mitre_limit: float,
+        correction_distance: float,
+    ) -> bool:
+        """
+        Whether `_postprocess_preresult` returns the input itself (a circle,
+        or a pre-result equal to the input), without relevant geometries.
+        Mirrors its checks; used to derive results without post-processing.
+        """
+        geom_thematic = ensure_valid(geom_thematic)
+        if geom_thematic is None or geom_thematic.is_empty:
+            return False
+        if (
+            geom_preresult is None
+            or geom_preresult.is_empty
+            or to_multi(geom_preresult).geom_type != to_multi(geom_thematic).geom_type
+            or geom_preresult.geom_type
+            in (
+                "Point",
+                "MultiPoint",
+                "LineString",
+                "MultiLineString",
+                "GeometryCollection",
+            )
+        ):
+            return False
+        polygonal_reference_union = self._get_polygonal_reference_union_cached(
+            reference_union
+        )
+        if (
+            self.config.od_strategy == OpenDomainStrategy.EXCLUDE
+            and not polygonal_reference_union.is_empty
+        ):
+            geom_preresult = safe_intersection(
+                geom_preresult, polygonal_reference_union
+            )
+        if (
+            get_shape_index(geom_thematic.area, geom_thematic.length)
+            > self.config.threshold_circle_ratio
+        ):
+            return True
+        return _EQUALITY_CACHE.equal(
+            geom_preresult,
+            geom_thematic,
+            correction_distance=correction_distance,
+            mitre_limit=mitre_limit,
         )
 
     def _create_virtual_reference(

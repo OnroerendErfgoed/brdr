@@ -644,6 +644,14 @@ Identical results unless stated (A/B tested).
   path in looped lines (Snap) from minutes to seconds with rustworkx;
   `DiffMetric.REFERENCE_USAGE` up to 8x faster; caching of the equality
   check in the post-processing (1-6%).
+- `predict`/`evaluate` with Dieussaert (and the default processor for
+  polygons) about 2x faster: the decision per reference polygon is
+  determined for every relevant distance first, and the result is computed
+  once per stretch of distances with the same fixed decisions
+  (`AlignerConfig.reuse_equal_results`, on by default; new processor hooks
+  `plan_distance_groups` and `derive_process_result`). Same predictions
+  (A/B on `examples/input/dossiers.geojson` and Leuven data); results equal
+  up to 1e-9 m², some with another vertex order.
 
 ### Structure and API
 

@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from shapely import box
 
 from brdr.aligner import Aligner
-from brdr.configs import ProcessorConfig
+from brdr.configs import AlignerConfig, ProcessorConfig
 from brdr.loader import DictLoader
 from brdr.logger import Logger, in_worker_thread, mark_worker_thread
 from brdr.processor import AlignerGeometryProcessor
@@ -33,6 +33,8 @@ def test_worker_messages_are_pushed_from_the_calling_thread():
         crs="EPSG:31370",
         feedback=feedback,
         processor=WarningProcessor(ProcessorConfig(), feedback=feedback),
+        # every distance processed (no reuse), so every call warns
+        config=AlignerConfig(reuse_equal_results=False),
     )
     thematic = {f"t{i}": box(i * 10, 0, i * 10 + 10.3, 9.8) for i in range(6)}
     reference = {f"r{i}": box(i * 10, 0, i * 10 + 10, 10) for i in range(7)}
