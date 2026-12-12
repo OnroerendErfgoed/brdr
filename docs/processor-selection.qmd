@@ -29,6 +29,7 @@ points. Choose another processor only for a specific reason:
 | The best general result, any geometry type | `AlignerGeometryProcessor` (default) |
 | Parcels or other polygons on a polygon reference (cadastre, GRB), fast | `DieussaertGeometryProcessor` |
 | Lines or points, or polygons on a *line* reference (roads, waterways, boundaries as lines) | `NetworkGeometryProcessor` |
+| Small or narrow polygons (a few metres wide) that cover only part of a reference polygon | `NetworkGeometryProcessor` (see its section) |
 | The same, but the reference has one-way streets that must be respected | `DirectedNetworkGeometryProcessor` |
 | Long lines (routes, trails, roads) that must follow the reference network but keep their own course and turns | `AnchorGeometryProcessor` (or `DirectedAnchorGeometryProcessor`) |
 | Every thematic vertex pulled onto the nearest reference vertex or edge, predictably | `SnapGeometryProcessor` |
@@ -143,7 +144,10 @@ where every reference decision stays the same and reuses it
 
 **Works less well** with a sparse reference (gaps between polygons), with
 reference polygons much larger than the thematic features, or when the
-reference only consists of lines.
+reference only consists of lines. Small or narrow polygons (a few metres
+wide) that cover only part of a reference polygon are the weak spot: the
+decision per reference polygon then easily becomes "the whole parcel" or
+"nothing" (see the comparison under the NetworkGeometryProcessor).
 
 **Key parameters:** `threshold_overlap_percentage`,
 `threshold_inclusion_percentage`, `threshold_exclusion_percentage`,
@@ -169,6 +173,18 @@ reference only consists of lines.
 **Best for.** Lines (roads, waterways, cables, boundaries), points, and
 polygons on a *line* reference (e.g. municipal or parcel borders delivered as
 lines, road centrelines). Also the fallback of the default processor.
+
+For polygons on a polygon reference it is worth trying for **small or narrow
+objects** that cover only part of a reference polygon (e.g. small heritage
+objects or strips a few metres wide): it follows the borders themselves,
+where Dieussaert decides per reference polygon. In a test with the 451
+dossiers of `examples/input/dossiers.geojson`, each shifted 0.3–1.5 m off
+the GRB parcels it was drawn on, both processors found the original back
+equally often (89–93 % with the best prediction, irregular or compact shapes
+alike). Network did clearly better on a few small, narrow dossiers (30–110 m²,
+about 5 m wide: e.g. 32 % → 0.02 % area error), Dieussaert found a
+prediction for 5 more dossiers. Irregular shapes as such are no reason to
+switch.
 
 **Speed.** Medium: about 2–3× Dieussaert for polygons. Most of the time goes
 to building the graph and searching paths, which grows with the number of
