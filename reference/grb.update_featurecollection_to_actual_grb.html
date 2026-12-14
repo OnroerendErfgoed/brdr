@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -296,6 +300,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/GeoJsonUrlLoader.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">GeoJsonUrlLoader</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/ExtentReferenceLoader.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ExtentReferenceLoader</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -799,7 +809,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    crs<span class="op">=</span>GRB_DEFAULT_CRS,</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    attributes<span class="op">=</span><span class="va">True</span>,</span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    max_workers<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    processor<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Update a thematic feature collection to the most recent version of the GRB.</p>
 <p>This function automates the alignment process by first identifying which features are ‘affected’ by changes in the GRB reference layer within a specific timeframe. It then calculates and evaluates new alignment predictions for those affected features.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
@@ -884,6 +895,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>max_workers</td>
 <td><code>int</code></td>
 <td>The number of parallel threads to use for processing.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="odd">
+<td>processor</td>
+<td><a href="../reference/BaseProcessor.html#brdr.processor.BaseProcessor">BaseProcessor</a></td>
+<td>The processor used for the alignment, with its <code>ProcessorConfig</code> (e.g.&nbsp;<code>od_strategy</code>, <code>snap_strategy</code>, <code>threshold_overlap_percentage</code>). If None, the Aligner’s default processor (<code>AlignerGeometryProcessor</code> with the default config) is used.</td>
 <td><code>None</code></td>
 </tr>
 </tbody>

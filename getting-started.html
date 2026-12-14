@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -307,7 +311,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ul>
 <li>Default: <code>None</code> (fully backward compatible, the whole geometry is processed).</li>
 <li>When set: only the part of each thematic geometry inside the area changes; the rest is kept unchanged. Inside the area the result matches what a full run gives there: the processor works on the area plus a context band, with the reference polygons that cross the area boundary taken whole, and the result is clipped back to the area.</li>
-<li>Lines are reconnected at the area boundary: where the aligned part and the original part don’t meet, their ends are joined (moved together when closer than <code>correction_distance</code>, otherwise with a short connector along the area boundary). Aligned fragments that run from boundary to boundary without connecting to the original line are dropped.</li>
+<li>Lines are reconnected at the area boundary: where the aligned part and the original part don’t meet, their ends are joined (moved together when closer than <code>correction_distance</code>, otherwise with a short connector along the area boundary). Aligned fragments that run from boundary to boundary without connecting to the original line are dropped. A line that runs along the area boundary (within half the relevant distance, e.g.&nbsp;an area drawn along the parcel border the line follows) is processed there too.</li>
+<li>Polygons: the aligned part and the unchanged part are merged and the seam is cleaned like the post-processing does (holes and slivers narrower than <code>correction_distance</code>), so outside the area the geometry is unchanged up to numerical noise.</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> shapely.geometry <span class="im">import</span> box</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>

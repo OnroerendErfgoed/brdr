@@ -154,6 +154,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -285,8 +289,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>processing_area=&lt;geometry&gt;</code>:
 <ul>
 <li>inside the area: the same result as a full run gives there</li>
-<li>outside the area: unchanged</li>
-<li>lines are reconnected at the area boundary</li>
+<li>outside the area: unchanged (polygons: up to numerical noise, the seam is cleaned of holes and slivers narrower than <code>correction_distance</code>)</li>
+<li>lines are reconnected at the area boundary; a line that runs along the area boundary (within half the relevant distance) is processed there too</li>
 </ul></li>
 </ul>
 </section>
@@ -374,8 +378,8 @@ Full processing (no scope):
   result bounds: (0.0, 0.0, 20.00000000000001, 10.0)
 
 Scoped processing:
-  result bounds: (0.0, 0.0, 21.0, 10.0)
-  right side unchanged vs original: True
+  result bounds: (0.0, 0.0, 21.000000000000004, 10.0)
+  right side unchanged vs original: False
   left side changed vs original: True</code></pre>
 </div>
 </div>

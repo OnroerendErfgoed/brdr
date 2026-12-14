@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -296,6 +300,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/GeoJsonUrlLoader.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">GeoJsonUrlLoader</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/ExtentReferenceLoader.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ExtentReferenceLoader</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -768,13 +778,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#brdr.be.be.BeAdministrativeBoundaryLoader" id="toc-brdr.be.be.BeAdministrativeBoundaryLoader" class="nav-link active" data-scroll-target="#brdr.be.be.BeAdministrativeBoundaryLoader">be.BeAdministrativeBoundaryLoader</a>
-  <ul class="collapse">
-  <li><a href="#methods" id="toc-methods" class="nav-link" data-scroll-target="#methods">Methods</a>
-  <ul class="collapse">
-  <li><a href="#brdr.be.be.BeAdministrativeBoundaryLoader.load_data" id="toc-brdr.be.be.BeAdministrativeBoundaryLoader.load_data" class="nav-link" data-scroll-target="#brdr.be.be.BeAdministrativeBoundaryLoader.load_data">load_data</a></li>
-  </ul></li>
-  </ul></li>
+  <li><a href="#brdr.be.be.BeAdministrativeBoundaryLoader" id="toc-brdr.be.be.BeAdministrativeBoundaryLoader" class="nav-link active" data-scroll-target="#brdr.be.be.BeAdministrativeBoundaryLoader">be.BeAdministrativeBoundaryLoader</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/reference/be.BeAdministrativeBoundaryLoader.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
     </div>
@@ -798,78 +802,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Reference loader for Belgian administrative boundaries (VRBG).</p>
 <p>Data is fetched from the Vlaanderen OGC API Features endpoint and clipped by the buffered thematic extent through BBOX partition requests.</p>
-<section id="methods" class="level2">
-<h2 class="anchored" data-anchor-id="methods">Methods</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><a href="#brdr.be.be.BeAdministrativeBoundaryLoader.load_data">load_data</a></td>
-<td>Load administrative boundary reference data for the thematic extent.</td>
-</tr>
-</tbody>
-</table>
-<section id="brdr.be.be.BeAdministrativeBoundaryLoader.load_data" class="level3">
-<h3 class="anchored" data-anchor-id="brdr.be.be.BeAdministrativeBoundaryLoader.load_data">load_data</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>be.be.BeAdministrativeBoundaryLoader.load_data()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Load administrative boundary reference data for the thematic extent.</p>
-<section id="returns" class="level4 doc-section doc-section-returns">
-<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 6%">
-<col style="width: 48%">
-<col style="width: 44%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td><code>AlignerFeatureCollection</code></td>
-<td>Validated reference features ready for alignment.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="raises" class="level4 doc-section doc-section-raises">
-<h4 class="doc-section doc-section-raises anchored" data-anchor-id="raises">Raises</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 7%">
-<col style="width: 26%">
-<col style="width: 66%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td><code>ValueError</code></td>
-<td>If thematic data is missing or no valid thematic extent is available.</td>
-</tr>
-</tbody>
-</table>
 
 
-</section>
-</section>
-</section>
 </section>
 
 </main> <!-- /main -->

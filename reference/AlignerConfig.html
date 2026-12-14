@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -296,6 +300,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/GeoJsonUrlLoader.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">GeoJsonUrlLoader</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/ExtentReferenceLoader.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ExtentReferenceLoader</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -792,7 +802,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    add_observations<span class="op">=</span><span class="va">False</span>,</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    profile_performance<span class="op">=</span><span class="va">False</span>,</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    line_stability_tolerance<span class="op">=</span><span class="fl">0.5</span>,</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    reuse_equal_results<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Configuration for the alignment and correction of spatial boundaries.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
 <h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
@@ -853,6 +864,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>float</code></td>
 <td>Tolerance (in CRS units) used to detect stable predictions for lines (<code>DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES</code>): each result is compared with the first result of the current stable stretch, and counts as unchanged while it stays within this distance of it.</td>
 <td><code>0.5</code></td>
+</tr>
+<tr class="odd">
+<td>reuse_equal_results</td>
+<td><code>bool</code></td>
+<td>When processing several relevant distances, compute the result once for consecutive distances where it cannot change (processors that support it: Dieussaert, and the default processor for polygons) and reuse it; only the fields that depend on the distance itself are computed per distance. Same results, faster <code>predict</code>/<code>evaluate</code>.</td>
+<td><code>True</code></td>
 </tr>
 </tbody>
 </table>

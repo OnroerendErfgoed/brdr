@@ -145,6 +145,10 @@ window.Quarto = {
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -306,7 +310,8 @@ window.Quarto = {
 <ul>
 <li>inside the area: the aligned result, equal to what a full run gives there (the processor sees the area plus a context band, with the reference polygons crossing the area boundary taken whole)</li>
 <li>outside the area: the original geometry, unchanged</li>
-<li>lines: reconnected at the area boundary (ends moved together within <code>correction_distance</code>, otherwise a short connector along the boundary)</li>
+<li>polygons: the seam along the area boundary is cleaned like the post-processing does (holes and slivers narrower than <code>correction_distance</code> are removed), so outside the area the geometry is unchanged up to numerical noise</li>
+<li>lines: reconnected at the area boundary (ends moved together within <code>correction_distance</code>, otherwise a short connector along the boundary); parts of a line within half the relevant distance of the area boundary (an area drawn along the border the line follows) are processed too</li>
 </ul></li>
 </ul>
 </section>
@@ -343,6 +348,7 @@ window.Quarto = {
 <li><code>brdr</code> reuses reference candidates per thematic geometry across multiple relevant distances.</li>
 <li>When <code>processing_area</code> is used, the processor queries the references for the area plus its context band itself (no preselection per geometry).</li>
 <li><code>evaluate(...)</code> includes caching for repeated observation comparisons on identical predicted geometries.</li>
+<li>Dieussaert (and the default processor for polygons) first determines, per thematic geometry and for every relevant distance, the decision for each reference polygon (fully in, out, or followed partially). Consecutive distances with the same fixed decisions give the same result: it is computed once and reused (<code>AlignerConfig(reuse_equal_results=...)</code>, on by default). This roughly halves the time of <code>predict</code>/<code>evaluate</code> on parcel data; distances where a reference is followed partially, and the snapping open-domain strategies (<code>SNAP_PREFER_*</code>, <code>SNAP_NO_PREFERENCE</code>, <code>SNAP_ONLY_VERTICES</code>), are processed for every distance as before.</li>
 <li>These optimizations are transparent; no extra configuration is needed besides optional profiling.</li>
 </ul>
 </section>
@@ -491,11 +497,6 @@ window.Quarto = {
 <section id="alignerconfig-aligner-in-the-yaml-file" class="level3">
 <h3 class="anchored" data-anchor-id="alignerconfig-aligner-in-the-yaml-file"><code>AlignerConfig</code> (<code>aligner:</code> in the YAML file)</h3>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
 <thead>
 <tr class="header">
 <th>Field</th>
@@ -532,7 +533,7 @@ window.Quarto = {
 <tr class="even">
 <td><code>add_observations</code></td>
 <td><code>False</code></td>
-<td>If True, observations of the resulting geometry are added to metadata.</td>
+<td>If True, observations of the resulting geometry are added to metadata. See <a href="./metadata-guide.html">Observations &amp; Metadata</a>.</td>
 </tr>
 <tr class="odd">
 <td><code>profile_performance</code></td>
@@ -540,6 +541,11 @@ window.Quarto = {
 <td>If True, collect lightweight runtime metrics during processing.</td>
 </tr>
 <tr class="even">
+<td><code>reuse_equal_results</code></td>
+<td><code>True</code></td>
+<td>When processing several relevant distances, compute the result once for consecutive distances where it cannot change and reuse it (Dieussaert, and the default processor for polygons); only the fields that depend on the distance itself are computed per distance. Same results, faster <code>predict</code>/<code>evaluate</code>. Set to <code>False</code> to process every distance.</td>
+</tr>
+<tr class="odd">
 <td><code>line_stability_tolerance</code></td>
 <td><code>0.5</code></td>
 <td>Tolerance (in CRS units) used to detect stable predictions for lines (<code>DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES</code>): each result is compared with the first result of the current stable stretch, and counts as unchanged while it stays within this distance of it.</td>

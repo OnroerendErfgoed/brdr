@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -296,6 +300,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/GeoJsonUrlLoader.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">GeoJsonUrlLoader</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/ExtentReferenceLoader.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ExtentReferenceLoader</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -797,9 +807,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    crs<span class="op">=</span>GRB_DEFAULT_CRS,</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    attributes<span class="op">=</span><span class="va">True</span>,</span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    max_workers<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    processor_id<span class="op">=</span>ProcessorID.ALIGNER,</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    processor_config<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Re-evaluates a thematic GeoJSON (file/URL or inline) against the latest Flemish GRB.</p>
-<p>This is the operation backing <code>brdr actualize-grb</code> and wraps <code>brdr.be.grb.grb.update_featurecollection_to_actual_grb</code> – the function behind brdrQ’s “auto-update borders” algorithm. Unlike <code>run_alignment</code>/<code>run_prediction</code>/<code>run_evaluation</code>, the underlying brdr function builds its own <code>Aligner</code> internally (so there is no processor selection here) and returns plain GeoJSON, not an <code>AlignmentRun</code>.</p>
+<p>This is the operation backing <code>brdr actualize-grb</code> and wraps <code>brdr.be.grb.grb.update_featurecollection_to_actual_grb</code> – the function behind brdrQ’s “auto-update borders” algorithm. Unlike <code>run_alignment</code>/<code>run_prediction</code>/<code>run_evaluation</code>, the underlying brdr function builds its own <code>Aligner</code> internally and returns plain GeoJSON, not an <code>AlignmentRun</code>.</p>
 <section id="parameters" class="level2 doc-section doc-section-parameters">
 <h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
 <table class="caption-top table">
@@ -876,6 +888,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>max_workers</td>
 <td><code>int</code></td>
 <td>Number of parallel threads to use for processing.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>processor_id</td>
+<td><a href="../reference/ProcessorID.html#brdr.enums.ProcessorID">ProcessorID</a></td>
+<td>Processor used for the alignment, see <code>build_processor</code>.</td>
+<td><code>ProcessorID.ALIGNER</code></td>
+</tr>
+<tr class="odd">
+<td>processor_config</td>
+<td><a href="../reference/ProcessorConfig.html#brdr.configs.ProcessorConfig">ProcessorConfig</a></td>
+<td>Configuration of that processor (e.g.&nbsp;<code>od_strategy</code>, <code>snap_strategy</code>, <code>threshold_overlap_percentage</code>). Default: <code>ProcessorConfig()</code>.</td>
 <td><code>None</code></td>
 </tr>
 </tbody>

@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -374,7 +378,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--grb-type</span> ADP <span class="dt">\</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--metadata-field</span> brdr_metadata <span class="dt">\</span></span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> output/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Options: <code>--grb-type</code> (default <code>ADP</code>), <code>--metadata-field</code> (the attribute holding the existing alignment observation, default <code>brdr_metadata</code>), <code>--max-distance</code> (search range in meters, default <code>2.0</code>), <code>--prediction-strategy</code>, <code>--full-reference-strategy</code>, <code>--crs</code> (default <code>EPSG:3812</code>; use <code>EPSG:31370</code> for Lambert72 data), <code>--id-property</code>, <code>--id-theme-fieldname</code>, <code>--attributes/--no-attributes</code>, <code>--max-workers</code>, <code>--output</code> and <code>--format</code>. Needs network access to the GRB service.</p>
+<p>Options: <code>--grb-type</code> (default <code>ADP</code>), <code>--metadata-field</code> (the attribute holding the existing alignment observation, default <code>brdr_metadata</code>), <code>--max-distance</code> (search range in meters, default <code>2.0</code>), <code>--prediction-strategy</code>, <code>--full-reference-strategy</code>, <code>--crs</code> (default <code>EPSG:3812</code>; use <code>EPSG:31370</code> for Lambert72 data), <code>--id-property</code>, <code>--id-theme-fieldname</code>, <code>--attributes/--no-attributes</code>, <code>--max-workers</code>, <code>--processor</code>, <code>--config</code> (only its <code>processor</code> section is used), <code>--output</code> and <code>--format</code>. Needs network access to the GRB service.</p>
 </section>
 <section id="brdr-sources" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-sources"><code>brdr sources</code></h3>
@@ -391,7 +395,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="processor-selection---processor" class="level3">
 <h3 class="anchored" data-anchor-id="processor-selection---processor">Processor selection (<code>--processor</code>)</h3>
-<p><code>align</code>/<code>predict</code>/<code>evaluate</code> all accept <code>--processor</code> to pick which geometric processor class performs the alignment (see the <a href="./processor-selection.html">Processor Guide</a> for what each one is for): <code>aligner</code> (default), <code>dieussaert</code>, <code>snap</code>, <code>network</code>, <code>anchor</code>, <code>topology</code>, <code>directed-network</code>, <code>directed-anchor</code>.</p>
+<p><code>align</code>/<code>predict</code>/<code>evaluate</code>/<code>actualize-grb</code> all accept <code>--processor</code> to pick which geometric processor class performs the alignment (see the <a href="./processor-selection.html">Processor Guide</a> for what each one is for): <code>aligner</code> (default), <code>dieussaert</code>, <code>snap</code>, <code>network</code>, <code>anchor</code>, <code>topology</code>, <code>directed-network</code>, <code>directed-anchor</code>.</p>
 </section>
 <section id="brdr-config-init-brdr-config-show" class="level3">
 <h3 class="anchored" data-anchor-id="brdr-config-init-brdr-config-show"><code>brdr config init</code> / <code>brdr config show</code></h3>
@@ -401,7 +405,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># ...or just print every field, its default and description to the terminal</span></span>
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="ex">brdr</span> config show</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Edit the generated file and pass it to <code>align</code>/<code>predict</code>/<code>evaluate</code> with <code>--config my-config.yaml</code>. Enum fields (e.g.&nbsp;<code>od_strategy</code>) are written and read by their member name (e.g.&nbsp;<code>SNAP_ALL_SIDE</code>), matching <code>brdr.enums</code>. An unknown field or section (e.g.&nbsp;a typo) is reported as an error.</p>
+<p>Edit the generated file and pass it to <code>align</code>/<code>predict</code>/<code>evaluate</code> (or <code>actualize-grb</code>, which uses only the <code>processor</code> section) with <code>--config my-config.yaml</code>. Enum fields (e.g.&nbsp;<code>od_strategy</code>) are written and read by their member name (e.g.&nbsp;<code>SNAP_ALL_SIDE</code>), matching <code>brdr.enums</code>. An unknown field or section (e.g.&nbsp;a typo) is reported as an error.</p>
 </section>
 </section>
 <section id="using-the-same-operations-from-python" class="level2">

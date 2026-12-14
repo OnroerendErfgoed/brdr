@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>metadata-guide – BRDR - Aligning borders</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+</head>
+
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="./index.html" class="navbar-brand navbar-brand-logo">
+    <img src="./static/logo.svg" alt="" class="navbar-logo light-content">
+    <img src="./static/logo.svg" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="./index.html">
+    <span class="navbar-title">BRDR - Aligning borders</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="./index.html"> <i class="bi bi-house-fill" role="img">
+</i> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="./metadata-guide.html" aria-current="page"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./processor-selection.html"> 
+<span class="menu-text">Processor Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./parameter-cookbook.html"> 
+<span class="menu-text">Parameter Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./export-guide.html"> 
+<span class="menu-text">Export Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./examples.html"> 
+<span class="menu-text">Examples</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./qa.html"> 
+<span class="menu-text">Q &amp; A</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#observations-metadata" id="toc-observations-metadata" class="nav-link active" data-scroll-target="#observations-metadata">Observations &amp; Metadata</a>
+  <ul class="collapse">
+  <li><a href="#measure-types-area-length-count" id="toc-measure-types-area-length-count" class="nav-link" data-scroll-target="#measure-types-area-length-count">Measure types: area, length, count</a></li>
+  <li><a href="#the-brdr-observation-brdr_observations" id="toc-the-brdr-observation-brdr_observations" class="nav-link" data-scroll-target="#the-brdr-observation-brdr_observations">The brdr observation (<code>brdr_observations</code>)</a></li>
+  <li><a href="#the-brdr-metadata-brdr_metadata" id="toc-the-brdr-metadata-brdr_metadata" class="nav-link" data-scroll-target="#the-brdr-metadata-brdr_metadata">The brdr metadata (<code>brdr_metadata</code>)</a>
+  <ul class="collapse">
+  <li><a href="#identifiers" id="toc-identifiers" class="nav-link" data-scroll-target="#identifiers">Identifiers</a></li>
+  <li><a href="#actuation" id="toc-actuation" class="nav-link" data-scroll-target="#actuation">Actuation</a></li>
+  <li><a href="#observations" id="toc-observations" class="nav-link" data-scroll-target="#observations">Observations</a></li>
+  <li><a href="#example-polygon-shortened" id="toc-example-polygon-shortened" class="nav-link" data-scroll-target="#example-polygon-shortened">Example (polygon, shortened)</a></li>
+  </ul></li>
+  <li><a href="#reading-it-back" id="toc-reading-it-back" class="nav-link" data-scroll-target="#reading-it-back">Reading it back</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/metadata-guide.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"></header>
+
+
+
+
+<section id="observations-metadata" class="level1">
+<h1>Observations &amp; Metadata</h1>
+<p>Besides the aligned geometry, <code>brdr</code> can describe <strong>how</strong> a result relates to the reference data and <strong>how</strong> it was made. This description is what makes a result traceable and checkable later on: <code>evaluate(...)</code> and the GRB actualisation read it back to decide whether a stored geometry still matches the (possibly changed) reference data.</p>
+<p>There are two related outputs:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Output</th>
+<th>Enabled by</th>
+<th>Form</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>brdr observation</strong> (<code>brdr_observations</code>)</td>
+<td><code>AlignerConfig(add_observations=True)</code></td>
+<td>one compact dict per result</td>
+<td>read by people and by <code>evaluate</code></td>
+</tr>
+<tr class="even">
+<td><strong>brdr metadata</strong> (<code>brdr_metadata</code>)</td>
+<td><code>AlignerConfig(log_metadata=True)</code></td>
+<td>Linked Data (SOSA/SSN): an <em>actuation</em> and a list of <em>observations</em></td>
+<td>provenance: what was done, with which data and procedure</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>observations</code> part of <code>brdr_metadata</code> is built from the brdr observation, so enable both to get complete metadata:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.configs <span class="im">import</span> AlignerConfig</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.geometry_utils <span class="im">import</span> geom_from_wkt</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.loader <span class="im">import</span> DictLoader</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    crs<span class="op">=</span><span class="st">"EPSG:31370"</span>,</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    config<span class="op">=</span>AlignerConfig(add_observations<span class="op">=</span><span class="va">True</span>, log_metadata<span class="op">=</span><span class="va">True</span>),</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>aligner.load_thematic_data(</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    DictLoader({<span class="st">"t1"</span>: geom_from_wkt(<span class="st">"POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))"</span>)})</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>aligner.load_reference_data(</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    DictLoader(</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        {</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>            <span class="st">"r1"</span>: geom_from_wkt(<span class="st">"POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))"</span>),</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>            <span class="st">"r2"</span>: geom_from_wkt(<span class="st">"POLYGON ((0 -5, 0 1, 10 1, 10 -5, 0 -5))"</span>),</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>        }</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> aligner.process(relevant_distances<span class="op">=</span>[<span class="dv">1</span>])</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>process_result <span class="op">=</span> result.results[<span class="st">"t1"</span>][<span class="dv">1</span>]</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>process_result[<span class="st">"observations"</span>]  <span class="co"># the brdr observation</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>process_result[<span class="st">"metadata"</span>]      <span class="co"># {"actuation": {...}, "observations": [...]}</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co"># In exports: properties brdr_observations and brdr_metadata</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>fc <span class="op">=</span> result.to_geojson(aligner, include_metadata<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Where</th>
+<th><code>add_observations</code></th>
+<th><code>log_metadata</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>process_result["observations"]</code></td>
+<td>brdr observation</td>
+<td>-</td>
+</tr>
+<tr class="even">
+<td><code>process_result["metadata"]["actuation"]</code></td>
+<td>-</td>
+<td>actuation</td>
+</tr>
+<tr class="odd">
+<td><code>process_result["metadata"]["observations"]</code></td>
+<td>-</td>
+<td>only with <code>add_observations=True</code> too</td>
+</tr>
+<tr class="even">
+<td>export property <code>brdr_observations</code></td>
+<td>brdr observation</td>
+<td>-</td>
+</tr>
+<tr class="odd">
+<td>export property <code>brdr_full_actual</code></td>
+<td><code>full</code> of the observation</td>
+<td>-</td>
+</tr>
+<tr class="even">
+<td>export property <code>brdr_metadata</code></td>
+<td>-</td>
+<td>the metadata dict (with <code>include_metadata=True</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>GeoJSON exports (<code>to_geojson</code>, <code>to_geojson_file</code>) keep <code>brdr_metadata</code> as one nested JSON object per feature. The tabular exports (<code>to_gdf</code>, GeoPackage, Parquet) write it as <strong>one column with a JSON string</strong> (as are <code>brdr_observations</code>, <code>metadata</code> and <code>observations</code>); other nested properties are still flattened into <code>parent__child</code> columns. Both forms are read back by <code>evaluate</code>, so an exported GeoPackage can be evaluated again later.</p>
+<section id="measure-types-area-length-count" class="level2">
+<h2 class="anchored" data-anchor-id="measure-types-area-length-count">Measure types: area, length, count</h2>
+<p>What “overlap” means depends on the geometry types. Every observation has a <code>measure_type</code> for the feature as a whole, and one per reference feature:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Thematic geometry</th>
+<th>Reference geometry</th>
+<th>Measure</th>
+<th>Percentage = overlap / …</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>polygon</td>
+<td>polygon</td>
+<td><code>area</code></td>
+<td>area of the <strong>reference</strong> feature</td>
+</tr>
+<tr class="even">
+<td>polygon</td>
+<td>line</td>
+<td><code>length</code></td>
+<td>length of the reference line</td>
+</tr>
+<tr class="odd">
+<td>polygon</td>
+<td>point</td>
+<td><code>count</code></td>
+<td>number of reference points</td>
+</tr>
+<tr class="even">
+<td>line</td>
+<td>polygon or line</td>
+<td><code>length</code></td>
+<td>length of the <strong>thematic</strong> line</td>
+</tr>
+<tr class="odd">
+<td>line</td>
+<td>point</td>
+<td><code>count</code></td>
+<td>number of reference points</td>
+</tr>
+<tr class="even">
+<td>point / multipoint</td>
+<td>any</td>
+<td><code>count</code></td>
+<td>number of thematic points</td>
+</tr>
+</tbody>
+</table>
+<p>So for polygons the percentage says how much of a reference parcel is covered (100 % = the whole parcel is part of the result); for lines and points it says which part of the thematic geometry lies on that reference feature.</p>
+</section>
+<section id="the-brdr-observation-brdr_observations" class="level2">
+<h2 class="anchored" data-anchor-id="the-brdr-observation-brdr_observations">The brdr observation (<code>brdr_observations</code>)</h2>
+<p>Computed by <code>Aligner.compare_to_reference(geometry)</code> for the result geometry.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>alignment_date</code></td>
+<td>date of the calculation (<code>YYYY-MM-DD</code>)</td>
+</tr>
+<tr class="even">
+<td><code>brdr_version</code></td>
+<td>brdr version used</td>
+</tr>
+<tr class="odd">
+<td><code>reference_source</code></td>
+<td>the <code>source</code> dict of the reference loader (e.g.&nbsp;<code>source_url</code>, <code>version_date</code>)</td>
+</tr>
+<tr class="even">
+<td><code>measure_type</code></td>
+<td><code>area</code>, <code>length</code> or <code>count</code> (see above)</td>
+</tr>
+<tr class="odd">
+<td><code>area</code>, <code>length</code>, <code>count</code></td>
+<td>size of the result geometry (rounded to 2 decimals)</td>
+</tr>
+<tr class="even">
+<td><code>full</code></td>
+<td>polygons: every overlapped reference feature is covered completely. Lines/points: the whole geometry lies on reference features (nothing in the open domain)</td>
+</tr>
+<tr class="odd">
+<td><code>reference_features</code></td>
+<td>per overlapped reference id: see below</td>
+</tr>
+<tr class="even">
+<td><code>reference_od</code></td>
+<td>the part outside the reference features (“open domain”), or <code>null</code> when there is none</td>
+</tr>
+<tr class="odd">
+<td><code>last_version_date</code></td>
+<td>most recent <code>version_date</code> of the overlapped reference features, when the reference data has one (GRB: <code>VERSDATUM</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Per reference feature (<code>reference_features[&lt;reference id&gt;]</code>):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>measure_type</code></td>
+<td>measure for this pair (see the table above)</td>
+</tr>
+<tr class="even">
+<td><code>area</code> / <code>length</code> / <code>count</code></td>
+<td>the overlap in that measure (<code>area</code> is always present; for a full polygon overlap it is the area of the reference feature)</td>
+</tr>
+<tr class="odd">
+<td><code>percentage</code></td>
+<td>overlap as a percentage, 100 when &gt; 99.99</td>
+</tr>
+<tr class="even">
+<td><code>full</code></td>
+<td><code>percentage</code> is 100</td>
+</tr>
+<tr class="odd">
+<td><code>de9im</code></td>
+<td>DE-9IM intersection matrix of the result and the reference feature</td>
+</tr>
+<tr class="even">
+<td><code>version_date</code></td>
+<td>version date of the reference feature, when available</td>
+</tr>
+</tbody>
+</table>
+<p>Reference features with an overlap below 0.01 % are left out.</p>
+<p><code>reference_od</code> holds <code>area</code> and, for lines and points, also the <code>length</code> or <code>count</code> outside the reference features. For polygons the open domain is first cleaned with a negative and positive buffer of the correction distance, so slivers along reference borders do not count.</p>
+<p><code>compare_to_reference(geometry, with_geom=True)</code> also adds the GeoJSON geometry of every overlap and of the open domain.</p>
+</section>
+<section id="the-brdr-metadata-brdr_metadata" class="level2">
+<h2 class="anchored" data-anchor-id="the-brdr-metadata-brdr_metadata">The brdr metadata (<code>brdr_metadata</code>)</h2>
+<p><code>brdr_metadata</code> describes the alignment with the <a href="https://www.w3.org/TR/vocab-ssn/">SOSA/SSN</a> vocabulary: the alignment is an <strong>actuation</strong> (an act that changed the geometry of a feature) and the overlaps are <strong>observations</strong> of the result.</p>
+<section id="identifiers" class="level3">
+<h3 class="anchored" data-anchor-id="identifiers">Identifiers</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Identifier</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>thematic feature</td>
+<td>its <code>brdr_id</code>: a new <code>urn:uuid</code> every time the data is loaded</td>
+</tr>
+<tr class="even">
+<td>reference geometry</td>
+<td>the <code>brdr_id</code> of the reference feature (new <code>urn:uuid</code> per load); its original id is in <code>derived_from.id</code></td>
+</tr>
+<tr class="odd">
+<td>result</td>
+<td><code>urn:uuid</code> derived from a hash of the result geometry (WKB): the same geometry always gets the same id</td>
+</tr>
+<tr class="even">
+<td>actuation, observation, sensor</td>
+<td>a new <code>urn:uuid</code> per result</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="actuation" class="level3">
+<h3 class="anchored" data-anchor-id="actuation">Actuation</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code>, <code>type</code></td>
+<td><code>urn:uuid:...</code>, <code>sosa:Actuation</code></td>
+</tr>
+<tr class="even">
+<td><code>sosa:hasFeatureOfInterest.id</code></td>
+<td>the thematic feature (its <code>brdr_id</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>changes</code></td>
+<td><code>geo:hasGeometry</code>: the actuation changed the geometry</td>
+</tr>
+<tr class="even">
+<td><code>result</code></td>
+<td>id of the result geometry</td>
+</tr>
+<tr class="odd">
+<td><code>result_time</code></td>
+<td>time of the calculation</td>
+</tr>
+<tr class="even">
+<td><code>procedure.id</code></td>
+<td>processor id (e.g.&nbsp;<code>2024:aligner2024a</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>procedure.implementedBy</code></td>
+<td>processor class (e.g.&nbsp;<code>AlignerGeometryProcessor</code>)</td>
+</tr>
+<tr class="even">
+<td><code>procedure.ssn:hasInput</code></td>
+<td>the inputs; now <code>brdr:relevant_distance</code> with its value (<code>xsd:decimal</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>reference_geometries</code></td>
+<td>every reference feature within 10 m of the input geometry (also ones the result does not overlap)</td>
+</tr>
+</tbody>
+</table>
+<p>Per reference geometry: <code>id</code> (its <code>brdr_id</code>), <code>type</code> (<code>geo:Polygon</code>, <code>geo:LineString</code>, …), <code>version_date</code> (the <code>version_date</code> of the reference source, e.g.&nbsp;the GRB download date) and <code>derived_from</code> (<code>id</code>: the original reference id, <code>type</code>: <code>geo:Feature</code>, <code>source</code>: the <code>source_url</code>).</p>
+</section>
+<section id="observations" class="level3">
+<h3 class="anchored" data-anchor-id="observations">Observations</h3>
+<p>Every observation has:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code>, <code>type</code></td>
+<td><code>urn:uuid:...</code>, <code>sosa:Observation</code></td>
+</tr>
+<tr class="even">
+<td><code>has_feature_of_interest</code></td>
+<td>a reference geometry (id from <code>reference_geometries</code>) or the result</td>
+</tr>
+<tr class="odd">
+<td><code>observed_property</code></td>
+<td>what is observed (table below)</td>
+</tr>
+<tr class="even">
+<td><code>result</code></td>
+<td><code>{"value": ..., "type": "float" \| "string" \| "boolean"}</code></td>
+</tr>
+<tr class="odd">
+<td><code>used_procedure</code></td>
+<td><code>brdr:observation_procedure_&lt;observed property&gt;</code></td>
+</tr>
+<tr class="even">
+<td><code>made_by_sensor</code></td>
+<td>one sensor id for all observations of a result</td>
+</tr>
+<tr class="odd">
+<td><code>result_time</code></td>
+<td>time of the calculation</td>
+</tr>
+<tr class="even">
+<td><code>used</code></td>
+<td>the result id (only on observations of a reference geometry)</td>
+</tr>
+</tbody>
+</table>
+<p>Observed properties of a <strong>reference geometry</strong> (one set per overlapped reference feature):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><code>observed_property</code></th>
+<th>Value</th>
+<th>Written for</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>brdr:de9im_intersection_matrix</code></td>
+<td>DE-9IM matrix (string)</td>
+<td>all types</td>
+</tr>
+<tr class="even">
+<td><code>brdr:area_overlap</code></td>
+<td>overlap area</td>
+<td>measure <code>area</code></td>
+</tr>
+<tr class="odd">
+<td><code>brdr:area_overlap_percentage</code></td>
+<td>percentage</td>
+<td>measure <code>area</code></td>
+</tr>
+<tr class="even">
+<td><code>brdr:length_overlap</code></td>
+<td>overlap length</td>
+<td>measure <code>length</code></td>
+</tr>
+<tr class="odd">
+<td><code>brdr:length_overlap_percentage</code></td>
+<td>percentage</td>
+<td>measure <code>length</code></td>
+</tr>
+<tr class="even">
+<td><code>brdr:count_overlap</code></td>
+<td>number of overlapping points</td>
+<td>measure <code>count</code></td>
+</tr>
+<tr class="odd">
+<td><code>brdr:count_overlap_percentage</code></td>
+<td>percentage</td>
+<td>measure <code>count</code></td>
+</tr>
+</tbody>
+</table>
+<p>Observed properties of the <strong>result</strong>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><code>observed_property</code></th>
+<th>Value</th>
+<th>Written for</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>brdr:area_overlap_full</code></td>
+<td><code>full</code> of the observation (boolean)</td>
+<td>all types (the name is kept for compatibility)</td>
+</tr>
+<tr class="even">
+<td><code>brdr:area</code></td>
+<td>area of the result</td>
+<td>measure <code>area</code></td>
+</tr>
+<tr class="odd">
+<td><code>brdr:length</code></td>
+<td>length of the result</td>
+<td>measure <code>length</code></td>
+</tr>
+<tr class="even">
+<td><code>brdr:count</code></td>
+<td>number of points</td>
+<td>measure <code>count</code></td>
+</tr>
+<tr class="odd">
+<td><code>brdr:area_open_domain</code></td>
+<td>area outside the reference features</td>
+<td>measure <code>area</code>, when there is an open domain</td>
+</tr>
+<tr class="even">
+<td><code>brdr:length_open_domain</code></td>
+<td>length outside the reference features</td>
+<td>measure <code>length</code>, idem</td>
+</tr>
+<tr class="odd">
+<td><code>brdr:count_open_domain</code></td>
+<td>points outside the reference features</td>
+<td>measure <code>count</code>, idem</td>
+</tr>
+</tbody>
+</table>
+<p>So a polygon gets <code>area_*</code> observations, a line <code>length_*</code> observations and a point or multipoint <code>count_*</code> observations; a polygon against a line reference gets <code>length_*</code> observations for that reference feature.</p>
+</section>
+<section id="example-polygon-shortened" class="level3">
+<h3 class="anchored" data-anchor-id="example-polygon-shortened">Example (polygon, shortened)</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"actuation"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"urn:uuid:2d30a595-..."</span><span class="fu">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"sosa:Actuation"</span><span class="fu">,</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"reference_geometries"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>      <span class="fu">{</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"urn:uuid:3930790d-..."</span><span class="fu">,</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"geo:Polygon"</span><span class="fu">,</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"version_date"</span><span class="fu">:</span> <span class="st">"2026-12-10"</span><span class="fu">,</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"derived_from"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"id"</span><span class="fu">:</span> <span class="st">"r1"</span><span class="fu">,</span> <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"geo:Feature"</span><span class="fu">,</span> <span class="dt">"source"</span><span class="fu">:</span> <span class="st">"https://..."</span><span class="fu">}</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>      <span class="fu">}</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    <span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"changes"</span><span class="fu">:</span> <span class="st">"geo:hasGeometry"</span><span class="fu">,</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"sosa:hasFeatureOfInterest"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"id"</span><span class="fu">:</span> <span class="st">"urn:uuid:a203f729-..."</span><span class="fu">},</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"result"</span><span class="fu">:</span> <span class="st">"urn:uuid:6bc94721-..."</span><span class="fu">,</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"result_time"</span><span class="fu">:</span> <span class="st">"2026-12-10T20:46:00"</span><span class="fu">,</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"procedure"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"2024:aligner2024a"</span><span class="fu">,</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"implementedBy"</span><span class="fu">:</span> <span class="st">"AlignerGeometryProcessor"</span><span class="fu">,</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"sosa:Procedure"</span><span class="fu">,</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"ssn:hasInput"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>        <span class="fu">{</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>          <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"brdr:relevant_distance"</span><span class="fu">,</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>          <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"ssn:Input"</span><span class="fu">,</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>          <span class="dt">"input_value"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"type"</span><span class="fu">:</span> <span class="st">"xsd:decimal"</span><span class="fu">,</span> <span class="dt">"value"</span><span class="fu">:</span> <span class="dv">1</span><span class="fu">}</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>        <span class="fu">}</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>      <span class="ot">]</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"observations"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"sosa:Observation"</span><span class="fu">,</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"urn:uuid:c5a99ce5-..."</span><span class="fu">,</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"has_feature_of_interest"</span><span class="fu">:</span> <span class="st">"urn:uuid:3930790d-..."</span><span class="fu">,</span></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"observed_property"</span><span class="fu">:</span> <span class="st">"brdr:area_overlap_percentage"</span><span class="fu">,</span></span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"result"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"value"</span><span class="fu">:</span> <span class="fl">80.56</span><span class="fu">,</span> <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"float"</span><span class="fu">},</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"used_procedure"</span><span class="fu">:</span> <span class="st">"brdr:observation_procedure_area_overlap_percentage"</span><span class="fu">,</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"used"</span><span class="fu">:</span> <span class="st">"urn:uuid:6bc94721-..."</span><span class="fu">,</span></span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"made_by_sensor"</span><span class="fu">:</span> <span class="st">"urn:uuid:abad2021-..."</span><span class="fu">,</span></span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"result_time"</span><span class="fu">:</span> <span class="st">"2026-12-10T20:46:00"</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span><span class="ot">,</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"sosa:Observation"</span><span class="fu">,</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"id"</span><span class="fu">:</span> <span class="st">"urn:uuid:..."</span><span class="fu">,</span></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"has_feature_of_interest"</span><span class="fu">:</span> <span class="st">"urn:uuid:6bc94721-..."</span><span class="fu">,</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"observed_property"</span><span class="fu">:</span> <span class="st">"brdr:area"</span><span class="fu">,</span></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"result"</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">"value"</span><span class="fu">:</span> <span class="fl">69.44</span><span class="fu">,</span> <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"float"</span><span class="fu">},</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"used_procedure"</span><span class="fu">:</span> <span class="st">"brdr:observation_procedure_area"</span><span class="fu">,</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"made_by_sensor"</span><span class="fu">:</span> <span class="st">"urn:uuid:abad2021-..."</span><span class="fu">,</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"result_time"</span><span class="fu">:</span> <span class="st">"2026-12-10T20:46:00"</span></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+</section>
+<section id="reading-it-back" class="level2">
+<h2 class="anchored" data-anchor-id="reading-it-back">Reading it back</h2>
+<p><code>evaluate(..., metadata_field="brdr_metadata")</code> reads the stored description of each thematic feature from that property and compares it with the observation of each prediction (see <a href="./prediction-and-evaluation.html">Predict &amp; Evaluate</a>). The property may hold:</p>
+<ul>
+<li>a brdr observation (the content of <code>brdr_observations</code>),</li>
+<li>brdr metadata (<code>{"actuation": ..., "observations": [...]}</code>), or</li>
+<li>either of them as a JSON string.</li>
+</ul>
+<p>Metadata is translated back to a brdr observation with <code>brdr.metadata.reverse_metadata_observations_to_brdr_observation(metadata)</code>. The reference ids are taken from <code>derived_from.id</code>. What comes back: per reference feature the overlap in its own measure, the percentage, <code>full</code> and the DE-9IM matrix; for the feature <code>full</code>, <code>measure_type</code>, its size in its own measure and the open domain. Sizes in another measure (e.g.&nbsp;the length of a polygon) are not part of the metadata and come back as <code>None</code>.</p>
+<p><code>update_featurecollection_to_actual_grb(..., base_metadata_field=...)</code> uses the same property: it evaluates the features against the current GRB, and uses the <code>last_version_date</code> of a stored brdr observation to only check the features near GRB changes since then.</p>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+
+
+
+
+<footer class="footer"><div class="nav-footer"><div class="nav-footer-center"><div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/metadata-guide.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div></div></footer></body></html>

@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -74,6 +109,9 @@ ul.task-list li input[type="checkbox"] {
     "search-label": "Search"
   }
 }</script>
+<script src="site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
 
 
 </head>
@@ -114,6 +152,10 @@ ul.task-list li input[type="checkbox"] {
   <li class="nav-item">
     <a class="nav-link" href="./prediction-and-evaluation.html"> 
 <span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
@@ -170,9 +212,17 @@ ul.task-list li input[type="checkbox"] {
   <ul>
   <li><a href="#processor-guide" id="toc-processor-guide" class="nav-link active" data-scroll-target="#processor-guide">Processor Guide</a>
   <ul class="collapse">
-  <li><a href="#summary-table" id="toc-summary-table" class="nav-link" data-scroll-target="#summary-table">Summary table</a></li>
-  <li><a href="#practical-recommendation" id="toc-practical-recommendation" class="nav-link" data-scroll-target="#practical-recommendation">Practical recommendation</a></li>
+  <li><a href="#short-version" id="toc-short-version" class="nav-link" data-scroll-target="#short-version">Short version</a></li>
+  <li><a href="#overview" id="toc-overview" class="nav-link" data-scroll-target="#overview">Overview</a></li>
+  <li><a href="#alignergeometryprocessor-default" id="toc-alignergeometryprocessor-default" class="nav-link" data-scroll-target="#alignergeometryprocessor-default">AlignerGeometryProcessor (default)</a></li>
+  <li><a href="#dieussaertgeometryprocessor" id="toc-dieussaertgeometryprocessor" class="nav-link" data-scroll-target="#dieussaertgeometryprocessor">DieussaertGeometryProcessor</a></li>
+  <li><a href="#networkgeometryprocessor" id="toc-networkgeometryprocessor" class="nav-link" data-scroll-target="#networkgeometryprocessor">NetworkGeometryProcessor</a></li>
+  <li><a href="#directednetworkgeometryprocessor" id="toc-directednetworkgeometryprocessor" class="nav-link" data-scroll-target="#directednetworkgeometryprocessor">DirectedNetworkGeometryProcessor</a></li>
+  <li><a href="#snapgeometryprocessor" id="toc-snapgeometryprocessor" class="nav-link" data-scroll-target="#snapgeometryprocessor">SnapGeometryProcessor</a></li>
+  <li><a href="#anchorgeometryprocessor" id="toc-anchorgeometryprocessor" class="nav-link" data-scroll-target="#anchorgeometryprocessor">AnchorGeometryProcessor</a></li>
+  <li><a href="#topologyprocessor-experimental" id="toc-topologyprocessor-experimental" class="nav-link" data-scroll-target="#topologyprocessor-experimental">TopologyProcessor (experimental)</a></li>
   <li><a href="#directed-routing-behavior" id="toc-directed-routing-behavior" class="nav-link" data-scroll-target="#directed-routing-behavior">Directed routing behavior</a></li>
+  <li><a href="#tips-for-choosing" id="toc-tips-for-choosing" class="nav-link" data-scroll-target="#tips-for-choosing">Tips for choosing</a></li>
   <li><a href="#note-on-descriptor" id="toc-note-on-descriptor" class="nav-link" data-scroll-target="#note-on-descriptor">Note on Descriptor</a></li>
   <li><a href="#related" id="toc-related" class="nav-link" data-scroll-target="#related">Related</a></li>
   </ul></li>
@@ -187,9 +237,91 @@ ul.task-list li input[type="checkbox"] {
 
 <section id="processor-guide" class="level1">
 <h1>Processor Guide</h1>
-<p>Use this guide to choose the right processor for your use case.</p>
-<section id="summary-table" class="level2">
-<h2 class="anchored" data-anchor-id="summary-table">Summary table</h2>
+<p>A <em>processor</em> is the algorithm that moves a thematic geometry onto the reference borders for one relevant distance. All processors share the same input (thematic data, reference data, relevant distance, <code>ProcessorConfig</code>) and the same output (a <code>ProcessResult</code> with the aligned geometry, the differences and, through the descriptor, observations and metadata). They differ in <em>how</em> they decide where the new border goes.</p>
+<p>This guide explains what each processor does, when it is the better choice, how fast it is and what can go wrong.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.configs <span class="im">import</span> ProcessorConfig</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.processor <span class="im">import</span> NetworkGeometryProcessor</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>aligner <span class="op">=</span> Aligner(processor<span class="op">=</span>NetworkGeometryProcessor(ProcessorConfig()))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="short-version" class="level2">
+<h2 class="anchored" data-anchor-id="short-version">Short version</h2>
+<p>Start with the default <code>AlignerGeometryProcessor</code>. It picks the best processor for each geometry: Dieussaert for polygons, Network for lines and points. Choose another processor only for a specific reason:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>You want…</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>The best general result, any geometry type</td>
+<td><code>AlignerGeometryProcessor</code> (default)</td>
+</tr>
+<tr class="even">
+<td>Parcels or other polygons on a polygon reference (cadastre, GRB), fast</td>
+<td><code>DieussaertGeometryProcessor</code></td>
+</tr>
+<tr class="odd">
+<td>Lines or points, or polygons on a <em>line</em> reference (roads, waterways, boundaries as lines)</td>
+<td><code>NetworkGeometryProcessor</code></td>
+</tr>
+<tr class="even">
+<td>Small or narrow polygons (a few metres wide) that cover only part of a reference polygon</td>
+<td><code>NetworkGeometryProcessor</code> (see its section)</td>
+</tr>
+<tr class="odd">
+<td>The same, but the reference has one-way streets that must be respected</td>
+<td><code>DirectedNetworkGeometryProcessor</code></td>
+</tr>
+<tr class="even">
+<td>Long lines (routes, trails, roads) that must follow the reference network but keep their own course and turns</td>
+<td><code>AnchorGeometryProcessor</code> (or <code>DirectedAnchorGeometryProcessor</code>)</td>
+</tr>
+<tr class="odd">
+<td>Every thematic vertex pulled onto the nearest reference vertex or edge, predictably</td>
+<td><code>SnapGeometryProcessor</code></td>
+</tr>
+<tr class="even">
+<td>Neighbouring thematic polygons that must keep sharing exactly the same border (no gaps, no overlaps)</td>
+<td><code>TopologyProcessor</code> (experimental)</td>
+</tr>
+</tbody>
+</table>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">graph TD
+    Start[What is the thematic geometry?] --&gt; Poly{Polygon?}
+    Poly -- Yes --&gt; Shared{Must neighbours keep&lt;br/&gt;identical shared borders?}
+    Shared -- Yes --&gt; Topo[TopologyProcessor]
+    Shared -- No --&gt; RefPoly{Reference is polygons?}
+    RefPoly -- Yes --&gt; Dies[Default / Dieussaert]
+    RefPoly -- No, lines --&gt; Net[Network]
+    Poly -- No: line or point --&gt; Long{Long line that must keep&lt;br/&gt;its own course?}
+    Long -- Yes --&gt; Anchor[Anchor]
+    Long -- No --&gt; NetL[Default / Network]
+    Net --&gt; Dir{One-way constraints?}
+    NetL --&gt; Dir
+    Anchor --&gt; Dir
+    Dir -- Yes --&gt; Directed[Directed variant]
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+</section>
+<section id="overview" class="level2">
+<h2 class="anchored" data-anchor-id="overview">Overview</h2>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 20%">
@@ -201,82 +333,199 @@ ul.task-list li input[type="checkbox"] {
 <thead>
 <tr class="header">
 <th>Processor</th>
-<th>Best for</th>
-<th>Speed</th>
-<th>Geometry scope</th>
-<th>Notes</th>
+<th>Thematic input</th>
+<th>Reference</th>
+<th>Core idea</th>
+<th>Relative speed*</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td><code>AlignerGeometryProcessor</code> (default)</td>
-<td>General use</td>
-<td>Medium</td>
-<td>Auto-selects by context</td>
-<td>Recommended default entrypoint</td>
+<td>polygon, line, point</td>
+<td>polygon or line</td>
+<td>Delegates: Dieussaert for polygons, Network otherwise</td>
+<td>as the processor it delegates to</td>
 </tr>
 <tr class="even">
 <td><code>DieussaertGeometryProcessor</code></td>
-<td>Polygon-to-polygon alignment</td>
-<td>Fast</td>
-<td>Polygon/MultiPolygon focused</td>
-<td>Usually best first choice for parcel-like workflows</td>
+<td>polygon only</td>
+<td>polygon only</td>
+<td>Area overlay: keep or drop each reference polygon by overlap</td>
+<td>★★★★★ fastest (1×)</td>
 </tr>
 <tr class="odd">
 <td><code>NetworkGeometryProcessor</code></td>
-<td>Generic point/line/polygon network behavior</td>
-<td>Slower</td>
-<td>Broadest support</td>
-<td>Use when network-like behavior is required; supports OD strategy behavior for polygon-reference coverage</td>
+<td>polygon, line, point</td>
+<td>polygon or line</td>
+<td>Shortest path over a graph of the reference borders</td>
+<td>★★★ (~2–3×)</td>
 </tr>
 <tr class="even">
 <td><code>DirectedNetworkGeometryProcessor</code></td>
-<td>Network behavior with one-way constraints</td>
-<td>Slower</td>
-<td>Broadest support</td>
-<td>Forces directed routing (<code>network_use_directed_graph=True</code>); no synthetic component fallback in directed no-path cases</td>
+<td>polygon, line, point</td>
+<td>polygon or line, with one-way attribute</td>
+<td>As Network, on a directed graph</td>
+<td>★★½ (~2–4×)</td>
 </tr>
 <tr class="odd">
-<td><code>AnchorGeometryProcessor</code></td>
-<td>Line workflows where route should follow thematic anchor points</td>
-<td>Slower</td>
-<td>Point/Line (+ polygon via delegation)</td>
-<td>Anchor-guided routing: start/end + angle anchors + periodic anchors; supports directed/one-way parameters; can route over the wider nearby reference network after a local anchor match</td>
-</tr>
-<tr class="even">
-<td><code>DirectedAnchorGeometryProcessor</code></td>
-<td>Anchor-guided lines with one-way constraints</td>
-<td>Slower</td>
-<td>Point/Line (+ polygon via delegation)</td>
-<td>Thin wrapper over Anchor processor with directed mode forced</td>
-</tr>
-<tr class="odd">
-<td><code>TopologyProcessor</code></td>
-<td>Shared-boundary consistency between neighboring features</td>
-<td>Slower</td>
-<td>Topology-aware arc workflow</td>
-<td>Experimental and specialized</td>
-</tr>
-<tr class="even">
 <td><code>SnapGeometryProcessor</code></td>
-<td>Direct vertex/edge snapping behavior</td>
-<td>Case-dependent</td>
-<td>Depends on snap strategy</td>
-<td>Good for explicit snap-driven workflows; OD strategy effects are relevant with polygon-reference coverage</td>
+<td>polygon, line, point</td>
+<td>polygon or line</td>
+<td>Pull (densified) vertices to nearby reference vertices/edges</td>
+<td>★★★ (~2–4×, grows with border length)</td>
+</tr>
+<tr class="even">
+<td><code>AnchorGeometryProcessor</code></td>
+<td>line, point (polygons → Network)</td>
+<td>polygon or line</td>
+<td>Match anchor points, route between them over the reference network</td>
+<td>★★★ for lines (~2–3×)</td>
+</tr>
+<tr class="odd">
+<td><code>DirectedAnchorGeometryProcessor</code></td>
+<td>line, point (polygons → Network)</td>
+<td>as Anchor, with one-way attribute</td>
+<td>As Anchor, on a directed graph</td>
+<td>★★½</td>
+</tr>
+<tr class="even">
+<td><code>TopologyProcessor</code></td>
+<td>polygon, line (no points)</td>
+<td>polygon or line</td>
+<td>Split the thematic layer in shared arcs, align each arc once with Network</td>
+<td>★ slowest (~10–20×)</td>
 </tr>
 </tbody>
 </table>
+<p>* Indicative CPU time relative to Dieussaert for polygon parcels (Leuven test data and <code>examples/input/dossiers.geojson</code>, relevant distances 0.5–3 m). Real numbers depend strongly on the data: the number of vertices, the density of the reference and the relevant distance. A larger relevant distance makes every processor slower, the network-based ones more than Dieussaert.</p>
 </section>
-<section id="practical-recommendation" class="level2">
-<h2 class="anchored" data-anchor-id="practical-recommendation">Practical recommendation</h2>
+<section id="alignergeometryprocessor-default" class="level2">
+<h2 class="anchored" data-anchor-id="alignergeometryprocessor-default">AlignerGeometryProcessor (default)</h2>
+<p><strong>How it works.</strong> A dispatcher, not an algorithm of its own:</p>
+<ul>
+<li>relevant distance 0 → the input is returned unchanged;</li>
+<li>polygon or multipolygon → <code>DieussaertGeometryProcessor</code>; if that fails (for example because the reference contains no polygons) it falls back to <code>NetworkGeometryProcessor</code>;</li>
+<li>line or point → <code>NetworkGeometryProcessor</code>;</li>
+<li><code>GeometryCollection</code> → error.</li>
+</ul>
+<p><strong>Use it when</strong> you are not sure, when the thematic layer mixes geometry types, or when the same workflow has to handle both polygon and line references.</p>
+<p><strong>Pros.</strong> Always picks the fastest suitable algorithm; robust fallback. <strong>Cons.</strong> You do not choose the algorithm yourself: if you want, for example, Network behaviour for polygons on a polygon reference, choose <code>NetworkGeometryProcessor</code> explicitly.</p>
+</section>
+<section id="dieussaertgeometryprocessor" class="level2">
+<h2 class="anchored" data-anchor-id="dieussaertgeometryprocessor">DieussaertGeometryProcessor</h2>
+<p><strong>How it works.</strong> An <em>area-based</em> algorithm. For every reference polygon near the thematic polygon it computes the overlap and decides:</p>
+<ul>
+<li>overlap ≥ <code>threshold_inclusion_percentage</code> → the whole reference polygon is included;</li>
+<li>overlap &lt; <code>threshold_exclusion_percentage</code> or smaller than <code>threshold_exclusion_area</code> → excluded;</li>
+<li>in between → the <em>relevant</em> parts are determined with a negative buffer of half the relevant distance: a part of the overlap (or of the remainder) that survives that buffer is “relevant” and is kept (or removed); thin strips narrower than the relevant distance are treated as noise. When nothing is clearly relevant, <code>threshold_overlap_percentage</code> decides.</li>
+</ul>
+<p>The kept parts are merged, smoothed and cleaned (<code>correction_distance</code>). Parts of the thematic polygon outside every reference polygon (the <em>open domain</em>, e.g.&nbsp;roads or water not in the cadastre) are handled by <code>od_strategy</code>.</p>
+<p><strong>Best for.</strong> Parcels, buildings, zones and plans on a polygon reference that covers the area (cadastral parcels, GRB parcels or buildings). This is the workhorse for parcel-like data.</p>
+<p><strong>Speed.</strong> Fastest of all processors; the cost grows mostly with the number of reference polygons near the feature. For a series of relevant distances (<code>predict</code>/<code>evaluate</code>) it computes the result once per stretch of distances where every reference decision stays the same and reuses it (<code>AlignerConfig.reuse_equal_results</code>).</p>
+<p><strong>Pros.</strong></p>
+<ul>
+<li>Result consists of (parts of) real reference polygons: the borders are exactly the reference borders, no new vertices are invented.</li>
+<li>Clear, tunable decision rules (the thresholds) per reference polygon.</li>
+<li>Good open-domain handling (<code>od_strategy</code>).</li>
+<li>Stable over a range of relevant distances, which works well with <code>predict</code> and <code>evaluate</code>.</li>
+</ul>
+<p><strong>Cons and risks.</strong></p>
+<ul>
+<li>Polygons only: a line or point gives no result, and a reference without polygons is an error. Use the default processor to get Network for those automatically.</li>
+<li>Decides per reference polygon: when a thematic border runs through the middle of a large reference polygon (e.g.&nbsp;a zone that cuts a parcel in two), only the area rules decide; the result can then jump between “whole parcel” and “no parcel” between relevant distances.</li>
+<li>In the open domain the border is reconstructed (snapped), so it is less exact than on reference polygons.</li>
+</ul>
+<p><strong>Works less well</strong> with a sparse reference (gaps between polygons), with reference polygons much larger than the thematic features, or when the reference only consists of lines. Small or narrow polygons (a few metres wide) that cover only part of a reference polygon are the weak spot: the decision per reference polygon then easily becomes “the whole parcel” or “nothing” (see the comparison under the NetworkGeometryProcessor).</p>
+<p><strong>Key parameters:</strong> <code>threshold_overlap_percentage</code>, <code>threshold_inclusion_percentage</code>, <code>threshold_exclusion_percentage</code>, <code>threshold_exclusion_area</code>, <code>od_strategy</code>, <code>partial_snapping</code>.</p>
+</section>
+<section id="networkgeometryprocessor" class="level2">
+<h2 class="anchored" data-anchor-id="networkgeometryprocessor">NetworkGeometryProcessor</h2>
+<p><strong>How it works.</strong> A <em>line-based</em> algorithm:</p>
 <ol type="1">
-<li>Start with <code>AlignerGeometryProcessor</code> (default).</li>
-<li>If your scenario is polygon-to-polygon and speed matters, prefer <code>DieussaertGeometryProcessor</code>.</li>
-<li>Switch to <code>NetworkGeometryProcessor</code> when mixed geometry types or network behavior are required.</li>
-<li>Use <code>AnchorGeometryProcessor</code> when you need anchor-driven line routing (preserving thematic turning structure).</li>
-<li>Use <code>DirectedNetworkGeometryProcessor</code> or <code>DirectedAnchorGeometryProcessor</code> when one-way/directionality is a hard requirement.</li>
-<li>Use <code>TopologyProcessor</code> only when preserving shared topology across thematic features is a strict requirement.</li>
+<li>The reference borders near the feature (polygon boundaries and lines, within <code>relevant_distance × buffer_multiplication_factor</code>) are noded into a graph: edges are border segments, nodes are vertices and crossings.</li>
+<li>Polygons are split into their rings; lines and points are taken as they are. Thematic vertices near the reference are projected onto it as extra nodes.</li>
+<li>For every thematic line or ring the best path through the graph is searched (shortest path between its start and end, or the best cycle for a ring). Parts farther than the relevant distance from any reference border keep their original course.</li>
+<li>Rings are rebuilt into polygons; the open domain is handled by <code>od_strategy</code> when the reference contains polygons.</li>
 </ol>
+<p><strong>Best for.</strong> Lines (roads, waterways, cables, boundaries), points, and polygons on a <em>line</em> reference (e.g.&nbsp;municipal or parcel borders delivered as lines, road centrelines). Also the fallback of the default processor.</p>
+<p>For polygons on a polygon reference it is worth trying for <strong>small or narrow objects</strong> that cover only part of a reference polygon (e.g.&nbsp;small heritage objects or strips a few metres wide): it follows the borders themselves, where Dieussaert decides per reference polygon. In a test with the 451 dossiers of <code>examples/input/dossiers.geojson</code>, each shifted 0.3–1.5 m off the GRB parcels it was drawn on, both processors found the original back equally often (89–93 % with the best prediction, irregular or compact shapes alike). Network did clearly better on a few small, narrow dossiers (30–110 m², about 5 m wide: e.g.&nbsp;32 % → 0.02 % area error), Dieussaert found a prediction for 5 more dossiers. Irregular shapes as such are no reason to switch.</p>
+<p><strong>Speed.</strong> Medium: about 2–3× Dieussaert for polygons. Most of the time goes to building the graph and searching paths, which grows with the number of reference lines within the relevant distance.</p>
+<p><strong>Pros.</strong></p>
+<ul>
+<li>Works for every geometry type and with polygon <em>or</em> line references.</li>
+<li>The result follows reference borders segment by segment, also where a border is not the edge of a whole reference polygon.</li>
+<li>Lines stay connected and keep their start and end.</li>
+</ul>
+<p><strong>Cons and risks.</strong></p>
+<ul>
+<li>A shortest path can take a <em>shortcut</em> over another reference line that is also within the relevant distance (for example a parallel border or a short connecting segment), especially with a large relevant distance.</li>
+<li>Polygons are rebuilt from rings: with very irregular or self-touching shapes the rebuilt polygon can differ more than with Dieussaert.</li>
+<li>Slower than Dieussaert for parcel data, without a better result there.</li>
+</ul>
+<p><strong>Works less well</strong> with dense references where many parallel lines lie within the relevant distance, and with very large relevant distances.</p>
+<p><strong>Key parameters:</strong> <code>buffer_multiplication_factor</code>, <code>od_strategy</code>, <code>network_graph_backend</code> (<code>rustworkx</code> is used when installed and is much faster than <code>networkx</code>, with the same results).</p>
+</section>
+<section id="directednetworkgeometryprocessor" class="level2">
+<h2 class="anchored" data-anchor-id="directednetworkgeometryprocessor">DirectedNetworkGeometryProcessor</h2>
+<p><strong>How it works.</strong> Exactly <code>NetworkGeometryProcessor</code>, but the graph is directed (<code>network_use_directed_graph=True</code>): reference lines marked as one-way (attribute <code>network_oneway_field</code>) can only be followed in their direction. See <a href="#directed-routing-behavior">Directed routing behavior</a>.</p>
+<p><strong>Best for.</strong> Routes over a road network with one-way streets, flow lines over a river or sewer network: wherever travelling against the direction of a reference line would give a wrong result.</p>
+<p><strong>Speed.</strong> Somewhat slower than Network (larger graph, direction lookups).</p>
+<p><strong>Pros.</strong> Respects the direction of the reference; never invents a reverse path to get around a one-way restriction. <strong>Cons and risks.</strong> When no valid directed path exists the original part is kept, so a wrong or missing one-way attribute leads to unaligned stretches. Without one-way attributes on the reference it gives the same result as Network, only slower.</p>
+</section>
+<section id="snapgeometryprocessor" class="level2">
+<h2 class="anchored" data-anchor-id="snapgeometryprocessor">SnapGeometryProcessor</h2>
+<p><strong>How it works.</strong> A <em>vertex-based</em> algorithm. The thematic borders are first densified (segments of at most <code>snap_max_segment_length</code> metres). Each vertex within the relevant distance of the reference is moved to a reference vertex or onto a reference edge, following <code>snap_strategy</code>:</p>
+<ul>
+<li><code>PREFER_VERTICES</code> (default): a reference vertex when one is within reach, otherwise the nearest point on an edge;</li>
+<li><code>ONLY_VERTICES</code>: only reference vertices;</li>
+<li><code>PREFER_ENDS_AND_ANGLES</code>: first line ends, then sharp corners (<code>angle_threshold_degrees</code>), then other vertices;</li>
+<li><code>NO_PREFERENCE</code>: simply the nearest point.</li>
+</ul>
+<p>Between two snapped vertices the result follows the reference border, so the reference shape is copied where the thematic border runs along it. Vertices out of reach keep their position.</p>
+<p><strong>Best for.</strong> Cases where you want a predictable, local “pull onto the reference” behaviour, data that already lies close to the reference (digitisation noise, small shifts after a reprojection), and explicit snapping rules (vertices only, corners first).</p>
+<p><strong>Speed.</strong> Medium; it grows with the <em>length</em> of the borders (number of densified vertices) and the number of reference vertices. Long borders with a small <code>snap_max_segment_length</code> are the slowest case.</p>
+<p><strong>Pros.</strong></p>
+<ul>
+<li>Local and easy to explain: every vertex moves at most the relevant distance.</li>
+<li>Fine control through <code>snap_strategy</code> and <code>snap_max_segment_length</code>.</li>
+<li>Works for all geometry types and both reference types.</li>
+</ul>
+<p><strong>Cons and risks.</strong></p>
+<ul>
+<li>No global view: two neighbouring vertices can snap to different reference borders, giving spikes, zigzags or a self-intersection (cleaned afterwards, but the shape can still be odd).</li>
+<li>The result depends on the densification: a large <code>snap_max_segment_length</code> can skip short reference details, a small one makes it slower.</li>
+</ul>
+<p><strong>Works less well</strong> with large relevant distances (more vertices reach the “wrong” border) and where the thematic border deviates much from the reference.</p>
+<p><strong>Key parameters:</strong> <code>snap_strategy</code>, <code>snap_max_segment_length</code>, <code>angle_threshold_degrees</code>, <code>od_strategy</code>.</p>
+</section>
+<section id="anchorgeometryprocessor" class="level2">
+<h2 class="anchored" data-anchor-id="anchorgeometryprocessor">AnchorGeometryProcessor</h2>
+<p><strong>How it works.</strong> A routing algorithm for lines that keeps the course of the thematic line:</p>
+<ol type="1">
+<li><em>Anchors</em> are chosen on the thematic line: start and end point, sharp turns (angle ≤ <code>angle_threshold_degrees</code>) and extra points at most <code>max_anchor_distance</code> apart on long straight stretches.</li>
+<li>Each anchor is matched to the reference within the relevant distance.</li>
+<li>Between consecutive anchors the best path is searched over the reference network (also somewhat beyond the relevant distance), within a corridor around the thematic line.</li>
+<li>Anchors without a match keep their original position and stay in the route.</li>
+</ol>
+<p>Polygons are passed to <code>NetworkGeometryProcessor</code>.</p>
+<p><strong>Best for.</strong> Long lines that must follow a reference network: walking and cycling routes, roads, waterways, pipelines. The anchors stop the route from taking a shortcut that Network would take on a long line.</p>
+<p><strong>Speed.</strong> Similar to Network for lines; long lines with many anchors cost more, but each path search is local (corridor).</p>
+<p><strong>Pros.</strong> Keeps the order and turns of the thematic route; robust on long lines; can route over network parts slightly farther than the relevant distance once the anchors match. <strong>Cons and risks.</strong> A wrongly matched anchor (e.g.&nbsp;at a crossing of two reference lines) forces a detour through that point; unmatched anchors leave original vertices in the result. For short lines and polygons it brings nothing over Network.</p>
+<p><strong>Key parameters:</strong> <code>angle_threshold_degrees</code>, <code>max_anchor_distance</code>, plus the directed parameters for <code>DirectedAnchorGeometryProcessor</code> (Anchor with <code>network_use_directed_graph=True</code>).</p>
+</section>
+<section id="topologyprocessor-experimental" class="level2">
+<h2 class="anchored" data-anchor-id="topologyprocessor-experimental">TopologyProcessor (experimental)</h2>
+<p><strong>How it works.</strong> Instead of aligning each feature on its own, the complete thematic layer is first converted into a topology: every border shared by two neighbours becomes one <em>arc</em>. Each arc is aligned once with <code>NetworkGeometryProcessor</code>, and the features are rebuilt from their aligned arcs. Shared borders are therefore moved identically for both neighbours.</p>
+<p><strong>Best for.</strong> A thematic layer that is itself a coverage (adjacent zones, plots or plans) where gaps and overlaps between neighbours are unacceptable after alignment.</p>
+<p><strong>Speed.</strong> By far the slowest (~10–20× Dieussaert): the topology of the whole layer is built, and every arc goes through the Network processor.</p>
+<p><strong>Pros.</strong> Keeps neighbours consistent: no new gaps or overlaps along shared borders. <strong>Cons and risks.</strong></p>
+<ul>
+<li>Experimental: test the result on your data.</li>
+<li>Needs the whole thematic layer (the topology is built from all features); points are not supported.</li>
+<li>Inherits the risks of Network (shortcuts) per arc, and an arc that cannot be aligned keeps its original course.</li>
+<li>Much slower; less suited for <code>predict</code>/<code>evaluate</code> over many relevant distances on large layers.</li>
+</ul>
 </section>
 <section id="directed-routing-behavior" class="level2">
 <h2 class="anchored" data-anchor-id="directed-routing-behavior">Directed routing behavior</h2>
@@ -296,14 +545,26 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 </ul>
 </section>
+<section id="tips-for-choosing" class="level2">
+<h2 class="anchored" data-anchor-id="tips-for-choosing">Tips for choosing</h2>
+<ul>
+<li><strong>Compare on a sample.</strong> Run two processors with <code>predict</code> on a few representative features and compare the results visually; the best processor is data-dependent.</li>
+<li><strong>Relevant distance matters more than the processor.</strong> A too large relevant distance gives wrong results with every processor; use <code>predict</code> to find the stable distances.</li>
+<li><strong>Speed.</strong> For large polygon datasets on a polygon reference, Dieussaert (or the default) is clearly the fastest. Use the network-based processors where their behaviour is needed, and install <code>rustworkx</code> for them.</li>
+<li><strong>Open domain.</strong> For Dieussaert, Network and Snap, parts outside the polygonal reference are controlled by <code>od_strategy</code> (see the <a href="./parameter-cookbook.html">Parameter Guide</a>).</li>
+</ul>
+</section>
 <section id="note-on-descriptor" class="level2">
 <h2 class="anchored" data-anchor-id="note-on-descriptor">Note on Descriptor</h2>
-<p>Besides processor selection, <code>Aligner</code> also has a descriptor strategy. The default <code>AlignerDescriptor</code> builds the <code>observations</code> and <code>metadata</code> output fields for each <code>ProcessResult</code>. This is independent from processor selection and can be replaced separately.</p>
+<p>Besides processor selection, <code>Aligner</code> also has a descriptor strategy. The default <code>AlignerDescriptor</code> builds the <code>observations</code> and <code>metadata</code> output fields for each <code>ProcessResult</code> (see <a href="./metadata-guide.html">Observations &amp; Metadata</a>). This is independent from processor selection and can be replaced separately.</p>
 </section>
 <section id="related" class="level2">
 <h2 class="anchored" data-anchor-id="related">Related</h2>
 <ul>
 <li><a href="./parameter-cookbook.html">Parameter Guide</a></li>
+<li><a href="./examples/example_networkgeometryprocessor.html">Network processor example</a></li>
+<li><a href="./examples/example_opendomain_network_polygon_reference.html">Open domain with Network</a></li>
+<li><a href="./examples/example_opendomain_snap_polygon_reference.html">Open domain with Snap</a></li>
 <li><a href="./qa.html">Q&amp;A</a></li>
 </ul>
 

@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -239,7 +243,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    include_geometry<span class="op">=</span><span class="va">True</span>,</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    include_metadata<span class="op">=</span><span class="va">True</span>,</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><code>crs=...</code> is only accepted for <code>format="gdf"</code> and reprojects the returned GeoDataFrame on explicit request; files are always written in the CRS of the Aligner (brdr never reprojects during alignment). All exports take <code>include_metadata</code>; <code>to_gdf</code> also accepts the older name <code>add_metadata</code> (default <code>False</code> there).</p>
+<p><code>crs=...</code> is only accepted for <code>format="gdf"</code> and reprojects the returned GeoDataFrame on explicit request; files are always written in the CRS of the Aligner (brdr never reprojects during alignment). All exports take <code>include_metadata</code>; <code>to_gdf</code> also accepts the older name <code>add_metadata</code> (default <code>False</code> there). What <code>brdr_observations</code> and <code>brdr_metadata</code> contain is described in <a href="./metadata-guide.html">Observations &amp; Metadata</a>.</p>
 <p>Parquet export needs the optional <code>pyarrow</code> dependency: <code>pip install brdr[parquet]</code>.</p>
 <p>For <code>AlignerFeatureCollection</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>collection.export(</span>

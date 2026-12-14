@@ -151,6 +151,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">Predict &amp; Evaluate</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
   </li>  
@@ -361,6 +365,7 @@ relevant_distance= 2.5  prediction_score=37.5</code></pre>
 </tbody>
 </table>
 <p>In a batch/QA pipeline: auto-accept the first three families, queue everything else for a human to look at. Never silently accept a <code>TO_CHECK_*</code> result.</p>
+<p>The <code>EQUALITY_BY_ID...</code> labels compare a prediction with the description stored with the feature (<code>metadata_field</code>, default <code>brdr_metadata</code>): which reference features it covered and how much. What that description holds is explained in <a href="./metadata-guide.html">Observations &amp; Metadata</a>.</p>
 </section>
 </section>
 <section id="which-one-do-i-call-process-predict-or-evaluate" class="level2">
