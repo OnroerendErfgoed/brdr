@@ -25,7 +25,8 @@ result.export(
 GeoDataFrame on explicit request; files are always written in the CRS of the
 Aligner (brdr never reprojects during alignment). All exports take
 `include_metadata`; `to_gdf` also accepts the older name `add_metadata`
-(default `False` there).
+(default `False` there). What `brdr_observations` and `brdr_metadata` contain
+is described in [Observations & Metadata](metadata-guide.qmd).
 
 Parquet export needs the optional `pyarrow` dependency:
 `pip install brdr[parquet]`.

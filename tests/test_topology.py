@@ -214,6 +214,25 @@ class TestTopology(unittest.TestCase):
                     1.0,
                 )
 
+    def test_dissolve_topo_keeps_original_arc_for_empty_result(self):
+        # An arc that is processed to an empty geometry (seen on real data as
+        # an empty GeometryCollection) falls back to the original arc instead
+        # of failing on .coords.
+        from shapely import GeometryCollection
+
+        aligner = Aligner(crs="EPSG:31370")
+        poly = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
+        aligner.load_thematic_data(DictLoader({"a": poly}))
+        thematic_geometries_to_process, topo = _generate_topo(aligner.thematic_data)
+        process_results = {
+            arc_id: {1.0: {"result": GeometryCollection()}}
+            for arc_id in thematic_geometries_to_process
+        }
+        result = _dissolve_topo(
+            "a", process_results, poly, thematic_geometries_to_process, topo, 1.0
+        )
+        self.assertTrue(safe_equals(result["result"], poly))
+
     def test_topology_arc_cache_invalidates_on_config_change(self):
         processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
         aligner = Aligner(crs="EPSG:31370")
@@ -298,7 +317,9 @@ class TestTopology(unittest.TestCase):
         expected_outside = safe_difference(thematic_geom, scope)
 
         assert not result.is_empty
-        assert safe_equals(outside, expected_outside)
+        # Unchanged up to numerical noise: the seam is cleaned with buffers
+        # (as in the post-processing), which recomputes the coordinates.
+        assert outside.symmetric_difference(expected_outside).area < 1e-6
 
     def test_topology_processor_line_processing_area_partial_outside_contains_original_outside(
         self,
@@ -318,3 +339,34 @@ class TestTopology(unittest.TestCase):
 
         assert not result.is_empty
         assert safe_equals(outside, expected_outside)
+
+    def test_topology_processor_aligns_shared_arc_used_in_reverse(self):
+        # A uses the shared border at x=10 in reverse (TopoJSON ~index): it
+        # must be aligned for A too, so both neighbours share x=10.5.
+        aligner = Aligner(
+            crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig())
+        )
+        aligner.load_thematic_data(
+            DictLoader(
+                {
+                    "A": Polygon([(0, 0), (10, 0), (10, 10), (0, 10)]),
+                    "B": Polygon([(10, 0), (20, 0), (20, 10), (10, 10)]),
+                }
+            )
+        )
+        aligner.load_reference_data(
+            DictLoader(
+                {
+                    "RA": Polygon([(0, 0), (10.5, 0), (10.5, 10), (0, 10)]),
+                    "RB": Polygon([(10.5, 0), (20, 0), (20, 10), (10.5, 10)]),
+                }
+            )
+        )
+        results = aligner.process(relevant_distances=[1.0]).results
+        result_a = results["A"][1.0]["result"]
+        result_b = results["B"][1.0]["result"]
+
+        assert result_a.geom_type == "Polygon"
+        assert result_a.area == pytest.approx(105.0)
+        assert result_b.area == pytest.approx(95.0)
+        assert result_a.intersection(result_b).area == pytest.approx(0.0)

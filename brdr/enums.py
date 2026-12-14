@@ -1,7 +1,7 @@
 from enum import Enum
 
 
-class OpenDomainStrategy(Enum):
+class OpenDomainStrategy(str, Enum):
     """
     Strategies for thematic areas that are not covered by reference polygons.
 

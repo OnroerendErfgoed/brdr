@@ -22,7 +22,7 @@ def main() -> None:
             "The brdr MCP server requires the optional 'mcp' dependencies.\n"
             "Install them with: pip install brdr[mcp]\n"
         )
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     server_main()
 
 

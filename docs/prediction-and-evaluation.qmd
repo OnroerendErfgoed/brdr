@@ -190,6 +190,11 @@ In a batch/QA pipeline: auto-accept the first three families, queue
 everything else for a human to look at. Never silently accept a `TO_CHECK_*`
 result.
 
+The `EQUALITY_BY_ID...` labels compare a prediction with the description
+stored with the feature (`metadata_field`, default `brdr_metadata`): which
+reference features it covered and how much. What that description holds
+is explained in [Observations & Metadata](metadata-guide.qmd).
+
 ## Which one do I call: `process`, `predict`, or `evaluate`?
 
 | You... | Call |

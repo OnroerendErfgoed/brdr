@@ -93,7 +93,13 @@ project area) should be touched.
   original part don't meet, their ends are joined (moved together when closer
   than `correction_distance`, otherwise with a short connector along the area
   boundary). Aligned fragments that run from boundary to boundary without
-  connecting to the original line are dropped.
+  connecting to the original line are dropped. A line that runs along the
+  area boundary (within half the relevant distance, e.g. an area drawn along
+  the parcel border the line follows) is processed there too.
+- Polygons: the aligned part and the unchanged part are merged and the seam
+  is cleaned like the post-processing does (holes and slivers narrower than
+  `correction_distance`), so outside the area the geometry is unchanged up to
+  numerical noise.
 
 ```python
 from shapely.geometry import box

@@ -55,7 +55,7 @@ class TestExamples:
         )
 
         adp_data = adp_loader.load_data()
-        gbg_data = gbg_loader.load_data()
+        gbg_loader.load_data()
         dict_ref = {}
         for id, f in adp_data.features.items():
             dict_ref[id] = f.geometry
@@ -225,7 +225,6 @@ class TestExamples:
         )
 
         # Example how to use the Aligner
-        rel_dist = 2
 
         # Example how to use a series (for histogram)
         series = np.arange(0, 310, 10, dtype=int) / 100
@@ -233,19 +232,7 @@ class TestExamples:
         resulting_areas = aligner.get_difference_metrics_for_thematic_data(
             process_result.results, aligner.thematic_data
         )
-        for key in resulting_areas:
-            if len(resulting_areas[key]) == len(series):
-                lst_diffs = list(resulting_areas[key].values())
-                # extremes, zero_streak = determine_stability(series, lst_diffs)
-                # print(str(key))
-                # for extremum in extremes:
-                #     print(f"{extremum[0]:.2f}, {extremum[1]:.2f} ({extremum[2]})")
-                # for st in zero_streak:
-                #     print(
-                #         f"{st[0]:.2f} - {st[1]:.2f} -{st[2]:.2f} - {st[3]:.2f}"
-                #         f" - startextreme {st[4]:.2f} "
-                #     )
-                #     aligner.process(relevant_distance=st[0], od_strategy=4)
+        assert isinstance(resulting_areas, dict)
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_example_predictor(self, requests_mock):

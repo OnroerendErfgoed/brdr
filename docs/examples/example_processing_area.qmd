@@ -31,8 +31,10 @@ Typical scenarios:
 - `processing_area=None`: default behavior (full geometry processing).
 - `processing_area=<geometry>`:
   - inside the area: the same result as a full run gives there
-  - outside the area: unchanged
-  - lines are reconnected at the area boundary
+  - outside the area: unchanged (polygons: up to numerical noise, the seam is
+    cleaned of holes and slivers narrower than `correction_distance`)
+  - lines are reconnected at the area boundary; a line that runs along the
+    area boundary (within half the relevant distance) is processed there too
 
 ## Example code
 

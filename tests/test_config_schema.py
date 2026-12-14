@@ -107,3 +107,11 @@ def test_config_yaml_rejects_unknown_section(tmp_path):
 def test_describe_config_type_has_no_default():
     for info in describe_processor_config() + describe_aligner_config():
         assert "default" not in info.type, info
+
+
+def test_open_domain_strategy_json_roundtrip():
+    import json
+
+    dumped = json.dumps({"od_strategy": OpenDomainStrategy.SNAP_ALL_SIDE})
+    loaded = json.loads(dumped)["od_strategy"]
+    assert OpenDomainStrategy(loaded) is OpenDomainStrategy.SNAP_ALL_SIDE

@@ -22,8 +22,12 @@ from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import safe_unary_union
 from brdr.logger import LOGGER
 from brdr.typings import InputId
-from brdr.utils import MissingIdError, _empty_geometry_like, _feature_from_geom
-from brdr.utils import _require_pyarrow, _same_geometry, _warn_deprecated
+from brdr.utils.common import MissingIdError
+from brdr.utils.features import _empty_geometry_like
+from brdr.utils.features import _feature_from_geom
+from brdr.utils.common import _require_pyarrow
+from brdr.utils.features import _same_geometry
+from brdr.utils.common import _warn_deprecated
 
 
 class AlignerFeature:

@@ -124,6 +124,7 @@ holding the existing alignment observation, default `brdr_metadata`),
 `--prediction-strategy`, `--full-reference-strategy`, `--crs` (default
 `EPSG:3812`; use `EPSG:31370` for Lambert72 data), `--id-property`,
 `--id-theme-fieldname`, `--attributes/--no-attributes`, `--max-workers`,
+`--processor`, `--config` (only its `processor` section is used),
 `--output` and `--format`. Needs network access to the GRB service.
 
 ### `brdr sources`
@@ -155,7 +156,7 @@ from Python (`brdr.loader`/`brdr.osm`, or `reference_kwargs={"osm_tags":
 
 ### Processor selection (`--processor`)
 
-`align`/`predict`/`evaluate` all accept `--processor` to pick which
+`align`/`predict`/`evaluate`/`actualize-grb` all accept `--processor` to pick which
 geometric processor class performs the alignment (see the
 [Processor Guide](processor-selection.qmd) for what each one is for):
 `aligner` (default), `dieussaert`, `snap`, `network`, `anchor`, `topology`,
@@ -175,7 +176,8 @@ brdr config init my-config.yaml
 brdr config show
 ```
 
-Edit the generated file and pass it to `align`/`predict`/`evaluate` with
+Edit the generated file and pass it to `align`/`predict`/`evaluate` (or
+`actualize-grb`, which uses only the `processor` section) with
 `--config my-config.yaml`. Enum fields (e.g. `od_strategy`) are written and
 read by their member name (e.g. `SNAP_ALL_SIDE`), matching `brdr.enums`. An
 unknown field or section (e.g. a typo) is reported as an error.

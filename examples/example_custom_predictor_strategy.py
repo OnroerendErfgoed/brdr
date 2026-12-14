@@ -14,7 +14,7 @@ class TopPredictionOnlyPredictor(AlignerPredictor):
 
     def predict(self, **kwargs) -> AlignerResult:
         result = super().predict(**kwargs)
-        for theme_id, by_distance in result.results.items():
+        for _theme_id, by_distance in result.results.items():
             with_score = [
                 (rd, pr)
                 for rd, pr in by_distance.items()

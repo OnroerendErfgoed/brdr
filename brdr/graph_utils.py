@@ -1,9 +1,17 @@
-import logging
 from itertools import combinations
 from math import inf
 
 import numpy as np
 from shapely import STRtree, get_coordinates, polygonize, unary_union
+from shapely import linestrings as shapely_linestrings
+from shapely import length as shapely_length
+from shapely import points as shapely_points
+from shapely import get_parts
+from shapely import crosses as shapely_crosses
+from shapely import dwithin as shapely_dwithin
+from shapely import shortest_line as shapely_shortest_line
+from shapely import get_point as shapely_get_point
+from shapely import multipoints as shapely_multipoints
 from shapely.errors import GeometryTypeError
 from shapely.geometry import (
     GeometryCollection,
@@ -17,9 +25,11 @@ from shapely.geometry import (
 )
 from shapely.ops import nearest_points, split
 
+from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.graph_backend import (
     DEFAULT_BACKEND,
+    BackendGraph,
     Graph,
     GraphError,
     NoPath,
@@ -34,19 +44,47 @@ from brdr.graph_backend import (
     selfloop_edges,
     shortest_path,
     shortest_path_length,
+    shortest_simple_paths,
     single_source_dijkstra_path_length,
+    single_source_shortest_paths,
     weakly_connected_components,
 )
 from brdr.geometry_utils import (
     _angle_between_vectors_degrees,
+    _point_distance,
     safe_unary_union,
     total_vertex_distance,
     to_multi,
 )
 
+log = get_logger(__name__)
+
+
+def _node_points(nodes):
+    """Point objects for node ids (coordinate tuples), created in bulk."""
+    if not nodes:
+        return []
+    return list(shapely_points(np.asarray(nodes, dtype=float)))
+
 
 def _is_directed_graph(G):
+    if isinstance(G, BackendGraph):
+        return G.directed
     return hasattr(G, "is_directed") and G.is_directed()
+
+
+def _degree_graph(G):
+    """
+    A graph with the undirected degrees of ``G``, for reading degrees only.
+
+    For a directed graph this is an undirected *view* (same nodes in the same
+    order, same degrees as ``G.to_undirected()``) instead of a copy: the copy
+    deep-copies every edge's data, including its LineString.
+    """
+    if not _is_directed_graph(G):
+        return G
+    graph = G.unwrap() if isinstance(G, BackendGraph) else G
+    return graph.to_undirected(as_view=True)
 
 
 def _has_edge_any_direction(G, u, v):
@@ -257,17 +295,14 @@ def get_end_coords(geom1, geom2=None):
     geom1 = to_multi(geom1, geomtype=None)
     end_coords = set()
 
-    if isinstance(geom1, LineString):
-        coords = list(geom1.coords)
-        if coords:
-            end_coords.add(tuple(coords[0]))
-            end_coords.add(tuple(coords[-1]))
-    elif isinstance(geom1, MultiLineString):
-        for line in geom1.geoms:
-            coords = list(line.coords)
-            if coords:
-                end_coords.add(tuple(coords[0]))
-                end_coords.add(tuple(coords[-1]))
+    if isinstance(geom1, (LineString, MultiLineString)):
+        # First and last coordinate of every (non-empty) line, in bulk.
+        lines = [line for line in get_parts(geom1) if not line.is_empty]
+        if lines:
+            starts = get_coordinates(shapely_get_point(lines, 0))
+            ends = get_coordinates(shapely_get_point(lines, -1))
+            end_coords.update(map(tuple, starts.tolist()))
+            end_coords.update(map(tuple, ends.tolist()))
 
     if geom2 is None:
         return end_coords
@@ -312,12 +347,10 @@ def get_thematic_points(input_geometry, reference_intersection):
         geom_to_process_splitted = split(geom_to_process_segmentized, splitter)
     except (GeometryTypeError, ValueError):
         geom_to_process_splitted = geom_to_process_segmentized
-    thematic_points = MultiPoint(list(get_coordinates(geom_to_process_splitted)))
-    return thematic_points
+    return shapely_multipoints(get_coordinates(geom_to_process_splitted))
 
 
-def _add_pseudonode(G: Graph, p2, u, v, tag_point, tag_line):
-    p_coord = p2.coords[0]
+def _add_pseudonode(G: Graph, p_coord, u, v, tag_point, tag_line):
     has_uv = G.has_edge(u, v)
     has_vu = _is_directed_graph(G) and G.has_edge(v, u)
     _remove_edge_auto(G, u, v)
@@ -398,66 +431,77 @@ def add_pseudonodes_to_ref_line(
     srtree_ref_lines,
     theme_points: MultiPoint,
 ):
-    if not ref_multiline is None and not ref_multiline.is_empty:
-        node_point_cache = {}
+    if ref_multiline is None or ref_multiline.is_empty:
+        return G
+    coords = get_coordinates(theme_points)
+    if len(coords) == 0:
+        return G
+    points = shapely_points(coords)
+    # The tree holds the original reference segments and does not change:
+    # one bulk query gives the same nearest segment as one query per point.
+    nearest_indices = srtree_ref_lines.nearest(points)
+    # The nearest point on that segment, in bulk (`nearest_points` is the
+    # second point of `shortest_line`); used while the segment is still in
+    # the graph unchanged, i.e. not split by an earlier pseudonode.
+    nearest_segments = srtree_ref_lines.geometries.take(nearest_indices)
+    projections = get_coordinates(
+        shapely_get_point(shapely_shortest_line(points, nearest_segments), 1)
+    ).tolist()
+    for point, (px, py), nearest_idx, segment, projection in zip(
+        points, coords.tolist(), nearest_indices, nearest_segments, projections
+    ):
+        point_coord = (px, py)
+        if G.has_node(point_coord):
+            continue
+        u, v = edge_mapping_ref_lines[nearest_idx]
 
-        def _node_point(node):
-            point = node_point_cache.get(node)
-            if point is None:
-                point = Point(node)
-                node_point_cache[node] = point
-            return point
-
-        for point in theme_points.geoms:
-            point_coord = point.coords[0]
-            if G.has_node(point_coord):
+        edge_data = G.get_edge_data(u, v)
+        if edge_data is None:
+            # The segment was split by an earlier pseudonode.
+            edge_list = list(G.edges(u, data=True)) + list(G.edges(v, data=True))
+            closest_edge = find_closest_in_subset(point, edge_list)
+            if closest_edge is None:
                 continue
-            nearest_idx = srtree_ref_lines.nearest(point)
-            u, v = edge_mapping_ref_lines[nearest_idx]
-
-            edge_data = G.get_edge_data(u, v)
-            if not edge_data is None:
-                line = edge_data["geometry"]
-                p1, p2 = nearest_points(point, line)
-            else:
-                edge_list = list(G.edges(u, data=True)) + list(G.edges(v, data=True))
-                closest_edge = find_closest_in_subset(point, edge_list)
-                if closest_edge is None:
-                    continue
-                u, v, edge_data = closest_edge
-                line = edge_data["geometry"]
-                p1, p2 = nearest_points(point, line)
-            dist_to_u = p2.distance(_node_point(u))
-            dist_to_v = p2.distance(_node_point(v))
-            projection_dist = p1.distance(p2)
-            if dist_to_u > snap_dist and dist_to_v > snap_dist:
-                if projection_dist <= 1e-7:
-                    _add_pseudonode(
-                        G,
-                        p2,
-                        u,
-                        v,
-                        tag_point="pseudo_ref_vertex_1",
-                        tag_line="ref_lines",
-                    )
-                elif projection_dist <= relevant_distance:
-                    _add_pseudonode(
-                        G,
-                        p2,
-                        u,
-                        v,
-                        tag_point="pseudo_ref_vertex_2",
-                        tag_line="ref_lines",
-                    )
-            elif dist_to_u <= snap_dist and G.nodes[u]["tag"] == "pseudo_ref_vertex":
-                G.nodes[u]["tag"] = "pseudo_ref_vertex_3"
-            elif dist_to_v <= snap_dist and G.nodes[v]["tag"] == "pseudo_ref_vertex":
-                G.nodes[v]["tag"] = "pseudo_ref_vertex_3"
+            u, v, edge_data = closest_edge
+        line = edge_data["geometry"]
+        if line is segment:
+            p2x, p2y = projection
+        else:
+            # The nearest point of a Point is the point itself (p1 == point).
+            p2x, p2y = nearest_points(point, line)[1].coords[0]
+        p1x, p1y = px, py
+        # Point distances as GEOS computes them, without Point objects.
+        dist_to_u = _point_distance(p2x, p2y, u[0], u[1])
+        dist_to_v = _point_distance(p2x, p2y, v[0], v[1])
+        projection_dist = _point_distance(p1x, p1y, p2x, p2y)
+        if dist_to_u > snap_dist and dist_to_v > snap_dist:
+            if projection_dist <= 1e-7:
+                _add_pseudonode(
+                    G,
+                    (p2x, p2y),
+                    u,
+                    v,
+                    tag_point="pseudo_ref_vertex_1",
+                    tag_line="ref_lines",
+                )
+            elif projection_dist <= relevant_distance:
+                _add_pseudonode(
+                    G,
+                    (p2x, p2y),
+                    u,
+                    v,
+                    tag_point="pseudo_ref_vertex_2",
+                    tag_line="ref_lines",
+                )
+        elif dist_to_u <= snap_dist and G.nodes[u]["tag"] == "pseudo_ref_vertex":
+            G.nodes[u]["tag"] = "pseudo_ref_vertex_3"
+        elif dist_to_v <= snap_dist and G.nodes[v]["tag"] == "pseudo_ref_vertex":
+            G.nodes[v]["tag"] = "pseudo_ref_vertex_3"
     return G
 
 
-def remove_pseudonodes(G, tag, target_degrees=[2]):
-    degree_graph = G.to_undirected() if _is_directed_graph(G) else G
+def remove_pseudonodes(G, tag, target_degrees=(2,)):
+    degree_graph = _degree_graph(G)
     nodes_to_remove = [
         n
         for n, d in G.nodes(data=True)
@@ -501,45 +545,53 @@ def _multilinestring_to_edges(
     if not isinstance(multilinestring, MultiLineString):
         return None, None
 
-    geoms_for_tree = []
     edge_mapping = []
     end_coords = set(end_coords or [])
 
+    # All segments (u, v) of all lines, created in bulk: one LineString and
+    # one length per segment, as before, without a shapely call per segment.
+    segments = []
     for line in multilinestring.geoms:
-        coords = list(line.coords)
-        for i in range(len(coords) - 1):
-            u = coords[i]
-            v = coords[i + 1]
-            geom = LineString([u, v])
+        coords = get_coordinates(line)
+        if len(coords) >= 2:
+            segments.append(np.stack([coords[:-1], coords[1:]], axis=1))
+    if segments:
+        segment_coords = np.concatenate(segments)
+        geoms_for_tree = shapely_linestrings(segment_coords)
+        lengths = shapely_length(geoms_for_tree).tolist()
+        segment_list = segment_coords.tolist()
+    else:
+        geoms_for_tree, lengths, segment_list = [], [], []
 
-            if edge_tag == "ref_lines":
-                _add_reference_edge(
-                    G,
-                    u,
-                    v,
-                    direction_index=ref_direction_index,
-                    tag=edge_tag,
-                    geometry=geom,
-                    length=geom.length,
-                )
-            else:
-                _add_edge_auto(G, u, v, tag=edge_tag, geometry=geom, length=geom.length)
-            if not u in pseudo_coords:
-                G.nodes[u]["tag"] = node_tag
-            else:
-                G.nodes[u]["tag"] = pseudonode_tag
-            if not v in pseudo_coords:
-                G.nodes[v]["tag"] = node_tag
-            else:
-                G.nodes[v]["tag"] = pseudonode_tag
-            if endnode_tag:
-                if u in end_coords:
-                    G.nodes[u][endnode_tag] = True
-                if v in end_coords:
-                    G.nodes[v][endnode_tag] = True
-
-            geoms_for_tree.append(geom)
-            edge_mapping.append((u, v))
+    for (u, v), geom, length in zip(segment_list, geoms_for_tree, lengths):
+        u = tuple(u)
+        v = tuple(v)
+        if edge_tag == "ref_lines":
+            _add_reference_edge(
+                G,
+                u,
+                v,
+                direction_index=ref_direction_index,
+                tag=edge_tag,
+                geometry=geom,
+                length=length,
+            )
+        else:
+            _add_edge_auto(G, u, v, tag=edge_tag, geometry=geom, length=length)
+        if u not in pseudo_coords:
+            G.nodes[u]["tag"] = node_tag
+        else:
+            G.nodes[u]["tag"] = pseudonode_tag
+        if v not in pseudo_coords:
+            G.nodes[v]["tag"] = node_tag
+        else:
+            G.nodes[v]["tag"] = pseudonode_tag
+        if endnode_tag:
+            if u in end_coords:
+                G.nodes[u][endnode_tag] = True
+            if v in end_coords:
+                G.nodes[v][endnode_tag] = True
+        edge_mapping.append((u, v))
     tree = STRtree(geoms_for_tree)
     return tree, edge_mapping
 
@@ -549,10 +601,10 @@ def connect_network_gaps(G, snap_dist=0.001, gap_dist=0.1, merge_nodes=False):
     if not all_nodes:
         return G
 
-    all_points = [Point(n) for n in all_nodes]
+    all_points = _node_points(all_nodes)
     global_tree = STRtree(all_points)
     nodes_to_relabel = {}
-    degree_graph = G.to_undirected() if _is_directed_graph(G) else G
+    degree_graph = _degree_graph(G)
     endpoints = [n for n, deg in degree_graph.degree() if deg <= 1]
 
     for ep in endpoints:
@@ -587,7 +639,7 @@ def connect_network_gaps(G, snap_dist=0.001, gap_dist=0.1, merge_nodes=False):
         loops = list(selfloop_edges(G))
         G.remove_edges_from(loops)
         if loops:
-            logging.debug(f"Cleaned: {len(loops)} self-loops removed after merging.")
+            log.debug(f"Cleaned: {len(loops)} self-loops removed after merging.")
     return G
 
 
@@ -598,9 +650,7 @@ def connect_theme_and_reference(G, gap_dist=0.1, interconnect_dist=1.5):
     if not theme_edges:
         return G
     theme_sub = G.edge_subgraph(theme_edges)
-    degree_graph = (
-        theme_sub.to_undirected() if _is_directed_graph(theme_sub) else theme_sub
-    )
+    degree_graph = _degree_graph(theme_sub)
     theme_endpoints = [n for n, deg in degree_graph.degree() if deg == 1]
     if not theme_endpoints:
         return G
@@ -618,7 +668,7 @@ def connect_theme_and_reference(G, gap_dist=0.1, interconnect_dist=1.5):
     else:
         return G
     nodes = list(ref_sub_graph.nodes())
-    all_pts = [Point(n) for n in nodes]
+    all_pts = _node_points(nodes)
     all_tree = STRtree(all_pts)
 
     for tep in theme_endpoints:
@@ -643,7 +693,7 @@ def connect_theme_and_reference(G, gap_dist=0.1, interconnect_dist=1.5):
 
 
 def connect_network_components(
-    G, interconnect_dist=2.0, edge_tags=["theme_lines", "ref_lines"]
+    G, interconnect_dist=2.0, edge_tags=("theme_lines", "ref_lines")
 ):
     if _is_directed_graph(G):
         components = list(weakly_connected_components(G))
@@ -662,7 +712,7 @@ def connect_network_components(
     for i, comp in enumerate(components):
         ref_in_comp = [n for n in comp if n in allowed_nodes]
         if ref_in_comp:
-            comp_points = [Point(n) for n in ref_in_comp]
+            comp_points = _node_points(ref_in_comp)
             component_data.append(
                 {
                     "id": i,
@@ -707,14 +757,14 @@ def connect_network_components(
                     geometry=geom,
                     length=geom.length,
                 )
-                logging.debug(
+                log.debug(
                     f"Component {i} connected to another component (distance: {best_dist:.3f})"
                 )
     return G
 
 
 def connect_unconnected_greedy(G, max_spatial_dist=50, detour_ratio=3.0):
-    degree_graph = G.to_undirected() if _is_directed_graph(G) else G
+    degree_graph = _degree_graph(G)
     dead_ends = [n for n, d in degree_graph.degree() if d == 1]
     if not dead_ends:
         return G
@@ -870,19 +920,15 @@ def reconstruct_graph_for_intersections(G, tolerance=1e-6):
 
     edge_geoms = [d["geometry"] for u, v, d in edge_items]
     tree = STRtree(edge_geoms)
-    has_intersections = False
-    for i, geom in enumerate(edge_geoms):
-        possible_matches = tree.query(geom, predicate="intersects")
-        for match_idx in possible_matches:
-            if i >= match_idx:
-                continue
-            if edge_geoms[i].crosses(edge_geoms[match_idx]):
-                has_intersections = True
-                break
-        if has_intersections:
-            break
-
-    if not has_intersections:
+    # In bulk: the intersecting pairs (i < j), then "crosses" on those pairs.
+    input_idx, tree_idx = tree.query(edge_geoms, predicate="intersects")
+    pairs = input_idx < tree_idx
+    if not pairs.any():
+        return G
+    edge_array = np.asarray(tree.geometries)
+    if not shapely_crosses(
+        edge_array[input_idx[pairs]], edge_array[tree_idx[pairs]]
+    ).any():
         return G
     return _perform_reconstruction(G, edge_geoms, tolerance)
 
@@ -890,7 +936,7 @@ def reconstruct_graph_for_intersections(G, tolerance=1e-6):
 def _perform_reconstruction(G, old_edge_geoms, tolerance):
     old_nodes_data = {n: d for n, d in G.nodes(data=True)}
     old_node_ids = [n for n, d in G.nodes(data=True)]
-    old_node_geoms = [Point(n) for n in old_node_ids]
+    old_node_geoms = _node_points(old_node_ids)
     node_tree = STRtree(old_node_geoms)
     old_edges_list = [d for u, v, d in G.edges(data=True) if "geometry" in d]
     edge_tree = STRtree(old_edge_geoms)
@@ -1269,7 +1315,7 @@ def longest_linestring_from_multilinestring(multilinestring):
     if isinstance(multilinestring, LineString):
         return multilinestring
     if not isinstance(multilinestring, MultiLineString):
-        logging.warning(
+        log.warning(
             "Multilinestring expected. Other type detected; empty geometry returned"
         )
         return GeometryCollection()
@@ -1304,6 +1350,10 @@ def longest_linestring_from_multilinestring(multilinestring):
         if len(best_path) >= 2:
             return LineString(best_path)
 
+    longest_path = _longest_shortest_path_per_source(graph)
+    if longest_path is not None:
+        return LineString(longest_path)
+
     longest_path = []
     max_length = 0
     for source in graph.nodes:
@@ -1325,6 +1375,45 @@ def longest_linestring_from_multilinestring(multilinestring):
     return LineString(longest_path)
 
 
+def _longest_shortest_path_per_source(graph):
+    """
+    The geometrically longest of the shortest paths between all node pairs,
+    as the pairwise loop in ``longest_linestring_from_multilinestring``
+    finds it, with one Dijkstra run per source instead of one per pair.
+
+    The paths from one source form a tree (each path is the path to its
+    second-last node plus one edge), so the segment lengths of a path are
+    those of its second-last node plus one; they are added with ``sum`` as in
+    the pairwise loop (Python's ``sum`` of floats is compensated, so a running
+    total would differ in the last bits). Pairs are compared in the same
+    order.
+    Returns None when the graph does not use rustworkx (then the pairwise
+    loop runs).
+    """
+    nodes = list(graph.nodes)
+    longest_path = []
+    max_length = 0
+    for source in nodes:
+        paths = single_source_shortest_paths(graph, source, weight="weight")
+        if paths is None:
+            return None
+        segments = {source: []}
+        lengths = {}
+        for target, path in sorted(paths.items(), key=lambda item: len(item[1])):
+            previous = path[-2]
+            segments[target] = segments[previous] + [
+                _point_distance(previous[0], previous[1], target[0], target[1])
+            ]
+            lengths[target] = sum(segments[target])
+        for target in nodes:
+            if target == source or target not in paths:
+                continue
+            if lengths[target] > max_length:
+                max_length = lengths[target]
+                longest_path = paths[target]
+    return longest_path
+
+
 def find_best_path_in_network(
     geom_to_process,
     graph,
@@ -1332,7 +1421,22 @@ def find_best_path_in_network(
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=None,
     angle_threshold_degrees=150.0,
+    corridor_distance=None,
+    max_paths=None,
 ):
+    """
+    The path through ``graph`` between the network nodes at the start and the
+    end of ``geom_to_process`` that is closest to it (total vertex distance).
+
+    By default the simple paths are tried in depth-first order, at most
+    ``cutoff`` + 1 of them. On a large meshed network that number is
+    exponential and the first paths found can be far detours, so:
+
+    * ``corridor_distance``: only use the nodes within this distance of
+      ``geom_to_process`` (start and end node always included);
+    * ``max_paths``: try the paths from shortest to longest and stop after
+      this many (instead of ``cutoff``-limited depth-first search).
+    """
     search_state = _prepare_network_path_search(
         geom_to_process,
         graph,
@@ -1349,28 +1453,52 @@ def find_best_path_in_network(
     start_node = search_state["start_node"]
     end_node = search_state["end_node"]
 
-    all_paths_generator = all_simple_paths(
-        graph, source=start_node, target=end_node, cutoff=cutoff
-    )
+    if corridor_distance is not None:
+        nodes = list(graph.nodes)
+        within = shapely_dwithin(
+            _node_points(nodes), geom_to_process, corridor_distance
+        )
+        keep = {node for node, ok in zip(nodes, within) if ok}
+        keep.update((start_node, end_node))
+        graph = graph.subgraph(keep)
+
+    if max_paths is not None:
+        paths = shortest_simple_paths(
+            graph, source=start_node, target=end_node, weight="length"
+        )
+        limit = max_paths
+    else:
+        paths = all_simple_paths(
+            graph, source=start_node, target=end_node, cutoff=cutoff
+        )
+        limit = cutoff + 1
 
     min_dist = inf
     best_line = None
-    for i, path in enumerate(all_paths_generator):
-        if i > cutoff:
-            logging.warning(f"max paths tested while searching for geometry: {cutoff}")
-            break
-        if len(path) < 2:
-            continue
-        try:
-            line = LineString(path)
-            dist = total_vertex_distance(line, geom_to_process)
-            if dist < min_dist:
-                min_dist = dist
-                best_line = line
-                if dist == 0.0:
-                    return best_line
-        except (ValueError, TypeError):
-            continue
+    try:
+        for i, path in enumerate(paths):
+            if i >= limit:
+                if max_paths is None:
+                    log.warning(
+                        f"max paths tested while searching for geometry: {cutoff}"
+                    )
+                break
+            if len(path) < 2:
+                continue
+            try:
+                line = LineString(path)
+                dist = total_vertex_distance(line, geom_to_process)
+                if dist < min_dist:
+                    min_dist = dist
+                    best_line = line
+                    if dist == 0.0:
+                        return best_line
+            except (ValueError, TypeError):
+                continue
+    except (NoPath, NodeNotFound):
+        # Shortest-first search: no path at all between start and end
+        if max_paths is None:
+            raise
     return best_line
 
 
@@ -1536,7 +1664,7 @@ def _prepare_network_path_search(
         )
 
     path_found = has_path(graph, start_node, end_node)
-    logging.debug("Path detected? - " + str(path_found))
+    log.debug("Path detected? - " + str(path_found))
     if not path_found and not _is_directed_graph(graph):
         graph = connect_network_components(
             graph,

@@ -48,7 +48,7 @@ from typing import Union
 
 from pydantic import Field
 
-from brdr.aligner import RESULT_GEOMETRY_NAMES
+from brdr.result import RESULT_GEOMETRY_NAMES
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
 from brdr.config_schema import aligner_config_from_dict
 from brdr.config_schema import describe_aligner_config
@@ -60,6 +60,7 @@ from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import PredictionStrategy
+from brdr.logger import configure_console_logging
 from brdr.ops import DEFAULT_GRB_TYPE
 from brdr.ops import DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION
 from brdr.ops import DEFAULT_PARTITION
@@ -519,6 +520,8 @@ def actualize_grb(
     max_workers: Annotated[
         Optional[int], Field(description="Number of parallel threads to use.")
     ] = None,
+    processor: Processor = ProcessorChoice.aligner,
+    processor_config: ProcessorConfigArg = None,
     include: Include = None,
     max_features: MaxFeatures = DEFAULT_MAX_FEATURES,
 ) -> Dict[str, Any]:
@@ -529,6 +532,7 @@ def actualize_grb(
     summary has a feature count and a count per evaluation label.
     """
 
+    proc_cfg, _ = _config_overrides(processor_config, None, False)
     result = run_grb_actualisation(
         thematic,
         id_property=id_property,
@@ -541,6 +545,8 @@ def actualize_grb(
         crs=crs,
         attributes=attributes,
         max_workers=max_workers,
+        processor_id=resolve_processor_id(processor),
+        processor_config=proc_cfg,
     )
     return {
         "summary": summarize_grb_actualisation(result),
@@ -604,6 +610,8 @@ def describe_config() -> Dict[str, Any]:
 
 
 def main() -> None:
+    # stdout is the JSON-RPC channel of the stdio transport: log to stderr.
+    configure_console_logging()
     mcp.run()
 
 

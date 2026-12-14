@@ -71,7 +71,7 @@ class TestExamples(unittest.TestCase):
         dict_diffs = dict_diffs["input_id"]
         serial_dict = {}
         dict_results = process_result.results["input_id"]
-        for rel_dist, process_results in dict_results.items():
+        for rel_dist, _process_results in dict_results.items():
             serial_dict[rel_dist] = {
                 "result": json.loads(to_geojson(dict_results[rel_dist]["result"])),
                 "result_diff_min": json.loads(

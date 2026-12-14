@@ -54,7 +54,7 @@ def main():
     aligner.process(relevant_distances=[relevant_distance])
     times = []
     total_starttime = datetime.now()
-    for iter in range(1, iterations + 1):
+    for _iter in range(1, iterations + 1):
         starttime = datetime.now()
 
         # Example how to use the Aligner

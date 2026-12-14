@@ -482,3 +482,34 @@ def test_config_show_prints_enum_names(runner):
     result = runner.invoke(app, ["config", "show"])
     assert "OpenDomainStrategy." not in result.stdout
     assert "'SNAP_ALL_SIDE'" in result.stdout
+
+
+def test_actualize_grb_passes_processor_and_config(runner, tmp_path, monkeypatch):
+    import brdr.cli.app as cli_app
+    from brdr.enums import OpenDomainStrategy, ProcessorID
+
+    captured = {}
+
+    def fake_run(thematic, **kwargs):
+        captured.update(kwargs)
+        return {"result": {"type": "FeatureCollection", "features": []}}
+
+    monkeypatch.setattr(cli_app, "run_grb_actualisation", fake_run)
+    monkeypatch.setattr(cli_app, "_write", lambda *args, **kwargs: None)
+    config = tmp_path / "config.yaml"
+    config.write_text("processor:\n  od_strategy: AS_IS\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "actualize-grb",
+            "--thematic",
+            "x.geojson",
+            "--processor",
+            "snap",
+            "--config",
+            str(config),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert captured["processor_id"] == ProcessorID.SNAP
+    assert captured["processor_config"].od_strategy == OpenDomainStrategy.AS_IS

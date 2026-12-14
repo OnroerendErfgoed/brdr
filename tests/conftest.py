@@ -42,16 +42,10 @@ def pytest_collection_modifyitems(items):
             )
         ):
             item.add_marker(pytest.mark.native)
-        if any(
-            key in nodeid
-            for key in (
-                "test_examples.py",
-                "test_osm.py",
-                "test_be.py",
-                "test_grb.py",
-                "test_loader.py",
-            )
-        ):
+        # The autouse `requests_mock` fixture blocks real HTTP, so tests that
+        # register mocked responses (loader, GRB, BE, OSM) are not network
+        # tests and run in the fast lane too.
+        if "test_examples.py" in nodeid:
             item.add_marker(pytest.mark.network)
 
 

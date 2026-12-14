@@ -1,4 +1,3 @@
-import logging
 from datetime import datetime
 from math import ceil
 from pathlib import Path
@@ -9,8 +8,11 @@ import numpy as np
 from shapely.geometry import Point, LineString
 from shapely.geometry.multilinestring import MultiLineString
 
+from brdr.logger import get_logger
 from brdr.geometry_utils import require_crs
 from brdr.typings import ProcessResult
+
+log = get_logger(__name__)
 
 try:
     import matplotlib.pyplot as plt
@@ -19,11 +21,11 @@ try:
     import PIL  # noqa: F401  (Pillow writes the animations)
 
 
-except ImportError:
+except ImportError as e:
     raise ImportError(
         "The visualisation-functions require 'matplotlib' & 'pillow'. "
         "Install these by: pip install brdr[viz]"
-    )
+    ) from e
 
 
 def _make_map(ax, processresult, thematic_dict, reference_dict):
@@ -134,7 +136,7 @@ def _make_map(ax, processresult, thematic_dict, reference_dict):
         ax.legend(handles=[legend_patch_res, legend_patch_ori, legend_patch_removed])
 
     except Exception as e:
-        logging.error(f"make_map: Error while making map: {e}")
+        log.error(f"make_map: Error while making map: {e}")
 
     return ax
 
@@ -333,7 +335,7 @@ def animated_map(
             ani.save(filename, writer="pillow")
             print(f"Animation successfully saved to: {filename}")
         except Exception as e:
-            logging.error(f"Failed to save animation: {e}")
+            log.error(f"Failed to save animation: {e}")
 
     plt.tight_layout()
     plt.show(block=False)
@@ -561,7 +563,7 @@ def export_to_geopackage(G, output_filename="graph_output.gpkg", crs=None):
     gdf_nodes.to_file(output_filename, layer="nodes", driver="GPKG")
     gdf_edges.to_file(output_filename, layer="edges", driver="GPKG")
 
-    logging.info(f"Exported graph to {output_filename}.")
+    log.info(f"Exported graph to {output_filename}.")
 
 
 def export_histogram(path, df, column_name, filename="histogram.png"):

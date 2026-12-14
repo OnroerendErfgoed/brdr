@@ -1,6 +1,5 @@
 import copy
 import json
-import logging
 from typing import Any, Dict
 
 import topojson
@@ -8,6 +7,7 @@ from shapely import make_valid, LineString
 from shapely.geometry import GeometryCollection
 from shapely.geometry.base import BaseGeometry
 
+from brdr.logger import get_logger
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.geometry_utils import (
     safe_unary_union,
@@ -15,7 +15,10 @@ from brdr.geometry_utils import (
 )
 from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.typings import ProcessResult
-from brdr.utils import geojson_geometry_to_shapely, union_process_result
+from brdr.utils.features import geojson_geometry_to_shapely
+from brdr.utils.common import union_process_result
+
+log = get_logger(__name__)
 
 
 def _dissolve_topo(
@@ -60,18 +63,11 @@ def _dissolve_topo(
               - "properties": Dictionary for additional properties, including remarks.
     """
 
-    # Create a deep copy of the TopoJSON object to avoid modifying the original
-    topo = copy.deepcopy(topo_thematic)
-    topo_geometries = topo.output["objects"]["data"]["geometries"]
-
-    # Filter out geometries that do not match the target thematic_id
-    # Note: Modifying a list while iterating requires careful handling (using a new list
-    # or iterating over a copy/using list comprehension for removal).
-    # The original code's removal logic is kept, but it is generally safer to iterate backwards
-    # or build a new list. Assuming 'topo_geometries' is manageable:
-    topo.output["objects"]["data"]["geometries"] = [
-        obj for obj in topo_geometries if obj["id"] == thematic_id
-    ]
+    # Work on a small TopoJSON object with only this feature and the arcs it
+    # uses (renumbered), instead of a deep copy of the topology of all
+    # features: that copy (and the one `to_geojson` makes) grew with the
+    # number of features, for every feature and relevant distance.
+    topo, arc_index = _single_feature_topo(topo_thematic, thematic_id)
 
     # The original geometry list was modified in place, so the loop structure is adjusted:
     if not topo.output["objects"]["data"]["geometries"]:
@@ -92,16 +88,23 @@ def _dissolve_topo(
                 # Extract the longest linestring if the result is a MultiLineString
                 linestring = longest_linestring_from_multilinestring(result_line)
 
-                if linestring.geom_type == "MultiLineString":
-                    # Raise error if the resulting geometry is still a MultiLineString after processing
-                    raise TypeError("Processed result is a MultiLineString.")
+                if (
+                    linestring is None
+                    or linestring.is_empty
+                    or linestring.geom_type != "LineString"
+                ):
+                    # No usable line (still a MultiLineString, or empty or
+                    # another type): keep the original arc
+                    raise TypeError(
+                        f"Processed result is not a LineString: {linestring}"
+                    )
 
                 # Convert the coordinates of the resulting linestring into the TopoJSON arc format
                 new_arc = [list(coord) for coord in linestring.coords]
 
             except (KeyError, TypeError, ValueError, AttributeError):
                 # If processing failed (e.g., TypeError or KeyError), use the original arc geometry
-                logging.warning(
+                log.warning(
                     "Falling back to original arc %s while dissolving thematic_id=%s",
                     arc_id,
                     thematic_id,
@@ -111,8 +114,10 @@ def _dissolve_topo(
                 old_arc = [list(coord) for coord in linestring.coords]
                 new_arc = old_arc
 
-            # Update the arc in the TopoJSON object
-            topo.output["arcs"][arc_id] = new_arc
+            # Update the arc in the TopoJSON object (an arc the feature does
+            # not use does not change its geometry)
+            if arc_id in arc_index:
+                topo.output["arcs"][arc_index[arc_id]] = new_arc
 
     # Convert the modified TopoJSON object to GeoJSON string
     topo_geojson = topo.to_geojson()
@@ -149,6 +154,52 @@ def _dissolve_topo(
     return union_process_result(process_result)
 
 
+def _arc_indices(arcs):
+    """All arc indices in a (nested) TopoJSON ``arcs`` structure."""
+    if isinstance(arcs, list):
+        for item in arcs:
+            yield from _arc_indices(item)
+    elif arcs is not None:
+        yield arcs if arcs >= 0 else ~arcs
+
+
+def _renumber_arcs(arcs, arc_index):
+    """``arcs`` with every index renumbered (``~i`` stays reversed)."""
+    if isinstance(arcs, list):
+        return [_renumber_arcs(item, arc_index) for item in arcs]
+    if arcs is None:
+        return arcs
+    return arc_index[arcs] if arcs >= 0 else ~arc_index[~arcs]
+
+
+def _single_feature_topo(topo_thematic, thematic_id):
+    """
+    A shallow copy of ``topo_thematic`` holding only the geometries with
+    ``thematic_id`` and the arcs they use.
+
+    Returns the copy and the mapping original arc index -> index in the copy.
+    The copy shares the arc coordinate lists with the original; replace
+    entries of ``copy.output["arcs"]``, do not change them in place.
+    """
+    output = topo_thematic.output
+    data = output["objects"]["data"]
+    geometries = [
+        copy.deepcopy(obj) for obj in data["geometries"] if obj["id"] == thematic_id
+    ]
+    used = sorted({i for obj in geometries for i in _arc_indices(obj.get("arcs"))})
+    arc_index = {old: new for new, old in enumerate(used)}
+    for obj in geometries:
+        if "arcs" in obj:
+            obj["arcs"] = _renumber_arcs(obj["arcs"], arc_index)
+    single_output = dict(output)
+    single_output["objects"] = dict(output["objects"])
+    single_output["objects"]["data"] = dict(data, geometries=geometries)
+    single_output["arcs"] = [output["arcs"][i] for i in used]
+    topo = copy.copy(topo_thematic)
+    topo.output = single_output
+    return topo, arc_index
+
+
 def _generate_topo(thematic_data):
     """
     Converts a dictionary of named Shapely geometries into a dictionary of
@@ -179,7 +230,7 @@ def _generate_topo(thematic_data):
         thematic_geometries[key] = feat.geometry
     topo_thematic = topojson.Topology(thematic_geometries, prequantize=False)
 
-    logging.debug("Generated topology with %s arcs", len(topo_thematic.output["arcs"]))
+    log.debug("Generated topology with %s arcs", len(topo_thematic.output["arcs"]))
 
     arc_id = 0
     arc_dict = {}
@@ -224,11 +275,11 @@ def _topojson_id_to_arcs(topojson):
 
     # TopoJSON features are contained under the "objects" key
     if "objects" not in topojson_data:
-        logging.error("TopoJSON data does not contain an 'objects' section.")
+        log.error("TopoJSON data does not contain an 'objects' section.")
         return dict_id_arcs
 
     # Iterate over all named geometry collections in 'objects' (e.g., 'data')
-    for object_name, geo_collection in topojson_data["objects"].items():
+    for _object_name, geo_collection in topojson_data["objects"].items():
         if "geometries" in geo_collection:
             # Iterate over each individual geometry feature within the collection
             for geometry in geo_collection["geometries"]:

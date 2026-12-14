@@ -2,6 +2,7 @@ from abc import ABC
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import Any
+from typing import Collection
 from typing import Iterable
 from typing import List
 from typing import Optional
@@ -28,12 +29,12 @@ from brdr.enums import FullReferenceStrategy
 from brdr.enums import ProcessRemark
 from brdr.logger import Logger
 from brdr.typings import InputId
-from brdr.utils import deep_merge
-from brdr.utils import is_brdr_observation
+from brdr.utils.common import deep_merge
+from brdr.utils.common import is_brdr_observation
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner
-    from brdr.aligner import AlignerResult
+    from brdr.result import AlignerResult
 
 
 @dataclass
@@ -162,7 +163,7 @@ class AlignerEvaluator(BaseEvaluator):
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
     ) -> "AlignerResult":
-        from brdr.aligner import AlignerResult
+        from brdr.result import AlignerResult
 
         thematic_ids, calculate_zeros = self._resolve_thematic_ids(
             aligner=aligner, thematic_ids=thematic_ids
@@ -194,11 +195,14 @@ class AlignerEvaluator(BaseEvaluator):
             processing_area=processing_area,
         )
 
+        # Features that are not selected are kept and marked NOT_EVALUATED;
+        # a set keeps the membership test O(1) per feature.
+        selected_ids = set(thematic_ids)
         for theme_id, feat in aligner.thematic_data.features.items():
             self._evaluate_theme(
                 aligner=aligner,
                 runtime=runtime,
-                thematic_ids=thematic_ids,
+                thematic_ids=selected_ids,
                 theme_id=theme_id,
                 original_geometry=feat.geometry,
             )
@@ -298,7 +302,7 @@ class AlignerEvaluator(BaseEvaluator):
         *,
         aligner: "Aligner",
         runtime: _EvaluationRuntime,
-        thematic_ids: list[InputId],
+        thematic_ids: Collection[InputId],
         theme_id: InputId,
         original_geometry: BaseGeometry,
     ) -> None:
@@ -849,7 +853,7 @@ class ConservativeAlignerEvaluator(AlignerEvaluator):
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
     ) -> "AlignerResult":
-        from brdr.aligner import AlignerResult
+        from brdr.result import AlignerResult
 
         result = super().evaluate(
             aligner=aligner,

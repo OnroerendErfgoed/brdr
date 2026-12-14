@@ -39,6 +39,7 @@ from brdr.constants import METADATA_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import PredictionStrategy
+from brdr.logger import configure_console_logging
 from brdr.ops import DEFAULT_GRB_TYPE
 from brdr.ops import DEFAULT_MAX_DISTANCE_FOR_ACTUALISATION
 from brdr.ops import DEFAULT_PARTITION
@@ -426,6 +427,12 @@ def actualize_grb(
     max_workers: Optional[int] = typer.Option(
         None, help="Number of parallel threads to use for processing."
     ),
+    processor: ProcessorChoice = typer.Option(
+        ProcessorChoice.aligner, "--processor", help=_PROCESSOR_HELP
+    ),
+    config: Optional[Path] = typer.Option(
+        None, "--config", help=_CONFIG_HELP, exists=True, dir_okay=False
+    ),
     output: Path = typer.Option(Path("output"), "--output", "-o", help=_OUTPUT_HELP),
     format: OutputFormat = typer.Option(
         OutputFormat.geojson, "--format", help=_FORMAT_HELP
@@ -436,6 +443,7 @@ def actualize_grb(
     proposes new, evaluated alignments for them. Needs network access."""
 
     with _user_errors():
+        processor_config, _ = _load_configs(config, metadata=False)
         featurecollections = run_grb_actualisation(
             thematic,
             id_property=id_property,
@@ -448,6 +456,8 @@ def actualize_grb(
             crs=crs,
             attributes=attributes,
             max_workers=max_workers,
+            processor_id=resolve_processor_id(processor),
+            processor_config=processor_config,
         )
         _write("actualize-grb", output, format, featurecollections)
     typer.echo(json.dumps(summarize_grb_actualisation(featurecollections), indent=2))
@@ -499,6 +509,8 @@ def config_show() -> None:
 
 
 def main() -> None:
+    # Log to stderr: stdout carries command output (e.g. GeoJSON).
+    configure_console_logging()
     app()
 
 

@@ -468,7 +468,7 @@ class TestProcessor(unittest.TestCase):
         geom_intersection = from_wkt("POLYGON ((2 2, 2 8, 8 8, 8 2, 2 2))")
         input_inner = from_wkt("POLYGON EMPTY")
 
-        with patch("brdr.processor.buffer_neg", return_value=Polygon()):
+        with patch("brdr.processor.dieussaert.buffer_neg", return_value=Polygon()):
             geom, _, _ = processor._calculate_geom_by_intersection_and_reference(
                 geom_intersection=geom_intersection,
                 geom_reference=geom_reference,
@@ -485,9 +485,9 @@ class TestProcessor(unittest.TestCase):
         geom_intersection = from_wkt("POLYGON ((2 2, 2 8, 8 8, 8 2, 2 2))")
         input_inner = from_wkt("POLYGON EMPTY")
 
-        with patch("brdr.processor.buffer_neg", return_value=Polygon()):
+        with patch("brdr.processor.dieussaert.buffer_neg", return_value=Polygon()):
             with patch(
-                "brdr.processor.snap_geometry_to_reference",
+                "brdr.processor.dieussaert.snap_geometry_to_reference",
                 side_effect=lambda g, *_args, **_kwargs: g,
             ) as mocked_snap:
                 geom, _, _ = processor._calculate_geom_by_intersection_and_reference(
@@ -511,7 +511,7 @@ class TestProcessor(unittest.TestCase):
             config=ProcessorConfig(partial_snapping=False)
         )
         with patch(
-            "brdr.processor.snap_geometry_to_reference",
+            "brdr.processor.dieussaert.snap_geometry_to_reference",
             side_effect=lambda g, *_args, **_kwargs: g,
         ) as mocked_snap_false:
             processor_no_snap._calculate_geom_by_intersection_and_reference(
@@ -528,7 +528,7 @@ class TestProcessor(unittest.TestCase):
             config=ProcessorConfig(partial_snapping=True)
         )
         with patch(
-            "brdr.processor.snap_geometry_to_reference",
+            "brdr.processor.dieussaert.snap_geometry_to_reference",
             side_effect=lambda g, *_args, **_kwargs: g,
         ) as mocked_snap_true:
             processor_with_snap._calculate_geom_by_intersection_and_reference(
@@ -564,7 +564,7 @@ class TestProcessor(unittest.TestCase):
             return segment_geom
 
         with patch(
-            "brdr.processor.find_best_path_in_network", side_effect=_echo_segment
+            "brdr.processor.anchor.find_best_path_in_network", side_effect=_echo_segment
         ) as mocked:
             result = processor._align_linestring_anchor_routing(
                 line, graph, relevant_distance=relevant_distance
@@ -684,7 +684,7 @@ class TestProcessor(unittest.TestCase):
 
         seen_ids = []
         original_builder = __import__(
-            "brdr.processor", fromlist=["_build_reference_segment_index"]
+            "brdr.processor.base", fromlist=["_build_reference_segment_index"]
         )._build_reference_segment_index
 
         def _capture_index(*, reference_feature_records, **kwargs):
@@ -694,7 +694,8 @@ class TestProcessor(unittest.TestCase):
             )
 
         with patch(
-            "brdr.processor._build_reference_segment_index", side_effect=_capture_index
+            "brdr.processor.base._build_reference_segment_index",
+            side_effect=_capture_index,
         ):
             aligner.processor.process(
                 input_geometry=thematic_dict["theme_id"],
@@ -741,7 +742,7 @@ class TestProcessor(unittest.TestCase):
 
         seen_ids = []
         original_builder = __import__(
-            "brdr.processor", fromlist=["_build_reference_segment_index"]
+            "brdr.processor.base", fromlist=["_build_reference_segment_index"]
         )._build_reference_segment_index
 
         def _capture_index(*, reference_feature_records, **kwargs):
@@ -751,7 +752,8 @@ class TestProcessor(unittest.TestCase):
             )
 
         with patch(
-            "brdr.processor._build_reference_segment_index", side_effect=_capture_index
+            "brdr.processor.base._build_reference_segment_index",
+            side_effect=_capture_index,
         ):
             aligner.processor.process(
                 input_geometry=thematic_dict["theme_id"],

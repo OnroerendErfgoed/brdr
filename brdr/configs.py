@@ -144,6 +144,12 @@ class AlignerConfig:
         (`DiffMetric.LINE_CHANGE_BETWEEN_DISTANCES`): each result is compared
         with the first result of the current stable stretch, and counts as
         unchanged while it stays within this distance of it.
+    reuse_equal_results : bool, default True
+        When processing several relevant distances, compute the result once
+        for consecutive distances where it cannot change (processors that
+        support it: Dieussaert, and the default processor for polygons) and
+        reuse it; only the fields that depend on the distance itself are
+        computed per distance. Same results, faster `predict`/`evaluate`.
     """
 
     correction_distance: float = 0.01
@@ -154,3 +160,4 @@ class AlignerConfig:
     add_observations: bool = False
     profile_performance: bool = False
     line_stability_tolerance: float = 0.5
+    reuse_equal_results: bool = True
