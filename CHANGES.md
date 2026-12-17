@@ -683,3 +683,20 @@ Identical results unless stated (A/B tested).
 - The processor guide is rewritten: per processor its use cases, how it
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
+
+# 0.20.0 (unreleased)
+
+### Structure and API
+
+- The defaults of `ProcessorConfig` and `AlignerConfig` are pinned by tests,
+  including a check that the defaults stated in the docstrings match the
+  fields ([#375](https://github.com/OnroerendErfgoed/brdr/issues/375)).
+- The low-level snapping helpers in `brdr.graph_utils` and
+  `brdr.geometry_utils` default `angle_threshold_degrees` to the shared
+  constant `brdr.constants.DEFAULT_ANGLE_THRESHOLD_DEGREES` (120.0, the
+  `ProcessorConfig` default) instead of a literal 150.0. Processors always
+  pass the config value, so processing results are unchanged; only direct
+  calls of these private helpers without `angle_threshold_degrees` and with
+  `SnapStrategy.PREFER_ENDS_AND_ANGLES` change.
+- The `multi_as_single_modus` docstring states that the Network and
+  DirectedNetwork processors always route per part and ignore this flag.
