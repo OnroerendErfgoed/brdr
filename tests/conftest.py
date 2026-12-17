@@ -4,13 +4,30 @@ import re
 import ctypes
 from copy import copy
 
+import pyogrio
 import pytest
 import responses
 
-from tests.testdata.responses import grb_responses, osm_responses
+from tests.testdata.responses import grb_responses
 from tests.testdata.responses import inventaris_responses
 
 here = os.path.dirname(os.path.abspath(__file__))
+
+# The tests must run without network access. `requests` is blocked by the
+# autouse `requests_mock` fixture below, but GDAL (used by GeoPandas/pyogrio to
+# read GML) has its own HTTP client. When a GML document references an
+# application schema through `xsi:schemaLocation`, GDAL may download it
+# (DescribeFeatureType). Disable that download and route any other GDAL HTTP
+# traffic to a dead local proxy, so an unmocked GDAL request fails instead of
+# silently hitting the internet.
+GDAL_OFFLINE_CONFIG = {
+    "GML_DOWNLOAD_WFS_SCHEMA": "NO",
+    "GDAL_HTTP_PROXY": "http://127.0.0.1:9",
+    "GDAL_HTTP_TIMEOUT": "5",
+    "GDAL_HTTP_MAX_RETRY": "0",
+}
+os.environ.update(GDAL_OFFLINE_CONFIG)
+pyogrio.set_gdal_config_options(GDAL_OFFLINE_CONFIG)
 
 
 def pytest_configure(config):
@@ -134,45 +151,4 @@ def mock_be_cadastral_responses(requests_mock):
         body=body,
         status=200,
         content_type="application/xml",
-    )
-
-
-@pytest.fixture
-def mock_grb_wfs_capabilities_responses(requests_mock):
-    with open(f"{here}/testdata/grb_wfs_capabilities.xml", "r") as f:
-        body = f.read()
-    requests_mock.add(
-        requests_mock.GET,
-        multi_url_pattern(
-            "https://geo.api.vlaanderen.be/GRB/wfs?service=WFS&version=2.0.0&request=GetCapabilities"
-        ),
-        body=body,
-        status=200,
-        content_type="application/xml",
-    )
-
-
-@pytest.fixture
-def mock_grb_wfs_responses(requests_mock):
-    with open(f"{here}/testdata/grb_wfs_response.xml", "r") as f:
-        body = f.read()
-    requests_mock.add(
-        requests_mock.GET,
-        multi_url_pattern(
-            "https://geo.api.vlaanderen.be/GRB/wfs?SERVICE=WFS&REQUEST=GetFeature"
-        ),
-        body=body,
-        status=200,
-        content_type="application/xml",
-    )
-
-
-@pytest.fixture
-def mock_osm_responses(requests_mock):
-    requests_mock.add(
-        requests_mock.POST,
-        "https://overpass-api.de/api/interpreter",
-        json=osm_responses.osm_buildings,
-        status=200,
-        content_type="application/json",
     )

@@ -683,3 +683,16 @@ Identical results unless stated (A/B tested).
 - The processor guide is rewritten: per processor its use cases, how it
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
+
+# Unreleased
+
+### Tests
+
+- The test suite runs fully offline
+  ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
+  [#266](https://github.com/OnroerendErfgoed/brdr/issues/266)): `tests/conftest.py`
+  disables the GDAL download of GML application schemas
+  (`GML_DOWNLOAD_WFS_SCHEMA=NO`) and routes other GDAL HTTP traffic to a dead
+  local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
+  fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
+  are removed.
