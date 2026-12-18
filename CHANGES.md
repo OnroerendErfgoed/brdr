@@ -686,6 +686,16 @@ Identical results unless stated (A/B tested).
 
 # 0.20.0 (unreleased)
 
+### Docs and tooling
+
+- The test suite runs fully offline
+  ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
+  [#266](https://github.com/OnroerendErfgoed/brdr/issues/266)): `tests/conftest.py`
+  disables the GDAL download of GML application schemas
+  (`GML_DOWNLOAD_WFS_SCHEMA=NO`) and routes other GDAL HTTP traffic to a dead
+  local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
+  fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
+  are removed.
 ### Structure and API
 
 - The defaults of `ProcessorConfig` and `AlignerConfig` are pinned by tests,
