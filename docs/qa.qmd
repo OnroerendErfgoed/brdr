@@ -39,6 +39,8 @@ Recommendation: start with the default `AlignerGeometryProcessor`. For polygon-t
 
 - Short answer: no, processing is 2D.
 - Long answer: alignment is computed on X/Y coordinates. Any Z or M values are not used by the core alignment logic.
+- Z and M values are dropped when geometries are loaded: output geometries are always 2D. When input geometries have Z and/or M values, `brdr` logs one warning per load (not one per feature).
+- Keeping Z or M values on the aligned output is not supported: aligned vertices move or are new, so there is no reliable Z/M value for them.
 
 ## Is topology preserved between thematic input features?
 

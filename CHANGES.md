@@ -723,3 +723,11 @@ Identical results unless stated (A/B tested).
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).
+### Behaviour changes
+
+- Loading geometries with Z and/or M values logs one warning per load (not
+  one per feature) stating that these values are dropped; output geometries
+  are always 2D. M-only geometries (e.g. `POLYGON M`, `LINESTRING M`) are now
+  normalised to 2D too: before, only Z was dropped and M values passed
+  through unchanged. Results for 2D input are unchanged
+  ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).

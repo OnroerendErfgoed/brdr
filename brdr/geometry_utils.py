@@ -250,6 +250,16 @@ def _restore_geometry_family(
     return kept_parts[0] if kept_parts else Point(), discarded_types
 
 
+def _has_z_or_m(geometry):
+    """
+    Whether a geometry (or each geometry of an array) has Z and/or M values.
+
+    Vectorized: accepts a geometry or a numpy array of geometries (missing
+    geometries give False).
+    """
+    return np.logical_or(shapely.has_z(geometry), shapely.has_m(geometry))
+
+
 def normalize_geometry(
     geometry: BaseGeometry,
     *,
@@ -257,13 +267,18 @@ def normalize_geometry(
     feature_id: str | int | None = None,
     context: str = "geometry processing",
 ) -> BaseGeometry:
-    """Return a valid 2D geometry, preserving the source geometry family."""
+    """
+    Return a valid 2D geometry, preserving the source geometry family.
+
+    Z and M values are dropped (brdr works in 2D). This happens silently per
+    feature; :func:`normalize_geometries` logs one warning per load.
+    """
     if geometry is None:
         raise ValueError(f"Feature {feature_id!r} has no geometry during {context}.")
 
     if (
         (source_geometry is None or source_geometry is geometry)
-        and not shapely.has_z(geometry)
+        and not _has_z_or_m(geometry)
         and is_valid_cached(geometry)
     ):
         # Already valid and 2D: repairing would return an equal geometry of
@@ -384,14 +399,33 @@ def normalize_geometries(
 
     Valid 2D geometries of a single family (the bulk of real data) are checked
     with a few vectorized calls and returned unchanged; only the others
-    (invalid, 3D, GeometryCollection, missing) go through the per-feature
-    repair of :func:`normalize_geometry`, including its warnings and errors.
+    (invalid, with Z/M values, GeometryCollection, missing) go through the
+    per-feature repair of :func:`normalize_geometry`, including its warnings
+    and errors.
+
+    Z and M values are dropped: brdr works in 2D. When any geometry has Z
+    and/or M values, one warning is logged for the whole batch (not one per
+    feature).
     """
     array = np.empty(len(geometries), dtype=object)
     array[:] = list(geometries)
     feature_ids = list(feature_ids)
     fast = np.isin(shapely.get_type_id(array), _SINGLE_FAMILY_TYPE_IDS)
-    fast &= ~shapely.has_z(array)
+    has_z = shapely.has_z(array)
+    has_m = shapely.has_m(array)
+    n_z, n_m = int(np.count_nonzero(has_z)), int(np.count_nonzero(has_m))
+    if n_z or n_m:
+        dropped = " and ".join(name for name, n in (("Z", n_z), ("M", n_m)) if n)
+        LOGGER.warning(
+            "%s values dropped during %s: brdr works in 2D and its output is "
+            "always 2D (%d of %d geometries had Z values, %d had M values).",
+            dropped,
+            context,
+            n_z,
+            len(array),
+            n_m,
+        )
+        fast &= ~(has_z | has_m)
     fast[fast] = shapely.is_valid(array[fast])
     for geometry in array[fast]:
         _remember_validity(geometry, True)
