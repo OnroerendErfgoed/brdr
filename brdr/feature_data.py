@@ -27,6 +27,8 @@ from brdr.utils.features import _empty_geometry_like
 from brdr.utils.features import _feature_from_geom
 from brdr.utils.common import _require_pyarrow
 from brdr.utils.features import _same_geometry
+from brdr.utils.serialization import dump_json
+from brdr.utils.serialization import dumps_json
 from brdr.utils.common import _warn_deprecated
 
 
@@ -540,9 +542,7 @@ class AlignerFeatureCollection:
         if include_geometry and "geometry" in gdf.columns:
             return geodataframe_to_geojson(gdf)
         # No geometry: still return valid GeoJSON features (geometry null).
-        properties = json.loads(
-            pd.DataFrame(gdf).to_json(orient="records", default_handler=str)
-        )
+        properties = json.loads(dumps_json(pd.DataFrame(gdf).to_dict(orient="records")))
         features = [
             {"type": "Feature", "properties": row, "geometry": None}
             for row in properties
@@ -565,7 +565,7 @@ class AlignerFeatureCollection:
         )
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fp:
-            json.dump(data, fp, ensure_ascii=False)
+            dump_json(data, fp, ensure_ascii=False)
         return {"path": path, "format": "geojson", "feature_count": len(self.features)}
 
     def to_parquet(

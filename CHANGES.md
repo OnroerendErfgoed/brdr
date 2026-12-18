@@ -694,8 +694,28 @@ Identical results unless stated (A/B tested).
   normalised to 2D too: before, only Z was dropped and M values passed
   through unchanged. Results for 2D input are unchanged
   ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).
+- All JSON exports serialize attribute values with one set of rules
+  ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)), see
+  "Attribute values in JSON" in the export guide. Changes for existing output:
+  NaN, infinity, `NaT` and `pandas.NA` are written as `null` instead of the
+  invalid `NaN` token or the string `"NaT"`; values of unknown types (e.g. Qt
+  types, `bytes`) are written as `str(value)` with one warning per attribute
+  name and type instead of raising `TypeError`; `UUID`, `Enum`, `set`,
+  `time`, numpy scalars and `numpy.datetime64` are now supported everywhere;
+  `AlignerFeatureCollection.to_geojson_dict(include_geometry=False)` writes
+  datetimes as ISO 8601 strings instead of epoch milliseconds. Datetimes are
+  written as received: naive stays naive, an aware value keeps its offset.
+  `brdr.utils.features.geojson_serializor` stays available as an alias of
+  the new `brdr.utils.serialization.json_default` (it no longer raises
+  `TypeError`).
 
 ### Fixes
+
+- `AlignerFeatureCollection.to_geojson_file()` and
+  `AlignerResult.to_geojson_file(add_original_attributes=True)` no longer
+  raise `TypeError` for date, datetime, `pandas.Timestamp`, numpy or
+  `Decimal` attributes: they passed no serializer to `json.dump`
+  ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)).
 
 - `multilinestring_multipoint_from_reference_intersection` (network
   processor) no longer silently ignores unexpected members of a
@@ -740,6 +760,11 @@ Identical results unless stated (A/B tested).
   `update_featurecollection_to_actual_grb` is unchanged.
   `examples/example_parcel_change_detector.py` uses the helper instead of
   manual counters ([#270](https://github.com/OnroerendErfgoed/brdr/issues/270)).
+- New `brdr.utils.serialization` (`to_json_compatible`, `json_default`,
+  `dumps_json`, `dump_json`) used by every JSON writer in `result.py`,
+  `feature_data.py`, `utils/features.py`, `geometry_utils.py` and the CLI.
+  The private `brdr.geometry_utils._json_default` is removed
+  ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)).
 
 ### Docs and tooling
 

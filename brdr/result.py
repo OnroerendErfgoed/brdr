@@ -1,6 +1,5 @@
 """The result of an alignment run: `AlignerResult` and its export helpers."""
 
-import json
 import os
 from collections import defaultdict
 from typing import Any
@@ -36,6 +35,7 @@ from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import get_geojsons_from_process_results
 from brdr.utils.features import write_featurecollection_to_geojson
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresult
+from brdr.utils.serialization import dump_json
 
 log = get_logger(__name__)
 
@@ -635,7 +635,7 @@ class AlignerResult:
         )
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fp:
-            json.dump(payload, fp, ensure_ascii=False)
+            dump_json(payload, fp, ensure_ascii=False)
         return {"path": path, "format": "geojson"}
 
     def to_parquet(
