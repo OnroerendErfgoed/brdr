@@ -34,6 +34,38 @@ from brdr.processor.base import _context
 from brdr.processor.base import _to_multi_network_fast
 from brdr.typings import ProcessResult
 
+# Lower bound (m) of the path-search corridor around a line, so a very small
+# relevant distance still keeps the network nodes next to the line.
+_MIN_CORRIDOR_DISTANCE = 2.0
+# Budget of shortest-path searches for the candidate paths of one line (see
+# `find_best_path_in_network`): short lines get all ``network_max_paths``
+# candidates, long lines only the first few (closest) ones.
+_MAX_SPUR_SEARCHES = 1000
+
+
+def _path_search_options(config: ProcessorConfig, relevant_distance: float) -> dict:
+    """
+    The path-search arguments of `find_best_path_in_network` for a config.
+
+    The corridor is ``config.network_corridor_factor * relevant_distance``
+    (at least `_MIN_CORRIDOR_DISTANCE`), None when the factor is None.
+    ``max_paths`` is ``config.network_max_paths``; None means the depth-first
+    search of brdr 0.19 (``weight`` and ``max_spur_searches`` then do not
+    apply).
+    """
+    factor = config.network_corridor_factor
+    corridor = (
+        None
+        if factor is None
+        else max(float(factor) * float(relevant_distance), _MIN_CORRIDOR_DISTANCE)
+    )
+    return {
+        "corridor_distance": corridor,
+        "max_paths": config.network_max_paths,
+        "weight": "closeness",
+        "max_spur_searches": _MAX_SPUR_SEARCHES,
+    }
+
 
 class NetworkGeometryProcessor(BaseProcessor):
     """
@@ -401,6 +433,7 @@ class NetworkGeometryProcessor(BaseProcessor):
             snap_strategy=self.config.snap_strategy,
             tolerance=relevant_distance,
             angle_threshold_degrees=self.config.angle_threshold_degrees,
+            **_path_search_options(self.config, relevant_distance),
         )
 
 

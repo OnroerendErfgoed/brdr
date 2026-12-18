@@ -71,6 +71,22 @@ class ProcessorConfig:
         If True, synthetic connector edges remain enabled in directed mode.
     network_directed_connector_penalty_factor : float, default 10.0
         Multiplier applied to connector edge lengths in directed mode.
+    network_max_paths : int or None, default 50
+        Network and DirectedNetwork processors: the maximum number of candidate
+        paths between the start and end node of a line that are compared with
+        the line; the candidate with the smallest mean vertex distance to the
+        line is the result. Candidates are tried from the one that follows the
+        line most closely (edge length times distance to the line) onwards,
+        and on long lines the search stops earlier, after a fixed budget of
+        shortest-path searches. None restores the depth-first search over at
+        most 1001 simple paths of brdr 0.19, which can take very long on long
+        lines in a meshed network. Closed lines (polygon rings) are not
+        affected.
+    network_corridor_factor : float or None, default 2.0
+        Network and DirectedNetwork processors: only the graph nodes within
+        ``network_corridor_factor * relevant_distance`` (at least 2 m) of a
+        line are used in its path search. None uses the whole graph (as in
+        brdr 0.19).
     partial_snapping : bool, default False
         Whether to allow snapping of individual segments rather than the
         entire geometry.
@@ -104,6 +120,8 @@ class ProcessorConfig:
     network_oneway_reverse_values: tuple[str, ...] = ("-1", "reverse", "backward")
     network_allow_connector_edges_when_directed: bool = True
     network_directed_connector_penalty_factor: float = 10.0
+    network_max_paths: Optional[int] = 50
+    network_corridor_factor: Optional[float] = 2.0
     partial_snapping: bool = False
     partial_snap_strategy: SnapStrategy = SnapStrategy.PREFER_VERTICES
     partial_snap_max_segment_length: int = 2

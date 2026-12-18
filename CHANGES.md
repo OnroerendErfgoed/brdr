@@ -723,3 +723,28 @@ Identical results unless stated (A/B tested).
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).
+### Performance
+
+- Network and DirectedNetwork processors: the path search for open lines no
+  longer explodes on long lines in a meshed reference network
+  ([#275](https://github.com/OnroerendErfgoed/brdr/issues/275)). Instead of a
+  depth-first search over at most 1001 simple paths, the candidate paths are
+  tried shortest-first (Yen's algorithm), where "short" means close to the
+  thematic line (edge length times distance to the line), only through the
+  graph nodes within a corridor around the line, and with a budget of
+  shortest-path searches, so a long line only tries its first few (closest)
+  candidates. The candidate with the smallest mean vertex distance still
+  wins. New `ProcessorConfig` fields: `network_max_paths` (default 50) and
+  `network_corridor_factor` (default 2.0, corridor =
+  `max(2.0 * relevant_distance, 2 m)`); set both to None for the search of
+  0.19. A 1.2 km line on a dense 10 m parcel grid at a relevant distance of
+  20 m now aligns in a few seconds (0.19: not finished after 10 minutes) and
+  without the "max paths tested" warning.
+- Results: closed lines (polygon rings) use a different search and are
+  unchanged. In an A/B run over the test suite, the offline examples and 404
+  open lines on the Leuven fixture, all results are identical except a tie
+  between two mirror-image detours of equal quality (one test input) and
+  three lines of 300-600 m, whose new result is shorter (fewer zigzags) with
+  a mean vertex distance at most 0.005 m larger.
+- The shortest-first search (also used by the Anchor processor) no longer
+  computes one path more than `max_paths` it then does not use.
