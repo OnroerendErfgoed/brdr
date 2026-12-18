@@ -14,6 +14,7 @@ from brdr.geometry_utils import (
     _get_line_substring,
     geojson_to_multi,
     multilinestring_multipoint_from_reference_intersection,
+    to_multi,
 )
 from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.geometry_utils import buffer_neg
@@ -4147,3 +4148,84 @@ class TestMultilinestringMultipointFromReferenceIntersection:
     def test_unexpected_type_raises(self):
         with pytest.raises(TypeError, match="could not be interpreted"):
             multilinestring_multipoint_from_reference_intersection(object())
+
+
+NESTED_GC = from_wkt(
+    "GEOMETRYCOLLECTION ("
+    "POINT (0 0), "
+    "GEOMETRYCOLLECTION ("
+    "LINESTRING (0 0, 1 1), "
+    "MULTILINESTRING ((2 2, 3 3), (4 4, 5 5)), "
+    "POINT (9 9), "
+    "GEOMETRYCOLLECTION (POLYGON ((0 0, 1 0, 1 1, 0 0)))"
+    "), "
+    "MULTIPOLYGON (((10 10, 11 10, 11 11, 10 10))), "
+    "LINESTRING (6 6, 7 7)"
+    ")"
+)
+
+
+class TestToMulti:
+    """Regression tests for #392 (nested GeometryCollections lost members)."""
+
+    @pytest.mark.parametrize("geomtype", ["LineString", "MultiLineString"])
+    def test_nested_collection_keeps_all_lines(self, geomtype):
+        result = to_multi(NESTED_GC, geomtype)
+        assert result.geom_type == "MultiLineString"
+        assert result.equals(
+            from_wkt("MULTILINESTRING ((0 0, 1 1), (2 2, 3 3), (4 4, 5 5), (6 6, 7 7))")
+        )
+
+    def test_nested_collection_keeps_all_points(self):
+        result = to_multi(NESTED_GC, "Point")
+        assert result.geom_type == "MultiPoint"
+        assert result.equals(from_wkt("MULTIPOINT ((0 0), (9 9))"))
+
+    def test_nested_collection_keeps_all_polygons(self):
+        result = to_multi(NESTED_GC, "Polygon")
+        assert result.geom_type == "MultiPolygon"
+        assert len(result.geoms) == 2
+        assert result.equals(
+            from_wkt(
+                "MULTIPOLYGON (((0 0, 1 0, 1 1, 0 0)), ((10 10, 11 10, 11 11, 10 10)))"
+            )
+        )
+
+    def test_nested_collection_without_geomtype_is_flattened(self):
+        result = to_multi(NESTED_GC)
+        assert result.geom_type == "GeometryCollection"
+        assert [g.geom_type for g in result.geoms] == [
+            "MultiPoint",
+            "MultiLineString",
+            "MultiLineString",
+            "MultiPoint",
+            "MultiPolygon",
+            "MultiPolygon",
+            "MultiLineString",
+        ]
+
+    def test_flat_collection_unchanged(self):
+        gc = from_wkt(
+            "GEOMETRYCOLLECTION (POINT (0 0), LINESTRING (0 0, 1 1), "
+            "POLYGON ((0 0, 1 0, 1 1, 0 0)))"
+        )
+        assert to_multi(gc, "LineString").equals(
+            from_wkt("MULTILINESTRING ((0 0, 1 1))")
+        )
+        assert to_multi(gc, "Point").equals(from_wkt("MULTIPOINT ((0 0))"))
+        assert len(to_multi(gc, "Polygon").geoms) == 1
+
+    def test_other_type_gives_empty_multi(self):
+        result = to_multi(from_wkt("POINT (0 0)"), "LineString")
+        assert result.geom_type == "MultiLineString"
+        assert result.is_empty
+
+    def test_single_and_none(self):
+        assert to_multi(None) is None
+        assert to_multi(from_wkt("POLYGON EMPTY")).geom_type == "MultiPolygon"
+        line = from_wkt("LINESTRING (0 0, 1 1)")
+        assert to_multi(line).geom_type == "MultiLineString"
+
+    def test_unknown_geomtype_raises(self):
+        with pytest.raises(TypeError, match="not supported"):
+            to_multi(from_wkt("POINT (0 0)"), "Curve")

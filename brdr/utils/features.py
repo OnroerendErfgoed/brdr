@@ -2,9 +2,6 @@
 
 import json
 import os.path
-from datetime import datetime
-from datetime import date
-from decimal import Decimal
 
 import geopandas as gpd
 import numpy as np
@@ -37,6 +34,10 @@ from brdr.geometry_utils import normalize_geometry
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
 from brdr.utils.common import MissingIdError
+from brdr.utils.serialization import dump_json
+from brdr.utils.serialization import dumps_json
+from brdr.utils.serialization import json_default
+from brdr.utils.serialization import to_json_compatible
 
 log = get_logger(__name__)
 
@@ -125,7 +126,7 @@ _JSON_COLUMN_FIELDS = frozenset(
 
 
 def _json_column_value(value):
-    return json.dumps(value, ensure_ascii=False, default=geojson_serializor)
+    return dumps_json(value, ensure_ascii=False)
 
 
 def _flatten_dict(input_dict: dict, parent_key: str = "", sep: str = "__") -> dict:
@@ -195,11 +196,7 @@ def get_geodataframe_from_process_results(
                     elif isinstance(value, dict):
                         row.update(_flatten_dict(value, parent_key=key))
                     elif isinstance(value, list):
-                        row[key] = json.dumps(
-                            value,
-                            ensure_ascii=False,
-                            default=geojson_serializor,
-                        )
+                        row[key] = dumps_json(value, ensure_ascii=False)
                     else:
                         row[key] = value
             except ValueError as error:
@@ -380,7 +377,11 @@ def write_featurecollection_to_geopackage(
         sample = gdf[col].dropna().iloc[0] if not gdf[col].dropna().empty else None
         if isinstance(sample, (dict, list)):
             gdf[col] = gdf[col].apply(
-                lambda x: json.dumps(x, ensure_ascii=False) if x is not None else None
+                lambda x: (
+                    json.dumps(x, ensure_ascii=False, default=json_default)
+                    if x is not None
+                    else None
+                )
             )
 
     # Write to geopackage
@@ -398,11 +399,14 @@ def write_featurecollection_to_geopackage(
 
 
 def geojson_serializor(obj):
-    if isinstance(obj, (datetime, date)):
-        return obj.isoformat()
-    if isinstance(obj, Decimal):
-        return float(obj)
-    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+    """``default`` hook for ``json.dump(s)``; alias of
+    :func:`brdr.utils.serialization.json_default`.
+
+    Kept for backwards compatibility. Since 0.20.0 it no longer raises
+    ``TypeError`` for unknown types but writes them as ``str(obj)`` with a
+    warning, like every brdr JSON export.
+    """
+    return json_default(obj)
 
 
 def write_featurecollection_to_geojson(output_path, featurecollection):
@@ -455,21 +459,25 @@ def write_featurecollection_to_geojson(output_path, featurecollection):
                 keys_to_stringify.add(k)
 
     # Serializes these columns
+    warned = set()
     for feature in features:
         props = feature["properties"]
         for key in keys_to_stringify:
             if props[key] is not None:
-                props[key] = json.dumps(props[key], ensure_ascii=False)
+                props[key] = dumps_json(
+                    to_json_compatible(props[key], name=str(key), warned=warned),
+                    ensure_ascii=False,
+                )
 
     # create/write file
     parent = os.path.dirname(output_path)
     os.makedirs(parent, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(
+        dump_json(
             featurecollection,
             f,
+            warned=warned,
             indent=2,
-            default=geojson_serializor,
             ensure_ascii=False,
         )
 
