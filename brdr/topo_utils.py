@@ -91,7 +91,7 @@ def _dissolve_topo(
                 if (
                     linestring is None
                     or linestring.is_empty
-                    or linestring.geom_type != "LineString"
+                    or linestring.geom_type not in ("LineString", "LinearRing")
                 ):
                     # No usable line (still a MultiLineString, or empty or
                     # another type): keep the original arc
