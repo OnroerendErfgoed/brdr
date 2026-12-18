@@ -686,6 +686,15 @@ Identical results unless stated (A/B tested).
 
 # 0.20.0 (unreleased)
 
+### Behaviour changes
+
+- Loading geometries with Z and/or M values logs one warning per load (not
+  one per feature) stating that these values are dropped; output geometries
+  are always 2D. M-only geometries (e.g. `POLYGON M`, `LINESTRING M`) are now
+  normalised to 2D too: before, only Z was dropped and M values passed
+  through unchanged. Results for 2D input are unchanged
+  ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).
+
 ### Fixes
 
 - `multilinestring_multipoint_from_reference_intersection` (network
@@ -697,17 +706,6 @@ Identical results unless stated (A/B tested).
   is replaced by an import of the one in `brdr.geometry_utils`. Processing
   results are unchanged: the network processor only passes flattened
   intersections.
-
-### Docs and tooling
-
-- The test suite runs fully offline
-  ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
-  [#266](https://github.com/OnroerendErfgoed/brdr/issues/266)): `tests/conftest.py`
-  disables the GDAL download of GML application schemas
-  (`GML_DOWNLOAD_WFS_SCHEMA=NO`) and routes other GDAL HTTP traffic to a dead
-  local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
-  fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
-  are removed.
 
 ### Structure and API
 
@@ -734,6 +732,14 @@ Identical results unless stated (A/B tested).
 
 ### Docs and tooling
 
+- The test suite runs fully offline
+  ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
+  [#266](https://github.com/OnroerendErfgoed/brdr/issues/266)): `tests/conftest.py`
+  disables the GDAL download of GML application schemas
+  (`GML_DOWNLOAD_WFS_SCHEMA=NO`) and routes other GDAL HTTP traffic to a dead
+  local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
+  fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
+  are removed.
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).

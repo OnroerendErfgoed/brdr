@@ -32,6 +32,7 @@ from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
 from brdr.geometry_utils import from_crs
 from brdr.geometry_utils import get_shape_index
+from brdr.geometry_utils import _has_z_or_m
 from brdr.geometry_utils import normalize_geometry
 from brdr.logger import LOGGER
 from brdr.typings import ProcessResult
@@ -333,12 +334,12 @@ def write_featurecollection_to_geopackage(
         gdf = gpd.GeoDataFrame(geometry=gpd.GeoSeries([], crs=crs_name), crs=crs_name)
 
     if "geometry" in gdf.columns:
-        # Only invalid or 3D geometries need repair: find them in one
-        # vectorized pass instead of normalizing row by row.
+        # Only invalid geometries or those with Z/M values need repair: find
+        # them in one vectorized pass instead of normalizing row by row.
         geometries = np.asarray(gdf.geometry.values, dtype=object)
         present = ~shapely.is_missing(geometries)
         to_repair = np.flatnonzero(
-            present & (~shapely.is_valid(geometries) | shapely.has_z(geometries))
+            present & (~shapely.is_valid(geometries) | _has_z_or_m(geometries))
         )
         if len(to_repair):
             id_field = next(
