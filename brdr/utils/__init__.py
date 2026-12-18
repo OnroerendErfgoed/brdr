@@ -19,7 +19,7 @@ from brdr.utils.common import is_brdr_observation
 from brdr.utils.common import union_process_result
 from brdr.utils.common import get_relevant_polygons_from_geom
 from brdr.utils.common import urn_from_geom
-from brdr.utils.common import utc_timestamp
+from brdr.utils.common import local_timestamp
 from brdr.utils.features import get_geojsons_from_process_results
 from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import write_featurecollection_to_geopackage
@@ -54,7 +54,7 @@ __all__ = [
     "polygonize_reference_data",
     "union_process_result",
     "urn_from_geom",
-    "utc_timestamp",
+    "local_timestamp",
     "geojson_geometry_to_shapely",
     "geojson_serializor",
     "geojson_to_dicts",

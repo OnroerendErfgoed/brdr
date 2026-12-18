@@ -4,7 +4,6 @@ import hashlib
 import uuid
 import warnings
 from datetime import datetime
-from datetime import timezone
 
 from shapely import GeometryCollection
 from shapely import make_valid
@@ -21,8 +20,8 @@ from brdr.typings import ProcessResult
 log = get_logger(__name__)
 
 
-def utc_timestamp() -> str:
-    """Return the current time as a timezone-aware ISO 8601 timestamp in UTC.
+def local_timestamp() -> str:
+    """Return the current local time as a timezone-aware ISO 8601 timestamp.
 
     Use this for every date+time value brdr creates itself (e.g. the
     ``result_time`` of the provenance metadata), so the value always carries
@@ -31,11 +30,13 @@ def utc_timestamp() -> str:
     Returns
     -------
     str
-        The current UTC time with second precision and an explicit offset,
-        e.g. ``"2026-12-18T09:30:00+00:00"`` (a valid ``xsd:dateTime``,
-        readable with ``datetime.fromisoformat``).
+        The current local time of the machine running brdr, with second
+        precision and the UTC offset in effect at that moment (daylight
+        saving included), e.g. ``"2026-12-18T10:30:00+01:00"``. The value is
+        unambiguous on any machine or server, is a valid ``xsd:dateTime`` and
+        is readable with ``datetime.fromisoformat``.
     """
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class MissingIdError(KeyError, ValueError):

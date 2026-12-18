@@ -302,21 +302,22 @@ def test_metadata_polygon_keeps_area_observations():
     assert back["measure_type"] == "area"
 
 
-def test_utc_timestamp_is_timezone_aware():
+def test_local_timestamp_is_timezone_aware():
     from datetime import datetime
-    from datetime import timedelta
 
-    from brdr.utils.common import utc_timestamp
+    from brdr.utils.common import local_timestamp
 
-    parsed = datetime.fromisoformat(utc_timestamp())
-    assert parsed.utcoffset() == timedelta(0)
+    parsed = datetime.fromisoformat(local_timestamp())
+    assert parsed.tzinfo is not None
+    # The offset is the local one in effect at that moment.
+    assert parsed.utcoffset() == parsed.astimezone().utcoffset()
 
 
 def test_metadata_timestamps_are_timezone_aware():
     # Issue #396: result_time of the actuation and of every observation
-    # carries an explicit (UTC) offset.
+    # carries an explicit (local) UTC offset.
+    import re
     from datetime import datetime
-    from datetime import timedelta
 
     from brdr.metadata import reverse_metadata_observations_to_brdr_observation
 
@@ -334,8 +335,8 @@ def test_metadata_timestamps_are_timezone_aware():
     ]
     assert len(times) > 1
     for value in times:
-        assert value.endswith("+00:00")
-        assert datetime.fromisoformat(value).utcoffset() == timedelta(0)
+        assert re.search(r"[+-]\d{2}:\d{2}$", value)
+        assert datetime.fromisoformat(value).tzinfo is not None
 
     back = reverse_metadata_observations_to_brdr_observation(metadata)
     assert back["alignment_date"] == metadata["actuation"]["result_time"]
