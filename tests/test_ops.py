@@ -390,6 +390,13 @@ def test_run_grb_actualisation(tmp_path, callback_grb_response):
     summary = summarize_grb_actualisation(featurecollections)
     assert summary["feature_count"] == 1
     assert sum(summary["evaluations"].values()) == 1
+    assert summary["input_count"] == 1
+    assert (
+        summary["not_affected"]
+        + summary["affected_unchanged"]
+        + summary["affected_evaluated"]
+        == 1
+    )
 
 
 def test_resolve_reference_loader_be_cadastral_rejects_suffix():

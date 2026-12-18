@@ -158,6 +158,7 @@ quartodoc:
         - name: loader.GRBFiscalParcelLoader
         - name: loader.GRBSpecificDateParcelLoader
         - name: grb.update_featurecollection_to_actual_grb
+        - name: grb.summarize_grb_actualisation
         - name: utils.is_grb_changed
         - name: utils.get_affected_ids_by_grb_change
         - name: utils.get_available_fiscal_parcel_years
