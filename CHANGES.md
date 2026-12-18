@@ -694,6 +694,16 @@ Identical results unless stated (A/B tested).
   normalised to 2D too: before, only Z was dropped and M values passed
   through unchanged. Results for 2D input are unchanged
   ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).
+- Timestamps that brdr creates itself are timezone-aware and in UTC. The
+  `result_time` of the provenance metadata (`actuation` and every
+  observation, with `log_metadata=True`) changes from a local time without
+  offset (`2026-02-04T15:54:39`, the `%z` of the old format was empty) to
+  ISO 8601 with an explicit offset (`2026-02-04T14:54:39+00:00`). Consumers
+  that parse it with `datetime.fromisoformat` get an aware datetime; old
+  offset-less values remain readable. Date-only values (`alignment_date`,
+  `version_date`, `DATE_FORMAT`) are unchanged. New helper
+  `brdr.utils.common.utc_timestamp()`
+  ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)).
 
 ### Fixes
 

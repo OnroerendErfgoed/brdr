@@ -2,7 +2,6 @@ import json
 import uuid
 from abc import ABC
 from abc import abstractmethod
-from datetime import datetime
 from typing import Any
 from typing import TYPE_CHECKING
 
@@ -16,6 +15,7 @@ from brdr.typings import Observation
 from brdr.typings import ProcessResult
 from brdr.utils.common import is_brdr_observation
 from brdr.utils.common import urn_from_geom
+from brdr.utils.common import utc_timestamp
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner
@@ -155,7 +155,7 @@ class AlignerDescriptor(BaseDescriptor):
             thematic_feature = aligner.thematic_data.features[thematic_id]
             feature_of_interest_id = thematic_feature.brdr_id
             result_urn = urn_from_geom(process_result["result"])
-            actuation_time = datetime.now().strftime("%Y-%m-%dT%H:%M:%S%z")
+            actuation_time = utc_timestamp()
             process_result["metadata"] = {}
             process_result["metadata"]["actuation"] = {
                 "id": actuation_id.urn,

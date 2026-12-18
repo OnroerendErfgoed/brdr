@@ -300,3 +300,68 @@ def test_metadata_polygon_keeps_area_observations():
         "brdr:area",
     } <= props
     assert back["measure_type"] == "area"
+
+
+def test_utc_timestamp_is_timezone_aware():
+    from datetime import datetime
+    from datetime import timedelta
+
+    from brdr.utils.common import utc_timestamp
+
+    parsed = datetime.fromisoformat(utc_timestamp())
+    assert parsed.utcoffset() == timedelta(0)
+
+
+def test_metadata_timestamps_are_timezone_aware():
+    # Issue #396: result_time of the actuation and of every observation
+    # carries an explicit (UTC) offset.
+    from datetime import datetime
+    from datetime import timedelta
+
+    from brdr.metadata import reverse_metadata_observations_to_brdr_observation
+
+    config = AlignerConfig(log_metadata=True, add_observations=True)
+    aligner = Aligner(crs="EPSG:31370", config=config)
+    aligner.load_thematic_data(
+        DictLoader({"t": from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
+    )
+    aligner.load_reference_data(
+        DictLoader({"r": from_wkt("POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))")})
+    )
+    metadata = aligner.process([1]).results["t"][1]["metadata"]
+    times = [metadata["actuation"]["result_time"]] + [
+        o["result_time"] for o in metadata["observations"]
+    ]
+    assert len(times) > 1
+    for value in times:
+        assert value.endswith("+00:00")
+        assert datetime.fromisoformat(value).utcoffset() == timedelta(0)
+
+    back = reverse_metadata_observations_to_brdr_observation(metadata)
+    assert back["alignment_date"] == metadata["actuation"]["result_time"]
+
+
+def test_reverse_metadata_accepts_offsetless_result_time():
+    # Metadata written before #396 has no offset; reading it keeps working.
+    from datetime import datetime
+
+    from brdr.metadata import reverse_metadata_observations_to_brdr_observation
+
+    metadata = {
+        "actuation": {
+            "result": "urn:result",
+            "result_time": "2026-02-04T15:54:39",
+            "reference_geometries": [{"id": "urn:ref", "derived_from": {"id": "r1"}}],
+        },
+        "observations": [
+            {
+                "observed_property": "brdr:area",
+                "result": {"value": 1.0, "type": "float"},
+                "has_feature_of_interest": "urn:result",
+                "result_time": "2026-02-04T15:54:39",
+            }
+        ],
+    }
+    back = reverse_metadata_observations_to_brdr_observation(metadata)
+    assert back["alignment_date"] == "2026-02-04T15:54:39"
+    assert datetime.fromisoformat(back["alignment_date"]).tzinfo is None

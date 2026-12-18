@@ -1,10 +1,10 @@
 import uuid
-from datetime import datetime
 from typing import Dict
 from typing import List
 
 from brdr.typings import ProcessResult
 from brdr.utils.common import is_brdr_observation
+from brdr.utils.common import utc_timestamp
 
 OBS_PROP_AREA_OVERLAP = "brdr:area_overlap"
 OBS_PROP_AREA_OVERLAP_PERCENTAGE = "brdr:area_overlap_percentage"
@@ -35,7 +35,7 @@ def get_metadata_observations_from_process_result(
 ) -> List[Dict]:
     observation = processResult["observations"]
     actuation_metadata = processResult["metadata"]["actuation"]
-    observation_time = datetime.now().strftime("%Y-%m-%dT%H:%M:%S%z")
+    observation_time = utc_timestamp()
     sensor_uuid = uuid.uuid4()
     result_id = actuation_metadata["result"]
     observation_metadata = {
