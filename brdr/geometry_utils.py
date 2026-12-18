@@ -2309,27 +2309,58 @@ def from_crs(crs, format="uri"):
 
 
 def multilinestring_multipoint_from_reference_intersection(reference_intersection):
+    """
+    Split a reference intersection into its linear and its point parts.
+
+    Parameters
+    ----------
+    reference_intersection : shapely.geometry.base.BaseGeometry
+        Intersection of the reference with the (buffered) thematic geometry.
+        Polygonal parts contribute their boundary. Members of a
+        ``GeometryCollection`` are handled recursively, so nested (and empty)
+        collections are supported.
+
+    Returns
+    -------
+    tuple[shapely.geometry.base.BaseGeometry, shapely.geometry.base.BaseGeometry]
+        The linear part (multi-variant) and the point part (multi-variant).
+
+    Raises
+    ------
+    TypeError
+        If the geometry (or a member of a collection) is of a type that is not
+        a point, line, polygon or collection.
+    """
     if isinstance(reference_intersection, (LineString, MultiLineString)):
         return to_multi(reference_intersection), MultiPoint()
     if isinstance(reference_intersection, (Point, MultiPoint)):
         return MultiLineString(), to_multi(reference_intersection)
+    if isinstance(reference_intersection, (Polygon, MultiPolygon)):
+        return to_multi(reference_intersection.boundary), MultiPoint()
     if isinstance(reference_intersection, GeometryCollection):
-        points = []
         lines = []
+        points = []
         for geom in reference_intersection.geoms:
-
-            if isinstance(geom, (Point, MultiPoint)):
+            if isinstance(geom, GeometryCollection):
+                # Nested collection (e.g. a GeometryCollection passed in
+                # directly): flatten it instead of dropping its parts.
+                geom_lines, geom_points = (
+                    multilinestring_multipoint_from_reference_intersection(geom)
+                )
+                lines.append(geom_lines)
+                points.append(geom_points)
+            elif isinstance(geom, (Point, MultiPoint)):
                 points.append(geom)
             elif isinstance(geom, (LineString, MultiLineString)):
                 lines.append(geom)
             elif isinstance(geom, (Polygon, MultiPolygon)):
                 lines.append(geom.boundary)
             else:
-                TypeError("Geometrytype not valid at this stage")
+                raise TypeError(
+                    f"Geometry type {geom.geom_type} not valid in a reference "
+                    "intersection"
+                )
         return to_multi(safe_unary_union(lines)), to_multi(safe_unary_union(points))
-
-    if isinstance(reference_intersection, (Polygon, MultiPolygon)):
-        return to_multi(reference_intersection.boundary), MultiPoint()
 
     raise TypeError("Reference could not be interpreted")
 
