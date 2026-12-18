@@ -138,29 +138,17 @@ ShapelyGeometry = Union[
 ]
 
 
-def _json_default(value):
-    """Fallback for ``json.dumps`` on values that geopandas leaves untouched.
-
-    Newer pyogrio/pandas versions return date/datetime attributes (e.g. GML
-    ``LastUpdDTS``) as ``pandas.Timestamp`` instead of strings; serialize
-    those as ISO 8601 strings and unwrap numpy scalars to plain Python values.
-    """
-    if hasattr(value, "isoformat"):
-        return value.isoformat()
-    if isinstance(value, np.generic):
-        return value.item()
-    raise TypeError(
-        f"Object of type {value.__class__.__name__} is not JSON serializable"
-    )
-
-
 def geodataframe_to_geojson(gdf: gpd.GeoDataFrame) -> dict:
     """Convert a GeoDataFrame to a GeoJSON FeatureCollection ``dict``.
 
-    Unlike ``json.loads(gdf.to_json())`` this also handles date/datetime
-    columns, which are serialized as ISO 8601 strings.
+    Unlike ``json.loads(gdf.to_json())`` this also handles date/datetime and
+    other non-JSON attribute values, following the rules of
+    ``brdr.utils.serialization`` (e.g. ISO 8601 strings, NaN/NaT as ``None``).
     """
-    return json.loads(gdf.to_json(default=_json_default))
+    # imported here: brdr.utils imports this module
+    from brdr.utils.serialization import dumps_json
+
+    return json.loads(dumps_json(gdf.to_geo_dict(na="null")))
 
 
 def _geometry_family(geometry: BaseGeometry) -> str | None:

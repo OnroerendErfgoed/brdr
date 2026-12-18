@@ -193,6 +193,14 @@ quartodoc:
         - name: config_schema.describe_processor_config
         - name: config_schema.describe_aligner_config
         - name: config_schema.generate_example_config_yaml
+    - title: Serialization
+      package: brdr
+      desc: JSON serialization of attribute values, shared by all JSON exports.
+      contents:
+        - name: utils.serialization.to_json_compatible
+        - name: utils.serialization.json_default
+        - name: utils.serialization.dumps_json
+        - name: utils.serialization.dump_json
     - title: Visualization-functions (optional by pip install brdr[viz])
       package: brdr.viz
       desc: Functions to plot and animate alignment results.
