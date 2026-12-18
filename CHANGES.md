@@ -708,6 +708,16 @@ Identical results unless stated (A/B tested).
   `brdr.utils.features.geojson_serializor` stays available as an alias of
   the new `brdr.utils.serialization.json_default` (it no longer raises
   `TypeError`).
+- Timestamps that brdr creates itself are timezone-aware: local time of the
+  machine running brdr with its UTC offset. The `result_time` of the
+  provenance metadata (`actuation` and every observation, with
+  `log_metadata=True`) changes from a local time without offset
+  (`2026-02-04T15:54:39`, the `%z` of the old format was empty) to ISO 8601
+  with an explicit offset (`2026-02-04T15:54:39+01:00`). Consumers that parse
+  it with `datetime.fromisoformat` get an aware datetime; old offset-less
+  values remain readable. Date-only values (`alignment_date`, `version_date`,
+  `DATE_FORMAT`) are unchanged. New helper `brdr.utils.common.local_timestamp()`
+  ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)).
 
 ### Fixes
 
@@ -716,7 +726,6 @@ Identical results unless stated (A/B tested).
   raise `TypeError` for date, datetime, `pandas.Timestamp`, numpy or
   `Decimal` attributes: they passed no serializer to `json.dump`
   ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)).
-
 - `multilinestring_multipoint_from_reference_intersection` (network
   processor) no longer silently ignores unexpected members of a
   `GeometryCollection` ([#384](https://github.com/OnroerendErfgoed/brdr/issues/384)):
