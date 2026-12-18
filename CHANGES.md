@@ -743,6 +743,18 @@ Identical results unless stated (A/B tested).
   mixed-type input. Processing results are unchanged: an A/B comparison of
   old and new `to_multi` on every call in the test suite found no
   difference; brdr's own callers get flat collections from shapely/GEOS.
+- `TopologyProcessor` no longer replaces parts of a closed boundary by
+  straight segments between vertices
+  ([#402](https://github.com/OnroerendErfgoed/brdr/issues/402)). For a
+  closed line (a closed TopoJSON arc: a single feature, an isolated feature
+  or a hole), `NetworkGeometryProcessor` returns its aligned path as a
+  `LinearRing`, and post-processing sent that ring into the polygon branch,
+  which gave back roughly the original line. A `LinearRing` pre-result is now
+  post-processed as a line. This also fixes closed `LineString` features
+  aligned with `NetworkGeometryProcessor` directly; open lines and polygons
+  are unchanged. In a synthetic test with 40 single parcels (relevant
+  distance 2 m), Topology and Network results now match for 40 of 40 (before:
+  0 of 40).
 
 ### Structure and API
 

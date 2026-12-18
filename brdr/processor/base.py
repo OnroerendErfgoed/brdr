@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 from shapely import GeometryCollection
+from shapely import LinearRing
 from shapely import STRtree
 from shapely import MultiLineString
 from shapely import MultiPolygon
@@ -52,6 +53,21 @@ from brdr.utils.common import _warn_deprecated
 from brdr.utils.common import union_process_result
 
 
+def _ring_as_line(geom):
+    """
+    Return a ``LinearRing`` as an (equivalent, closed) ``LineString``.
+
+    Processors can return a ``LinearRing`` for a closed line (e.g. the network
+    processor for a closed TopoJSON arc). Shapely reports it with geom_type
+    'LinearRing', so post-processing must see it as a ``LineString`` to take
+    the line branch instead of the polygon branch (#402). Other geometries
+    are returned unchanged.
+    """
+    if isinstance(geom, LinearRing):
+        return LineString(geom.coords)
+    return geom
+
+
 def _to_multi_network_fast(geom):
     """
     Network helper: avoid expensive union/validation when geometry is already
@@ -65,6 +81,7 @@ def _to_multi_network_fast(geom):
         "Point",
         "MultiPoint",
         "LineString",
+        "LinearRing",
         "MultiLineString",
         "GeometryCollection",
         "Polygon",
@@ -1212,7 +1229,8 @@ class BaseProcessor(ABC):
             _denoise_cache[key] = out
             return out
 
-        geom_thematic = ensure_valid(geom_thematic)
+        geom_preresult = _ring_as_line(geom_preresult)
+        geom_thematic = ensure_valid(_ring_as_line(geom_thematic))
         if geom_preresult is None or geom_preresult.is_empty:
             # Strict fallback rule: invalid pre-results return empty geometry.
             geom_preresult = GeometryCollection()
@@ -1416,7 +1434,8 @@ class BaseProcessor(ABC):
         or a pre-result equal to the input), without relevant geometries.
         Mirrors its checks; used to derive results without post-processing.
         """
-        geom_thematic = ensure_valid(geom_thematic)
+        geom_preresult = _ring_as_line(geom_preresult)
+        geom_thematic = ensure_valid(_ring_as_line(geom_thematic))
         if geom_thematic is None or geom_thematic.is_empty:
             return False
         if (

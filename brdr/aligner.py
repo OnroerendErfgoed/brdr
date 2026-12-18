@@ -983,7 +983,7 @@ class Aligner:
         def _measure_type_for_geom(geom: BaseGeometry) -> str:
             if geom.geom_type in {"Point", "MultiPoint"}:
                 return "count"
-            if geom.geom_type in {"LineString", "MultiLineString"}:
+            if geom.geom_type in {"LineString", "LinearRing", "MultiLineString"}:
                 return "length"
             return "area"
 
