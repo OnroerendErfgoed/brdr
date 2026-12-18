@@ -686,6 +686,18 @@ Identical results unless stated (A/B tested).
 
 # 0.20.0 (unreleased)
 
+### Fixes
+
+- `multilinestring_multipoint_from_reference_intersection` (network
+  processor) no longer silently ignores unexpected members of a
+  `GeometryCollection` ([#384](https://github.com/OnroerendErfgoed/brdr/issues/384)):
+  nested (and empty) collections are flattened recursively instead of being
+  dropped, and any other unknown type now raises the `TypeError` that was
+  built but never raised. The duplicate implementation in `brdr.graph_utils`
+  is replaced by an import of the one in `brdr.geometry_utils`. Processing
+  results are unchanged: the network processor only passes flattened
+  intersections.
+
 ### Docs and tooling
 
 - The test suite runs fully offline
@@ -696,6 +708,7 @@ Identical results unless stated (A/B tested).
   local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
   fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
   are removed.
+
 ### Structure and API
 
 - The defaults of `ProcessorConfig` and `AlignerConfig` are pinned by tests,
@@ -718,6 +731,7 @@ Identical results unless stated (A/B tested).
 - `GRBFiscalParcelLoader` with a year the service does not offer now raises a
   `ValueError` listing the available years. The years are only looked up
   after a failed download, so a valid year costs no extra request.
+
 ### Docs and tooling
 
 - CI (`python-package.yml`) also runs on pull requests to `development`.

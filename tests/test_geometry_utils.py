@@ -1,8 +1,11 @@
 import unittest
+from unittest import mock
+
+import pytest
 
 from shapely import from_wkt, MultiLineString, LineString
 from shapely.geometry import Point, shape
-from shapely.geometry import Polygon
+from shapely.geometry import GeometryCollection, LinearRing, Polygon
 
 from brdr.geometry_utils import (
     _grid_bounds,
@@ -10,6 +13,7 @@ from brdr.geometry_utils import (
     geom_from_wkt,
     _get_line_substring,
     geojson_to_multi,
+    multilinestring_multipoint_from_reference_intersection,
 )
 from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.geometry_utils import buffer_neg
@@ -4092,3 +4096,54 @@ def test_geom_to_wkt_keeps_full_precision():
     assert np.array_equal(
         shapely.get_coordinates(back), shapely.get_coordinates(polygon)
     )
+
+
+class TestMultilinestringMultipointFromReferenceIntersection:
+    """Regression tests for #384 (the TypeError was built but never raised)."""
+
+    def test_graph_utils_reexports_the_same_function(self):
+        from brdr import graph_utils
+
+        assert (
+            graph_utils.multilinestring_multipoint_from_reference_intersection
+            is multilinestring_multipoint_from_reference_intersection
+        )
+
+    def test_flat_collection(self):
+        geom = from_wkt(
+            "GEOMETRYCOLLECTION (POINT (5 5), LINESTRING (0 0, 1 1), "
+            "POLYGON ((10 10, 11 10, 11 11, 10 11, 10 10)))"
+        )
+        lines, points = multilinestring_multipoint_from_reference_intersection(geom)
+        assert points.equals(from_wkt("MULTIPOINT ((5 5))"))
+        assert lines.geom_type == "MultiLineString"
+        assert lines.length == pytest.approx(2**0.5 + 4)
+
+    def test_nested_and_empty_collections_are_flattened(self):
+        geom = from_wkt(
+            "GEOMETRYCOLLECTION (POINT (5 5), GEOMETRYCOLLECTION EMPTY, "
+            "GEOMETRYCOLLECTION (LINESTRING (0 0, 1 1), "
+            "GEOMETRYCOLLECTION (POINT (7 7))))"
+        )
+        lines, points = multilinestring_multipoint_from_reference_intersection(geom)
+        assert points.equals(from_wkt("MULTIPOINT ((5 5), (7 7))"))
+        assert lines.equals(from_wkt("MULTILINESTRING ((0 0, 1 1))"))
+
+    def test_linearring_member_is_a_line(self):
+        ring = LinearRing([(0, 0), (1, 0), (1, 1)])
+        geom = GeometryCollection([ring])
+        lines, points = multilinestring_multipoint_from_reference_intersection(geom)
+        assert points.is_empty
+        assert lines.length == pytest.approx(ring.length)
+
+    def test_unexpected_member_type_raises(self):
+        unexpected = mock.MagicMock()
+        unexpected.geom_type = "Unexpected"
+        collection = mock.MagicMock(spec=GeometryCollection)
+        collection.geoms = [Point(0, 0), unexpected]
+        with pytest.raises(TypeError, match="Unexpected"):
+            multilinestring_multipoint_from_reference_intersection(collection)
+
+    def test_unexpected_type_raises(self):
+        with pytest.raises(TypeError, match="could not be interpreted"):
+            multilinestring_multipoint_from_reference_intersection(object())
