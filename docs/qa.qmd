@@ -105,6 +105,8 @@ Marker meaning:
   - `evaluate` found several predictions and could not choose one; the original geometry is returned.
 - `NOT_EVALUATED_ORIGINAL_RETURNED`:
   - the feature was not evaluated (e.g. not in `thematic_ids`, or no prediction); the original geometry is returned.
+- `NO_DIRECTED_PATH_ORIGINAL_RETURNED`:
+  - DirectedNetwork processor: no directed path through the network between the start and end of a line, not even along the line itself; the original line is returned.
 
 A feature whose processing fails (e.g. larger than `ProcessorConfig.area_limit`)
 gets a warning and no result (`None`) in `process`, and
