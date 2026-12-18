@@ -683,3 +683,11 @@ Identical results unless stated (A/B tested).
 - The processor guide is rewritten: per processor its use cases, how it
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
+
+# 0.20.0 (unreleased)
+
+### Docs and tooling
+
+- CI (`python-package.yml`) also runs on pull requests to `development`.
+- Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
+  test and changelog conventions).
