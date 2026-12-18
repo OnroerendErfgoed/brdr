@@ -14,7 +14,9 @@ from shapely.geometry.linestring import LineString
 from shapely.ops import nearest_points
 
 from brdr.configs import ProcessorConfig
+from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import OpenDomainStrategy
+from brdr.enums import ProcessRemark
 from brdr.enums import ProcessorID
 from brdr.enums import SnapStrategy
 from brdr.feature_data import AlignerFeatureCollection
@@ -248,6 +250,8 @@ class NetworkGeometryProcessor(BaseProcessor):
         geometry_to_process = _to_multi_network_fast(geometry_to_process)
 
         geom_processed_list = []
+        # Remarks of the line-by-line alignment (e.g. a directed fallback).
+        network_remarks = []
 
         t_core = time.perf_counter()
         if isinstance(geometry_to_process, MultiPolygon):
@@ -263,6 +267,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                     relevant_distance,
                     correction_distance=correction_distance,
                     close_output=True,
+                    remarks=network_remarks,
                 )
 
                 # 2. Process all inner holes
@@ -277,6 +282,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                         relevant_distance,
                         correction_distance=correction_distance,
                         close_output=True,
+                        remarks=network_remarks,
                     )
                     interiors_processed.append(i_processed)
 
@@ -294,6 +300,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                     relevant_distance,
                     correction_distance=correction_distance,
                     close_output=False,
+                    remarks=network_remarks,
                 )
                 geom_processed_list.append(geom_processed)
         if perf_collector is not None:
@@ -326,6 +333,13 @@ class NetworkGeometryProcessor(BaseProcessor):
             mitre_limit,
             correction_distance,
         )
+        if network_remarks:
+            properties = result.setdefault("properties", {})
+            result_remarks = list(properties.get(REMARK_FIELD_NAME) or [])
+            for remark in network_remarks:
+                if remark not in result_remarks:
+                    result_remarks.append(remark)
+            properties[REMARK_FIELD_NAME] = result_remarks
         if perf_collector is not None:
             perf_collector.add(
                 "processor.network.postprocess", time.perf_counter() - t_post
@@ -342,6 +356,7 @@ class NetworkGeometryProcessor(BaseProcessor):
         relevant_distance=1,
         correction_distance=0.01,
         close_output=False,
+        remarks=None,
     ):
         geom_to_process_buffered = buffer_pos(geom_to_process, relevant_distance)
         reference_intersection_raw = safe_intersection(
@@ -387,6 +402,15 @@ class NetworkGeometryProcessor(BaseProcessor):
                 relevant_distance=relevant_distance,
                 correction_distance=correction_distance,
             )
+            if geom_processed is None and self.config.network_use_directed_graph:
+                # No directed route, not even along the line (#404): return
+                # the line unchanged instead of dropping it.
+                self.logger.feedback_warning(
+                    ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED
+                )
+                if remarks is not None:
+                    remarks.append(ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED)
+                geom_processed = geom_to_process
             if (
                 close_output
                 and geom_processed is not None
@@ -409,6 +433,57 @@ class NetworkGeometryProcessor(BaseProcessor):
         correction_distance,
         precomputed_ref_direction_index=None,
     ):
+        """
+        The path through the network that follows ``input_geometry`` best.
+
+        In directed mode the graph has only reference and connector edges.
+        Where the line is farther than ``relevant_distance`` from the
+        reference, that graph has a gap, and when no directed path remains
+        the search is repeated on a graph that also holds the parts of the
+        line in those gaps, in the direction of the line (#404). None when
+        there is no path in either graph.
+        """
+        path = self._find_network_path(
+            input_geometry,
+            reference,
+            reference_feature_records,
+            reference_intersection,
+            thematic_difference,
+            relevant_distance,
+            correction_distance,
+            precomputed_ref_direction_index,
+        )
+        if (
+            path is None
+            and self.config.network_use_directed_graph
+            and not input_geometry.is_closed
+            and not thematic_difference.is_empty
+        ):
+            path = self._find_network_path(
+                input_geometry,
+                reference,
+                reference_feature_records,
+                reference_intersection,
+                thematic_difference,
+                relevant_distance,
+                correction_distance,
+                precomputed_ref_direction_index,
+                keep_theme_edges=True,
+            )
+        return path
+
+    def _find_network_path(
+        self,
+        input_geometry,
+        reference,
+        reference_feature_records,
+        reference_intersection,
+        thematic_difference,
+        relevant_distance,
+        correction_distance,
+        precomputed_ref_direction_index=None,
+        keep_theme_edges=False,
+    ):
         graph = build_custom_network(
             input_geometry=input_geometry,
             theme_multiline=thematic_difference,
@@ -426,6 +501,7 @@ class NetworkGeometryProcessor(BaseProcessor):
             oneway_reverse_values=self.config.network_oneway_reverse_values,
             allow_connector_edges_when_directed=self.config.network_allow_connector_edges_when_directed,
             directed_connector_penalty_factor=self.config.network_directed_connector_penalty_factor,
+            keep_theme_edges_when_directed=keep_theme_edges,
         )
         return find_best_path_in_network(
             input_geometry,

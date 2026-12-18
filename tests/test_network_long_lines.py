@@ -6,15 +6,17 @@ import random
 import time
 
 import pytest
-from shapely import LineString, Polygon
+from shapely import LineString, MultiLineString, Polygon
 
 from brdr import graph_utils
 from brdr.aligner import Aligner
 from brdr.configs import ProcessorConfig
-from brdr.enums import SnapStrategy
+from brdr.constants import REMARK_FIELD_NAME
+from brdr.enums import ProcessRemark, SnapStrategy
 from brdr.geometry_utils import total_vertex_distance
 from brdr.graph_backend import is_backend_available, new_graph
-from brdr.graph_utils import _closeness_weight, find_best_path_in_network
+from brdr.graph_utils import _closeness_weight, build_custom_network
+from brdr.graph_utils import find_best_path_in_network
 from brdr.loader import DictLoader
 from brdr.processor import DirectedNetworkGeometryProcessor
 from brdr.processor import NetworkGeometryProcessor
@@ -264,3 +266,72 @@ def test_long_line_on_dense_network(backend):
     assert result.hausdorff_distance(line) <= rd
     # follows the line: the mean vertex distance is a fraction of rd
     assert total_vertex_distance(result, line) < 0.25 * rd
+
+
+@pytest.mark.parametrize("length, rd", [(150, 2), (600, 5)])
+def test_directed_network_bridges_gaps_in_the_reference(length, rd):
+    """
+    Issue #404: where the line is farther than rd from the reference, the
+    directed graph (reference and connector edges only) has a gap, so there
+    was no directed path and the result was empty. The parts of the line in
+    those gaps now bridge them, in the direction of the line.
+    """
+    reference = _parcel_grid(length // 10 + 5, 9)
+    line = _wiggly_line(length)
+    directed, _, _ = _align(DirectedNetworkGeometryProcessor, line, reference, rd)
+    undirected, _, _ = _align(NetworkGeometryProcessor, line, reference, rd)
+    assert not directed.is_empty
+    assert directed.geom_type == "LineString"
+    assert directed.hausdorff_distance(line) <= 1.1 * rd
+    assert total_vertex_distance(directed, line) == pytest.approx(
+        total_vertex_distance(undirected, line), abs=0.01 * rd
+    )
+
+
+@pytest.mark.parametrize("keep_theme_edges", [False, True])
+def test_directed_graph_theme_edges_follow_the_line(keep_theme_edges):
+    # the reference ends at x=10 and starts again at x=20: the line is far
+    # from the reference in between
+    line = LineString([(0, 0), (30, 0)])
+    reference = MultiLineString([[(0, 0.5), (10, 0.5)], [(20, 0.5), (30, 0.5)]])
+    graph = build_custom_network(
+        input_geometry=line,
+        theme_multiline=MultiLineString([[(11, 0), (19, 0)]]),
+        reference=reference,
+        reference_intersection=reference,
+        relevant_distance=1.0,
+        directed=True,
+        keep_theme_edges_when_directed=keep_theme_edges,
+    )
+    theme_edges = [
+        (u, v)
+        for u, v, d in graph.edges(data=True)
+        if d.get("tag") in ("theme_lines", "connection_pseudo_theme_vertex_removed")
+    ]
+    if not keep_theme_edges:
+        assert theme_edges == []
+    else:
+        assert theme_edges
+        # only in the direction of the line
+        assert all(u[0] < v[0] for u, v in theme_edges)
+
+
+def test_directed_network_without_path_returns_the_original(monkeypatch):
+    """Issue #404: no directed path at all gives the original line + remark."""
+    monkeypatch.setattr(
+        DirectedNetworkGeometryProcessor,
+        "_get_processed_network_path",
+        lambda self, **kwargs: None,
+    )
+    reference = _parcel_grid(6, 3)
+    line = LineString([(2, 11), (30, 12), (55, 9)])
+    aligner = Aligner(
+        processor=DirectedNetworkGeometryProcessor(config=ProcessorConfig()),
+        crs="EPSG:31370",
+    )
+    aligner.load_thematic_data(DictLoader({"line": line}))
+    aligner.load_reference_data(DictLoader(reference))
+    result = aligner.process(relevant_distances=[3]).get_results(aligner=aligner)
+    assert result["line"][3]["result"].equals(line)
+    remarks = result["line"][3]["properties"][REMARK_FIELD_NAME]
+    assert ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED in remarks
