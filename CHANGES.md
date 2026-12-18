@@ -706,6 +706,14 @@ Identical results unless stated (A/B tested).
   is replaced by an import of the one in `brdr.geometry_utils`. Processing
   results are unchanged: the network processor only passes flattened
   intersections.
+- `to_multi` no longer drops members of nested `GeometryCollection`s
+  ([#392](https://github.com/OnroerendErfgoed/brdr/issues/392)): nested
+  collections are flattened recursively, and with a `geomtype` multi-part
+  members of that type (e.g. a `MultiLineString` inside a collection for
+  `'LineString'`) are kept too. The docstring documents the behaviour for
+  mixed-type input. Processing results are unchanged: an A/B comparison of
+  old and new `to_multi` on every call in the test suite found no
+  difference; brdr's own callers get flat collections from shapely/GEOS.
 
 ### Structure and API
 
