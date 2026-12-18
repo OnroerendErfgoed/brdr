@@ -25,6 +25,7 @@ from shapely.geometry import (
 )
 from shapely.ops import nearest_points, split
 
+from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.graph_backend import (
@@ -252,7 +253,9 @@ def _strip_theme_edges_for_directed_routing(G):
     return G
 
 
-def _is_angle_graph_node(graph, node_id, angle_threshold_degrees=150.0):
+def _is_angle_graph_node(
+    graph, node_id, angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES
+):
     if _is_directed_graph(graph):
         neighbors = list(
             set(graph.predecessors(node_id)).union(set(graph.successors(node_id)))
@@ -1041,7 +1044,7 @@ def _select_network_node_by_snap_strategy(
     graph,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=None,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     endnode_tag="is_reference_line_end",
     node_list=None,
     node_points_tree=None,
@@ -1119,7 +1122,7 @@ def _candidate_rank_for_snap_strategy(
     graph,
     node,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     endnode_tag="is_reference_line_end",
 ):
     dist = float(Point(node).distance(point))
@@ -1420,7 +1423,7 @@ def find_best_path_in_network(
     cutoff=1000,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=None,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     corridor_distance=None,
     max_paths=None,
 ):
