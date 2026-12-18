@@ -684,9 +684,9 @@ Identical results unless stated (A/B tested).
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
 
-# Unreleased
+# 0.20.0 (unreleased)
 
-### Tests
+### Docs and tooling
 
 - The test suite runs fully offline
   ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
