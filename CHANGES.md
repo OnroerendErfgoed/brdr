@@ -684,9 +684,9 @@ Identical results unless stated (A/B tested).
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
 
-# Unreleased
+# 0.20.0 (unreleased)
 
-### Features
+### Structure and API
 
 - New `brdr.be.grb.utils.get_available_fiscal_parcel_years()`: the years
   offered by the fiscal parcels (Adpf) OGC API, as a sorted list of ints
