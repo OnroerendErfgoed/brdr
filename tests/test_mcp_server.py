@@ -280,6 +280,7 @@ def test_actualize_grb_with_inline_geojson(callback_grb_response):
         },
     )
     assert payload["summary"]["feature_count"] == 1
+    assert payload["summary"]["input_count"] == 1
     assert "result" in payload["geojson"]
 
 

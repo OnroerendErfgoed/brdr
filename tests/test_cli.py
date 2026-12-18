@@ -379,6 +379,7 @@ def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_res
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "actualize-grb_result.geojson").exists()
     assert '"feature_count": 1' in result.stdout
+    assert '"input_count": 1' in result.stdout
 
 
 def _base_args(thematic_path, reference_path, out_dir):

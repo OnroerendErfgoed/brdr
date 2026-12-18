@@ -141,7 +141,11 @@ By default only `result`/`result_diff_plus`/`result_diff_min` are included
 each `FeatureCollection` is capped at `max_features` features (default 200)
 since MCP messages aren't meant to carry huge payloads; a truncated
 response is flagged under `geojson._truncated`. The `actualize_grb` summary
-has `feature_count` and a count per `Evaluation` label.
+has `feature_count` and a count per `Evaluation` label (per result row),
+plus counts per input feature: `input_count`, `not_affected` (no GRB change
+in the area), `affected_unchanged`, `affected_evaluated` and
+`input_evaluations` (see
+`brdr.be.grb.grb.summarize_grb_actualisation`).
 
 ## Errors
 

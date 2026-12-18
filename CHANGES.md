@@ -729,6 +729,17 @@ Identical results unless stated (A/B tested).
 - `GRBFiscalParcelLoader` with a year the service does not offer now raises a
   `ValueError` listing the available years. The years are only looked up
   after a failed download, so a valid year costs no extra request.
+- New `brdr.be.grb.grb.summarize_grb_actualisation()`: statistics of an
+  `update_featurecollection_to_actual_grb` result covering all input
+  features (`input_count`, `not_affected` by a GRB change,
+  `affected_unchanged`, `affected_evaluated`, `input_evaluations` per
+  `Evaluation` label) next to the existing per-row `feature_count` and
+  `evaluations`. `brdr.ops.summarize_grb_actualisation` delegates to it, so
+  the `actualize-grb` CLI and the `actualize_grb` MCP summary gain the new
+  keys (existing keys unchanged). The return type of
+  `update_featurecollection_to_actual_grb` is unchanged.
+  `examples/example_parcel_change_detector.py` uses the helper instead of
+  manual counters ([#270](https://github.com/OnroerendErfgoed/brdr/issues/270)).
 
 ### Docs and tooling
 
