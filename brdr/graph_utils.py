@@ -8,6 +8,7 @@ from shapely import length as shapely_length
 from shapely import points as shapely_points
 from shapely import get_parts
 from shapely import crosses as shapely_crosses
+from shapely import distance as shapely_distance
 from shapely import dwithin as shapely_dwithin
 from shapely import shortest_line as shapely_shortest_line
 from shapely import get_point as shapely_get_point
@@ -1402,6 +1403,8 @@ def find_best_path_in_network(
     angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     corridor_distance=None,
     max_paths=None,
+    weight="length",
+    max_spur_searches=None,
 ):
     """
     The path through ``graph`` between the network nodes at the start and the
@@ -1414,7 +1417,16 @@ def find_best_path_in_network(
     * ``corridor_distance``: only use the nodes within this distance of
       ``geom_to_process`` (start and end node always included);
     * ``max_paths``: try the paths from shortest to longest and stop after
-      this many (instead of ``cutoff``-limited depth-first search).
+      this many (instead of ``cutoff``-limited depth-first search);
+    * ``weight``: what "shortest" means for ``max_paths``: ``"length"`` (the
+      edge length) or ``"closeness"`` (the edge length times the distance of
+      the edge to ``geom_to_process``, see `_closeness_weight`), so the
+      paths that follow the line closely are tried first;
+    * ``max_spur_searches``: with ``max_paths``, do not search the next path
+      when that would bring the number of shortest-path searches above this
+      budget (Yen's algorithm needs one per node of the previous path, so on
+      a long line only the first few paths are affordable). The first path
+      is always tried.
     """
     search_state = _prepare_network_path_search(
         geom_to_process,
@@ -1439,11 +1451,16 @@ def find_best_path_in_network(
         )
         keep = {node for node, ok in zip(nodes, within) if ok}
         keep.update((start_node, end_node))
-        graph = graph.subgraph(keep)
+        if len(keep) < len(nodes):
+            # A subgraph view slows every edge lookup of the search down:
+            # only use one when the corridor removes nodes.
+            graph = graph.subgraph(keep)
 
     if max_paths is not None:
+        if weight == "closeness":
+            weight = _closeness_weight(graph, geom_to_process)
         paths = shortest_simple_paths(
-            graph, source=start_node, target=end_node, weight="length"
+            graph, source=start_node, target=end_node, weight=weight
         )
         limit = max_paths
     else:
@@ -1454,6 +1471,7 @@ def find_best_path_in_network(
 
     min_dist = inf
     best_line = None
+    spur_searches = 0
     try:
         for i, path in enumerate(paths):
             if i >= limit:
@@ -1473,12 +1491,62 @@ def find_best_path_in_network(
                     if dist == 0.0:
                         return best_line
             except (ValueError, TypeError):
-                continue
+                pass
+            if max_paths is not None:
+                if i + 1 >= max_paths:
+                    # Do not search a path that will not be tried.
+                    break
+                if max_spur_searches is not None:
+                    # Yen's algorithm finds the next path with one shortest-path
+                    # search per node of this one: stop before the budget is
+                    # spent.
+                    spur_searches += len(path)
+                    if spur_searches > max_spur_searches:
+                        break
     except (NoPath, NodeNotFound):
         # Shortest-first search: no path at all between start and end
         if max_paths is None:
             raise
     return best_line
+
+
+# Added to the distance of an edge in `_closeness_weight`, so that among edges
+# on the line itself (distance 0) the shorter route still wins.
+_CLOSENESS_BASE_DISTANCE = 0.01
+
+
+def _closeness_weight(graph, geom):
+    """
+    Edge weight function for a path search that should follow ``geom``:
+    ``length * (d + _CLOSENESS_BASE_DISTANCE)``, with ``d`` the mean distance
+    of the edge to ``geom`` (Simpson's rule on the end points and the
+    midpoint), so the weight of a path approximates the area between the
+    path and ``geom``. ``length`` is the edge attribute, which includes the
+    connector penalty of directed graphs.
+    """
+    edges = list(graph.edges(data="length"))
+    if not edges:
+        return "length"
+    starts = np.asarray([u for u, _, _ in edges], dtype=float)
+    ends = np.asarray([v for _, v, _ in edges], dtype=float)
+    dist_start = shapely_distance(shapely_points(starts), geom)
+    dist_end = shapely_distance(shapely_points(ends), geom)
+    dist_mid = shapely_distance(shapely_points((starts + ends) / 2.0), geom)
+    mean_dist = (dist_start + 4.0 * dist_mid + dist_end) / 6.0
+    costs = {}
+    for (u, v, length), d in zip(edges, mean_dist):
+        if length is None:
+            length = float(np.hypot(v[0] - u[0], v[1] - u[1]))
+        costs[(u, v)] = float(length) * (float(d) + _CLOSENESS_BASE_DISTANCE)
+    directed = graph.is_directed()
+
+    def weight(u, v, _data):
+        cost = costs.get((u, v))
+        if cost is None and not directed:
+            cost = costs.get((v, u))
+        return cost
+
+    return weight
 
 
 def _prepare_network_path_search(

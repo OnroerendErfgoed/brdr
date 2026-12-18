@@ -43,6 +43,9 @@ EXPECTED_PROCESSOR_DEFAULTS = {
     "network_oneway_reverse_values": ("-1", "reverse", "backward"),
     "network_allow_connector_edges_when_directed": True,
     "network_directed_connector_penalty_factor": 10.0,
+    # Path search of the Network processors (#275), new in 0.20.0.
+    "network_max_paths": 50,
+    "network_corridor_factor": 2.0,
     "partial_snapping": False,
     "partial_snap_strategy": SnapStrategy.PREFER_VERTICES,
     "partial_snap_max_segment_length": 2,

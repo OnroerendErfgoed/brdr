@@ -91,6 +91,23 @@ This page provides practical guidance for the most important `brdr` parameters.
     parts of a line within half the relevant distance of the area boundary
     (an area drawn along the border the line follows) are processed too
 
+## Network path search parameters
+
+The Network and DirectedNetwork processors look for the path through the
+reference network that is closest to an open line. On long lines in a meshed
+network the number of possible paths is huge, so the search is limited:
+
+- `network_max_paths` (default `50`): at most this many candidate paths are
+  compared with the line, starting with the path that follows the line most
+  closely; on long lines the search stops earlier, after a fixed budget of
+  shortest-path searches.
+- `network_corridor_factor` (default `2.0`): only network nodes within
+  `network_corridor_factor * relevant_distance` (at least 2 m) of the line
+  are used.
+
+Set both to `None` for the unrestricted depth-first search of brdr 0.19
+(can be very slow on long lines). Polygon rings are not affected.
+
 ## Directed network parameters
 
 - `network_use_directed_graph`: enable directed routing based on one-way metadata.
@@ -160,6 +177,8 @@ same list, and `brdr config init` writes it as a commented YAML file.
 | `network_oneway_reverse_values` | `('-1', 'reverse', 'backward')` | Case-insensitive values interpreted as one-way against feature line direction. |
 | `network_allow_connector_edges_when_directed` | `True` | If True, synthetic connector edges remain enabled in directed mode. |
 | `network_directed_connector_penalty_factor` | `10.0` | Multiplier applied to connector edge lengths in directed mode. |
+| `network_max_paths` | `50` | Network and DirectedNetwork processors: maximum number of candidate paths compared with a line, closest-first; long lines stop earlier (search budget). None: depth-first search of brdr 0.19. |
+| `network_corridor_factor` | `2.0` | Network and DirectedNetwork processors: only nodes within this factor times the relevant distance (at least 2 m) of a line are used in its path search. None: whole graph. |
 | `partial_snapping` | `False` | Whether to allow snapping of individual segments rather than the entire geometry. |
 | `partial_snap_strategy` | `'PREFER_VERTICES'` | The strategy used specifically for partial snapping operations. When snapping of partial geometries (geom_x) is executed, This strategy will be applied. |
 | `partial_snap_max_segment_length` | `2` | The maximum segment length allowed during partial snapping. When real snapping of vertices is used, the input geometry will be split up by default in parts of max X meter |
