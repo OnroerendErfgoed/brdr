@@ -696,3 +696,8 @@ Identical results unless stated (A/B tested).
 - `GRBFiscalParcelLoader` with a year the service does not offer now raises a
   `ValueError` listing the available years. The years are only looked up
   after a failed download, so a valid year costs no extra request.
+### Docs and tooling
+
+- CI (`python-package.yml`) also runs on pull requests to `development`.
+- Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
+  test and changelog conventions).
