@@ -1891,113 +1891,134 @@ def geojson_to_multi(geojson):
     return geojson
 
 
+def _iter_collection_members(geometry):
+    """Yield the members of a ``GeometryCollection``, flattening nested collections.
+
+    Multi-part members (``MultiPoint``, ``MultiLineString``, ``MultiPolygon``)
+    are yielded as-is; only (nested) ``GeometryCollection`` members are
+    descended into.
+    """
+    for geom in geometry.geoms:
+        if type(geom) is GeometryCollection:
+            yield from _iter_collection_members(geom)
+        else:
+            yield geom
+
+
+_TO_MULTI_TYPES = {
+    "Point": (Point, MultiPoint),
+    "MultiPoint": (Point, MultiPoint),
+    "LineString": (LineString, MultiLineString),
+    "MultiLineString": (LineString, MultiLineString),
+    "Polygon": (Polygon, MultiPolygon),
+    "MultiPolygon": (Polygon, MultiPolygon),
+}
+
+
 def to_multi(geometry, geomtype=None):
     """
     Converts a Shapely geometry to its corresponding multi-variant.
 
-    Parameters:
-    geometry (shapely.geometry.base.BaseGeometry): The input geometry to be converted.
-    geomtype (str, optional): The type of geometry to extract and convert.
-                              Possible values are 'Point', 'LineString', 'Polygon', or None.
-                              If None, all geometries are converted to their multi-variant.
+    Parameters
+    ----------
+    geometry : shapely.geometry.base.BaseGeometry or None
+        The input geometry to be converted.
+    geomtype : str, optional
+        The type of geometry to extract and convert: 'Point', 'LineString',
+        'Polygon' (or their 'Multi...' names). If None (default), the geometry
+        is converted to its own multi-variant.
 
-    Returns:
-    shapely.geometry.base.BaseGeometry: The converted multi-geometry or an empty multi-geometry of the specified type.
+    Returns
+    -------
+    shapely.geometry.base.BaseGeometry or None
+        The converted multi-geometry; None if `geometry` is None.
 
-    Raises:
-    TypeError: If an unknown geometry type is provided.
+    Notes
+    -----
+    Behaviour for mixed-type input (a ``GeometryCollection``):
 
-    Examples:
+    - Nested ``GeometryCollection`` members are flattened recursively, so no
+      member is lost because of nesting.
+    - With a `geomtype`, only the members of that type are kept (single and
+      multi-part members alike, e.g. both ``LineString`` and
+      ``MultiLineString`` for 'LineString'); all other members are dropped.
+      The result is a (possibly empty) multi-geometry of that type. A
+      non-collection geometry of another type also gives an empty
+      multi-geometry of the requested type.
+    - With `geomtype` None, the result is a flat ``GeometryCollection`` in
+      which every point, line and polygon member is replaced by its
+      multi-variant; member order is kept.
+
+    Raises
+    ------
+    TypeError
+        If `geomtype` is None and the geometry type is not supported, or if
+        `geomtype` is not one of the supported names.
+
+    Examples
+    --------
     >>> from shapely.geometry import Point, LineString, Polygon, GeometryCollection
     >>> point = Point(1, 1)
     >>> line = LineString([(0, 0), (1, 1)])
     >>> polygon = Polygon([(0, 0), (1, 1), (1, 0)])
     >>> collection = GeometryCollection([point, line, polygon])
-    >>> to_multi(point, 'Point')
-    <shapely.geometry.multipoint.MultiPoint object at 0x...>
-    >>> to_multi(line, 'LineString')
-    <shapely.geometry.multilinestring.MultiLineString object at 0x...>
-    >>> to_multi(polygon, 'Polygon')
-    <shapely.geometry.multipolygon.MultiPolygon object at 0x...>
-    >>> to_multi(collection, 'Point')
-    <shapely.geometry.multipoint.MultiPoint object at 0x...>
-    >>> to_multi(collection)
-    <shapely.geometry.collection.GeometryCollection object at 0x...>
+    >>> to_multi(point, 'Point').geom_type
+    'MultiPoint'
+    >>> to_multi(line, 'LineString').geom_type
+    'MultiLineString'
+    >>> to_multi(polygon, 'Polygon').geom_type
+    'MultiPolygon'
+    >>> to_multi(collection, 'Point').geom_type
+    'MultiPoint'
+    >>> nested = GeometryCollection([point, GeometryCollection([line])])
+    >>> len(to_multi(nested, 'LineString').geoms)
+    1
+    >>> to_multi(collection).geom_type
+    'GeometryCollection'
     """
     if geometry is None:
         return geometry
-    if geomtype in ["Point", "MultiPoint"]:
-        if isinstance(geometry, Point):
-            return MultiPoint([geometry])
-        elif isinstance(geometry, MultiPoint):
+    if geomtype is not None:
+        if geomtype not in _TO_MULTI_TYPES:
+            raise TypeError("Geometry type not supported: {}".format(geomtype))
+        single_cls, multi_cls = _TO_MULTI_TYPES[geomtype]
+        if isinstance(geometry, single_cls):
+            return multi_cls([geometry])
+        if isinstance(geometry, multi_cls):
             return geometry
-        elif isinstance(geometry, GeometryCollection):
-            points = [geom for geom in geometry.geoms if isinstance(geom, Point)]
-            return MultiPoint(points)
-        else:
-            return MultiPoint()
-    elif geomtype in ["LineString", "MultiLineString"]:
-        if isinstance(geometry, LineString):
-            return MultiLineString([geometry])
-        elif isinstance(geometry, MultiLineString):
-            return geometry
-        elif isinstance(geometry, GeometryCollection):
-            lines = [geom for geom in geometry.geoms if isinstance(geom, LineString)]
-            return MultiLineString(lines)
-        else:
-            return MultiLineString()
-    elif geomtype in ["Polygon", "MultiPolygon"]:
-        if isinstance(geometry, Polygon):
-            return MultiPolygon([geometry])
-        elif isinstance(geometry, MultiPolygon):
-            return geometry
-        elif isinstance(geometry, GeometryCollection):
-            polygons = [geom for geom in geometry.geoms if isinstance(geom, Polygon)]
-            return MultiPolygon(polygons)
-        else:
-            return MultiPolygon()
-    elif geomtype is None:
-        if isinstance(geometry, Point):
-            if not geometry.is_empty:
-                return MultiPoint([geometry])
-            else:
-                return MultiPoint()
-        elif isinstance(geometry, LineString):
-            if not geometry.is_empty:
-                return MultiLineString([geometry])
-            else:
-                return MultiLineString()
-        elif isinstance(geometry, Polygon):
-            if not geometry.is_empty:
-                return MultiPolygon([geometry])
-            else:
-                return MultiPolygon()
-        elif (
-            isinstance(geometry, MultiPoint)
-            or isinstance(geometry, MultiLineString)
-            or isinstance(geometry, MultiPolygon)
-        ):
-            return geometry  # Already a multi-variant
-        elif isinstance(geometry, GeometryCollection):
-            multi_geoms = []
-            for geom in geometry.geoms:
-                if isinstance(geom, Point):
-                    multi_geoms.append(MultiPoint([geom]))
-                elif isinstance(geom, LineString):
-                    multi_geoms.append(MultiLineString([geom]))
-                elif isinstance(geom, Polygon):
-                    multi_geoms.append(MultiPolygon([geom]))
-                elif (
-                    isinstance(geom, MultiPoint)
-                    or isinstance(geom, MultiLineString)
-                    or isinstance(geom, MultiPolygon)
-                ):
-                    multi_geoms.append(geom)
-            return GeometryCollection(multi_geoms)
-        else:
-            raise TypeError("Geometry type not supported: {}".format(type(geometry)))
-    else:
-        raise TypeError("Geometry type not supported: {}".format(type(geometry)))
+        if isinstance(geometry, GeometryCollection):
+            parts = []
+            for geom in _iter_collection_members(geometry):
+                if isinstance(geom, single_cls):
+                    parts.append(geom)
+                elif isinstance(geom, multi_cls):
+                    parts.extend(geom.geoms)
+            return multi_cls(parts)
+        return multi_cls()
+
+    if isinstance(geometry, Point):
+        return MultiPoint([geometry]) if not geometry.is_empty else MultiPoint()
+    if isinstance(geometry, LineString):
+        return (
+            MultiLineString([geometry]) if not geometry.is_empty else MultiLineString()
+        )
+    if isinstance(geometry, Polygon):
+        return MultiPolygon([geometry]) if not geometry.is_empty else MultiPolygon()
+    if isinstance(geometry, (MultiPoint, MultiLineString, MultiPolygon)):
+        return geometry  # Already a multi-variant
+    if isinstance(geometry, GeometryCollection):
+        multi_geoms = []
+        for geom in _iter_collection_members(geometry):
+            if isinstance(geom, Point):
+                multi_geoms.append(MultiPoint([geom]))
+            elif isinstance(geom, LineString):
+                multi_geoms.append(MultiLineString([geom]))
+            elif isinstance(geom, Polygon):
+                multi_geoms.append(MultiPolygon([geom]))
+            elif isinstance(geom, (MultiPoint, MultiLineString, MultiPolygon)):
+                multi_geoms.append(geom)
+        return GeometryCollection(multi_geoms)
+    raise TypeError("Geometry type not supported: {}".format(type(geometry)))
 
 
 def _get_snapped_point(
