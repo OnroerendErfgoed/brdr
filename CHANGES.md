@@ -686,16 +686,27 @@ Identical results unless stated (A/B tested).
 
 # 0.20.0 (unreleased)
 
-### Docs and tooling
+### Behaviour changes
 
-- The test suite runs fully offline
-  ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
-  [#266](https://github.com/OnroerendErfgoed/brdr/issues/266)): `tests/conftest.py`
-  disables the GDAL download of GML application schemas
-  (`GML_DOWNLOAD_WFS_SCHEMA=NO`) and routes other GDAL HTTP traffic to a dead
-  local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
-  fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
-  are removed.
+- Loading geometries with Z and/or M values logs one warning per load (not
+  one per feature) stating that these values are dropped; output geometries
+  are always 2D. M-only geometries (e.g. `POLYGON M`, `LINESTRING M`) are now
+  normalised to 2D too: before, only Z was dropped and M values passed
+  through unchanged. Results for 2D input are unchanged
+  ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).
+
+### Fixes
+
+- `multilinestring_multipoint_from_reference_intersection` (network
+  processor) no longer silently ignores unexpected members of a
+  `GeometryCollection` ([#384](https://github.com/OnroerendErfgoed/brdr/issues/384)):
+  nested (and empty) collections are flattened recursively instead of being
+  dropped, and any other unknown type now raises the `TypeError` that was
+  built but never raised. The duplicate implementation in `brdr.graph_utils`
+  is replaced by an import of the one in `brdr.geometry_utils`. Processing
+  results are unchanged: the network processor only passes flattened
+  intersections.
+
 ### Structure and API
 
 - The defaults of `ProcessorConfig` and `AlignerConfig` are pinned by tests,
@@ -729,8 +740,17 @@ Identical results unless stated (A/B tested).
   `update_featurecollection_to_actual_grb` is unchanged.
   `examples/example_parcel_change_detector.py` uses the helper instead of
   manual counters ([#270](https://github.com/OnroerendErfgoed/brdr/issues/270)).
+
 ### Docs and tooling
 
+- The test suite runs fully offline
+  ([#373](https://github.com/OnroerendErfgoed/brdr/issues/373),
+  [#266](https://github.com/OnroerendErfgoed/brdr/issues/266)): `tests/conftest.py`
+  disables the GDAL download of GML application schemas
+  (`GML_DOWNLOAD_WFS_SCHEMA=NO`) and routes other GDAL HTTP traffic to a dead
+  local proxy; the OSM loader test patches `osmnx.features_from_bbox` with a
+  fixture GeoDataFrame; the `assert True` stubs and unused OSM/WFS fixtures
+  are removed.
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).

@@ -53,6 +53,7 @@ from brdr.graph_backend import (
 from brdr.geometry_utils import (
     _angle_between_vectors_degrees,
     _point_distance,
+    multilinestring_multipoint_from_reference_intersection,
     safe_unary_union,
     total_vertex_distance,
     to_multi,
@@ -313,31 +314,6 @@ def get_end_coords(geom1, geom2=None):
     coords2 = get_coordinates(geom2)
     set2 = set(map(tuple, coords2))
     return end_coords.intersection(set2)
-
-
-def multilinestring_multipoint_from_reference_intersection(reference_intersection):
-    if isinstance(reference_intersection, (LineString, MultiLineString)):
-        return to_multi(reference_intersection), MultiPoint()
-    if isinstance(reference_intersection, (Point, MultiPoint)):
-        return MultiLineString(), to_multi(reference_intersection)
-    if isinstance(reference_intersection, GeometryCollection):
-        points = []
-        lines = []
-        for geom in reference_intersection.geoms:
-            if isinstance(geom, (Point, MultiPoint)):
-                points.append(geom)
-            elif isinstance(geom, (LineString, MultiLineString)):
-                lines.append(geom)
-            elif isinstance(geom, (Polygon, MultiPolygon)):
-                lines.append(geom.boundary)
-            else:
-                TypeError("Geometrytype not valid at this stage")
-        return to_multi(safe_unary_union(lines)), to_multi(safe_unary_union(points))
-
-    if isinstance(reference_intersection, (Polygon, MultiPolygon)):
-        return to_multi(reference_intersection.boundary), MultiPoint()
-
-    raise TypeError("Reference could not be interpreted")
 
 
 def get_thematic_points(input_geometry, reference_intersection):
