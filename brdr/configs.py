@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.enums import OpenDomainStrategy, DiffMetric, SnapStrategy
 
 
@@ -14,7 +15,8 @@ class ProcessorConfig:
     multi_as_single_modus : bool, default True
         Modus to handle multipolygons. If True, input multipolygons are split into
         single polygons for processing and merged back afterward. If False,
-        multipolygons are processed as a single unit.
+        multipolygons are processed as a single unit. The Network and
+        DirectedNetwork processors always route per part and ignore this flag.
     max_outer_buffer: int, default 50
         Buffer size used to define the outer processing band around thematic geometry.
     od_strategy : OpenDomainStrategy, default OpenDomainStrategy.SNAP_ALL_SIDE
@@ -93,7 +95,7 @@ class ProcessorConfig:
     threshold_circle_ratio: float = 0.98
     snap_strategy: SnapStrategy = SnapStrategy.PREFER_VERTICES
     snap_max_segment_length: int = 2
-    angle_threshold_degrees: float = 120.0
+    angle_threshold_degrees: float = DEFAULT_ANGLE_THRESHOLD_DEGREES
     max_anchor_distance: float = 100.0
     network_use_directed_graph: bool = False
     network_graph_backend: str = "auto"

@@ -50,3 +50,7 @@ DATE_FORMAT = "%Y-%m-%d"
 MAX_REFERENCE_BUFFER = 10
 
 BUFFER_MULTIPLICATION_FACTOR = 1.01
+
+# Default angle threshold (degrees) for SnapStrategy.PREFER_ENDS_AND_ANGLES: the
+# default of ProcessorConfig.angle_threshold_degrees and of the snapping helpers.
+DEFAULT_ANGLE_THRESHOLD_DEGREES: float = 120.0

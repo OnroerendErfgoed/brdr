@@ -48,6 +48,7 @@ from shapely.lib import line_merge
 from shapely.ops import nearest_points
 from shapely.ops import substring
 
+from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.logger import LOGGER
@@ -880,7 +881,7 @@ def snap_geometry_to_reference(
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     max_segment_length=-1,
     tolerance=1,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ):
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
@@ -1094,7 +1095,7 @@ def _snap_point_to_reference(
     reference,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=1,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ):
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
@@ -1146,7 +1147,7 @@ def _snap_line_to_reference(
     reference,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=1,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ):
     from brdr.graph_utils import longest_linestring_from_multilinestring
 
@@ -1191,7 +1192,7 @@ def _snap_polygon_to_reference(
     snap_strategy=SnapStrategy.PREFER_VERTICES,
     tolerance=1,
     correction_distance=0.01,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ):
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
@@ -1285,7 +1286,7 @@ def _get_snapped_coordinates(
     ref_coords: List[Tuple[float, float]],
     snap_strategy: str,
     tolerance: float,
-    angle_threshold_degrees: float = 150.0,
+    angle_threshold_degrees: float = DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ) -> List[Tuple[float, float]]:
     """
     Snaps a sequence of coordinates to reference geometries using optimized spatial lookups.
