@@ -1,7 +1,9 @@
+import re
 from copy import deepcopy
 from datetime import date
 from datetime import datetime
 from typing import Dict, Any
+from requests import RequestException
 from requests import Session
 
 from shapely import intersects
@@ -20,6 +22,7 @@ from brdr.be.grb.constants import (
 )
 from brdr.be.grb.enums import GRBType
 from brdr.constants import DOWNLOAD_LIMIT, DATE_FORMAT
+from brdr.errors import BrdrServiceError
 from brdr.geometry_utils import (
     buffer_pos,
     safe_intersection,
@@ -34,8 +37,13 @@ from brdr.utils.features import geojson_to_dicts
 from brdr.utils.http import get_collection
 from brdr.utils.http import get_collection_by_partition
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
+from brdr.utils.http import get_http_session
 
 log = get_logger(__name__)
+
+# Collection ids of the fiscal parcel service: `Adpf<YYYY>` per year (the
+# plain `Adpf` collection is the latest situation and has no year).
+_FISCAL_PARCEL_COLLECTION_ID = re.compile(r"Adpf(\d{4})")
 
 # Default of `date_start`/`date_end`: the date of the call (a default of
 # date.today() would be the date the module was imported).
@@ -288,6 +296,59 @@ def get_collection_grb_actual(
     )
     # TODO possibility to only return features that actually hit the unioned geometry, so the reference-data is not overloaded with features that are not relevant? Or maybe in a former/later step?
     return collection, name_reference_id
+
+
+def get_available_fiscal_parcel_years(
+    request_timeout=DEFAULT_REQUEST_TIMEOUT,
+    session: Session | None = None,
+) -> list[int]:
+    """
+    Return the years for which fiscal parcels (Adpf) are available.
+
+    Queries the collections endpoint of the OGC API Features service of the
+    fiscal parcels (``GRB_FISCAL_PARCELS_URL``) and parses the year from each
+    ``Adpf<YYYY>`` collection id. The yearless ``Adpf`` collection (the latest
+    situation) is not listed. Each call queries the service; cache the result
+    if you need it often.
+
+    Args:
+        request_timeout (int, optional): Timeout of the request in seconds.
+        session (requests.Session, optional): Session to use; defaults to the
+            shared brdr HTTP session (with retries).
+
+    Returns:
+        list[int]: The available years, sorted ascending (e.g.
+        ``[2017, 2018, ..., 2026]``).
+
+    Raises:
+        BrdrServiceError: If the service cannot be reached, returns an HTTP
+            error or a response without a ``collections`` list.
+
+    Example:
+        >>> from brdr.be.grb.utils import get_available_fiscal_parcel_years
+        >>> years = get_available_fiscal_parcel_years()  # doctest: +SKIP
+        >>> loader = GRBFiscalParcelLoader(year=years[-1], aligner=aligner)  # doctest: +SKIP
+    """
+    if session is None:
+        session = get_http_session()
+    try:
+        response = session.get(
+            GRB_FISCAL_PARCELS_URL, params={"f": "json"}, timeout=request_timeout
+        )
+        response.raise_for_status()
+        collections = response.json()["collections"]
+        ids = [str(c["id"]) for c in collections]
+    except (RequestException, ValueError, KeyError, TypeError) as exc:
+        raise BrdrServiceError(
+            "Could not retrieve the available fiscal parcel years from "
+            f"{GRB_FISCAL_PARCELS_URL}: {exc}"
+        ) from exc
+    years = set()
+    for collection_id in ids:
+        match = _FISCAL_PARCEL_COLLECTION_ID.fullmatch(collection_id)
+        if match:
+            years.add(int(match.group(1)))
+    return sorted(years)
 
 
 def get_collection_grb_fiscal_parcels(

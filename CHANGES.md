@@ -686,6 +686,16 @@ Identical results unless stated (A/B tested).
 
 # 0.20.0 (unreleased)
 
+### Structure and API
+
+- New `brdr.be.grb.utils.get_available_fiscal_parcel_years()`: the years
+  offered by the fiscal parcels (Adpf) OGC API, as a sorted list of ints
+  (e.g. for a year picker in brdrQ). Raises the new
+  `brdr.errors.BrdrServiceError` when the service cannot be reached
+  ([#361](https://github.com/OnroerendErfgoed/brdr/issues/361)).
+- `GRBFiscalParcelLoader` with a year the service does not offer now raises a
+  `ValueError` listing the available years. The years are only looked up
+  after a failed download, so a valid year costs no extra request.
 ### Docs and tooling
 
 - CI (`python-package.yml`) also runs on pull requests to `development`.

@@ -160,6 +160,7 @@ quartodoc:
         - name: grb.update_featurecollection_to_actual_grb
         - name: utils.is_grb_changed
         - name: utils.get_affected_ids_by_grb_change
+        - name: utils.get_available_fiscal_parcel_years
         - name: enums.GRBType
     - title: Belgium
       package: brdr.be
