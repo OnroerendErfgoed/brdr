@@ -30,6 +30,7 @@ from brdr.geometry_utils import ensure_valid
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import safe_intersects
+from brdr.geometry_utils import safe_symmetric_difference
 from brdr.geometry_utils import safe_unary_union
 from brdr.geometry_utils import safe_union
 from brdr.geometry_utils import snap_geometry_to_reference
@@ -105,17 +106,20 @@ class DieussaertGeometryProcessor(BaseProcessor):
     def __init__(self, config: ProcessorConfig, feedback: Any = None):
         super().__init__(config=config, feedback=feedback)
         self._overlay_caches = OrderedDict()
+        self._core_cache = OrderedDict()
         self._overlay_cache_lock = threading.Lock()
 
     def __getstate__(self):
-        # locks cannot be pickled or copied; the cache is rebuilt on demand
+        # locks cannot be pickled or copied; the caches are rebuilt on demand
         state = self.__dict__.copy()
         state.pop("_overlay_cache_lock", None)
         state["_overlay_caches"] = OrderedDict()
+        state["_core_cache"] = OrderedDict()
         return state
 
     def __setstate__(self, state):
         self.__dict__.update(state)
+        self._core_cache = OrderedDict()
         self._overlay_cache_lock = threading.Lock()
 
     @staticmethod
@@ -318,8 +322,45 @@ class DieussaertGeometryProcessor(BaseProcessor):
             codes = np.where(
                 both_empty, both_empty_code, np.where(~no_intersection, 1, 0)
             )
+            if self._changes_far_from_borders(
+                references[variable],
+                intersections,
+                differences,
+                codes,
+                rd,
+                correction_distance,
+            ):
+                # The input is restored deep inside a reference
+                # (`_keep_input_far_from_reference_borders`): that part of
+                # the result depends on the distance.
+                signatures.append(None)
+                continue
             signatures.append(tuple(codes.tolist()))
         return signatures
+
+    @staticmethod
+    def _changes_far_from_borders(
+        references, intersections, differences, codes, relevant_distance, cd
+    ) -> bool:
+        """
+        Whether a decision (0: excluded, 1: the reference) changes the input
+        farther than `relevant_distance` from the border of its reference.
+        Conservative: the borders of other (overlapping) references are not
+        taken into account, so this may answer True needlessly, never False
+        wrongly.
+        """
+        changed = np.where(codes == 0, intersections, differences)
+        selected = (codes != 2) & ~shapely.is_empty(changed)
+        if not selected.any():
+            return False
+        try:
+            cores = shapely.buffer(references[selected], -relevant_distance)
+            far = shapely.intersection(changed[selected], cores)
+            return not shapely.is_empty(
+                shapely.buffer(far, -cd / 2, join_style="mitre")
+            ).all()
+        except shapely.errors.GEOSException:
+            return True  # not planned: every distance is processed
 
     def _virtual_reference_excluded(
         self,
@@ -762,6 +803,15 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 mitre_limit=mitre_limit,
                 get_geom_difference=_geom_difference,
             )
+            geom = self._keep_input_far_from_reference_borders(
+                geom=geom,
+                geom_intersection=geom_intersection,
+                geom_reference=geom_reference,
+                key_ref=key_ref,
+                reference_data=reference_data,
+                relevant_distance=relevant_distance,
+                correction_distance=correction_distance,
+            )
             self._add_multi_polygons_from_geom_to_array(geom, preresult)
             self._add_multi_polygons_from_geom_to_array(
                 relevant_intersection, relevant_intersection_array
@@ -836,6 +886,101 @@ class DieussaertGeometryProcessor(BaseProcessor):
                 "processor.dieussaert.total", time.perf_counter() - t_total
             )
         return process_result
+
+    # number of (reference, relevant distance) cores kept
+    _CORE_CACHE_SIZE = 4096
+
+    def _reference_core(
+        self,
+        geom_reference: BaseGeometry,
+        key_ref: InputId,
+        reference_data: AlignerFeatureCollection,
+        relevant_distance: float,
+    ) -> BaseGeometry:
+        """
+        The part of a reference polygon farther than `relevant_distance` from
+        every reference border: its own border and, for overlapping reference
+        layers, the borders of the other references inside it. Cached: a
+        reference is shared by the thematic features around it.
+        """
+        key = (key_ref, relevant_distance)
+        with self._overlay_cache_lock:
+            cached = self._core_cache.get(key)
+            if cached is not None and cached[0] is geom_reference:
+                self._core_cache.move_to_end(key)
+                return cached[1]
+        core = self._compute_reference_core(
+            geom_reference, key_ref, reference_data, relevant_distance
+        )
+        with self._overlay_cache_lock:
+            self._core_cache[key] = (geom_reference, core)
+            while len(self._core_cache) > self._CORE_CACHE_SIZE:
+                self._core_cache.popitem(last=False)
+        return core
+
+    @staticmethod
+    def _compute_reference_core(
+        geom_reference, key_ref, reference_data, relevant_distance
+    ) -> BaseGeometry:
+        core = shapely.buffer(geom_reference, -relevant_distance)
+        if core.is_empty:
+            return core
+        hits = reference_data.tree.query(core, predicate="intersects")
+        others = [
+            geometry
+            for key, geometry in zip(
+                reference_data.items.take(hits).tolist(),
+                reference_data.tree.geometries.take(hits),
+            )
+            if key != key_ref
+        ]
+        if others:
+            borders = shapely.union_all(shapely.boundary(others))
+            core = safe_difference(core, shapely.buffer(borders, relevant_distance))
+        return core
+
+    def _keep_input_far_from_reference_borders(
+        self,
+        *,
+        geom: BaseGeometry,
+        geom_intersection: BaseGeometry,
+        geom_reference: BaseGeometry,
+        key_ref: InputId,
+        reference_data: AlignerFeatureCollection,
+        relevant_distance: float,
+        correction_distance: float,
+    ) -> BaseGeometry:
+        """
+        The result `geom` for one reference, with the input restored where it
+        lies farther than `relevant_distance` from every reference border.
+
+        There is no reference border to align to there, so the input border
+        is kept. Without this, the buffers of the partial decision (and the
+        full inclusion or exclusion of a reference) move thematic borders deep
+        inside a reference polygon, e.g. cutting or filling sharp notches
+        (issue #292). Differences narrower than `correction_distance` are
+        left to the post-processing.
+        """
+        if relevant_distance <= 0 or geom is geom_intersection:
+            return geom
+        core = self._reference_core(
+            geom_reference, key_ref, reference_data, relevant_distance
+        )
+        if core.is_empty:
+            return geom
+        input_far = safe_intersection(geom_intersection, core)
+        if geom is None or geom.is_empty:
+            changed_far = input_far
+        else:
+            changed_far = safe_symmetric_difference(
+                safe_intersection(geom, core), input_far
+            )
+        if (
+            changed_far is None
+            or buffer_neg(changed_far, correction_distance / 2).is_empty
+        ):
+            return geom
+        return safe_union(safe_difference(geom, core), input_far)
 
     def _od_snap(
         self, geometry, relevant_distance, snap_strategy, mitre_limit, reference_union

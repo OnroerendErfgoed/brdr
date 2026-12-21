@@ -734,6 +734,20 @@ Identical results unless stated (A/B tested).
   values remain readable. Date-only values (`alignment_date`, `version_date`,
   `DATE_FORMAT`) are unchanged. New helper `brdr.utils.common.local_timestamp()`
   ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)).
+- `DieussaertGeometryProcessor` keeps the input border where it lies farther
+  than `relevant_distance` from every reference border
+  ([#292](https://github.com/OnroerendErfgoed/brdr/issues/292)). There is no
+  reference border to align to there, but the negative/positive buffers of
+  the partial decision (and the full inclusion or exclusion of a reference)
+  moved such borders deep inside a reference parcel: sharp notches were
+  filled or cut and thin spikes removed. Per reference, the input is now
+  restored in the part of the reference farther than `relevant_distance` from
+  its border and from the borders of other (overlapping) references inside
+  it; differences narrower than `correction_distance` are left to the
+  post-processing. Results only change where the old result moved the input
+  border deep inside a reference; the post-processing still closes holes and
+  gaps narrower than the relevant distance, as before. The reuse of equal
+  results (`plan_distance_groups`) treats such distances as not reusable.
 
 - `BeCadastralParcelLoader` (`be-cadastral` in the CLI/MCP) uses the new
   FOD Financiën host `eservices.minfin.fgov.be` (the old `ccff02` host only
