@@ -9,6 +9,7 @@ from shapely.geometry.base import BaseGeometry
 
 from brdr.logger import get_logger
 from brdr.constants import REMARK_FIELD_NAME
+from brdr.enums import ProcessRemark
 from brdr.geometry_utils import (
     safe_unary_union,
     safe_difference,
@@ -61,6 +62,16 @@ def _dissolve_topo(
               - "result_relevant_intersection": Empty GeometryCollection (placeholder).
               - "result_relevant_diff": Empty GeometryCollection (placeholder).
               - "properties": Dictionary for additional properties, including remarks.
+
+    Notes:
+        A shared arc is aligned once and the same line is used by every
+        feature that uses the arc, so neighbours stay consistent along it.
+        When the aligned arc is a MultiLineString, only its longest line is
+        used. When there is no usable line (empty, or not a line), the
+        original arc is kept and the result gets the remark
+        ``ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED``. Each arc is aligned
+        on its own: the ends of arcs that meet at a node are not forced to
+        the same point.
     """
 
     # Work on a small TopoJSON object with only this feature and the arcs it
@@ -68,6 +79,8 @@ def _dissolve_topo(
     # features: that copy (and the one `to_geojson` makes) grew with the
     # number of features, for every feature and relevant distance.
     topo, arc_index = _single_feature_topo(topo_thematic, thematic_id)
+    # Remarks for the feature (e.g. an arc that kept its original geometry)
+    remarks = []
 
     # The original geometry list was modified in place, so the loop structure is adjusted:
     if not topo.output["objects"]["data"]["geometries"]:
@@ -109,6 +122,8 @@ def _dissolve_topo(
                     arc_id,
                     thematic_id,
                 )
+                if ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED not in remarks:
+                    remarks.append(ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED)
                 linestring = thematic_geometries_to_process[arc_id]
                 # Convert the coordinates of the original linestring into the TopoJSON arc format
                 old_arc = [list(coord) for coord in linestring.coords]
@@ -148,7 +163,7 @@ def _dissolve_topo(
         "result_diff_min": result_diff_min,
         "result_relevant_intersection": GeometryCollection(),  # Placeholder
         "result_relevant_diff": GeometryCollection(),  # Placeholder
-        "properties": {REMARK_FIELD_NAME: []},
+        "properties": {REMARK_FIELD_NAME: remarks},
     }
 
     return union_process_result(process_result)

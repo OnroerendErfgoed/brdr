@@ -147,6 +147,9 @@ class ProcessRemark(str, Enum):
     NO_DIRECTED_PATH_ORIGINAL_RETURNED : str
         DirectedNetwork: no directed path through the network between the
         start and end of a line; original line returned.
+    TOPOLOGY_ARC_ORIGINAL_RETURNED : str
+        Topology: at least one arc of the feature had no usable aligned line
+        (empty or not a line); the original arc is kept for it.
     """
 
     RESULT_UNCHANGED = "resulting geometry equal to original geometry"
@@ -159,6 +162,9 @@ class ProcessRemark(str, Enum):
     NOT_EVALUATED_ORIGINAL_RETURNED = "NOT_EVALUATED_ORIGINAL_RETURNED"
     NO_DIRECTED_PATH_ORIGINAL_RETURNED = (
         "no directed path in the network: original geometry returned"
+    )
+    TOPOLOGY_ARC_ORIGINAL_RETURNED = (
+        "topology: an arc could not be aligned: original arc kept"
     )
 
 
