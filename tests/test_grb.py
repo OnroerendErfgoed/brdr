@@ -19,6 +19,14 @@ from brdr.loader import DictLoader
 from tests.testdata.responses import grb_responses
 
 
+def _requested_collections(requests_mock):
+    """Names of the OGC collections (e.g. ``Adpf2023``) requested so far."""
+    return {
+        call.request.url.split("/collections/")[1].split("/")[0]
+        for call in requests_mock.calls
+    }
+
+
 class TestGrb:
 
     def test_grbtype_enum(self):
@@ -224,7 +232,7 @@ class TestGrb:
         )
         assert len(affected) > 0
 
-    def test_grbfiscalparcelloader(self, callback_grb_response):
+    def test_grbfiscalparcelloader(self, callback_grb_response, requests_mock):
         callback_grb_response.update(grb_responses.grb_response5)
         thematic_dict = {
             "theme_id_1": from_wkt(
@@ -236,9 +244,12 @@ class TestGrb:
         aligner.load_thematic_data(loader)
         loader = GRBFiscalParcelLoader(year="2023", aligner=aligner)
         aligner.load_reference_data(loader)
-        assert len(aligner.reference_data.features) == 52
+        expected = len(grb_responses.grb_response5["features"])
+        assert len(aligner.reference_data.features) == expected
+        # the requested collection must be the one of the requested year
+        assert _requested_collections(requests_mock) == {"Adpf2023"}
 
-    def test_grbspecificdateparcelloader(self, callback_grb_response):
+    def test_grbspecificdateparcelloader(self, callback_grb_response, requests_mock):
         callback_grb_response.update(grb_responses.grb_response5)
         thematic_dict = {
             "theme_id_1": from_wkt(
@@ -248,15 +259,31 @@ class TestGrb:
         aligner = Aligner(crs="EPSG:31370")
         loader = DictLoader(thematic_dict)
         aligner.load_thematic_data(loader)
+        expected = len(grb_responses.grb_response5["features"])
         loader = GRBSpecificDateParcelLoader(date="2023-01-03", aligner=aligner)
         aligner.load_reference_data(loader)
-        assert len(aligner.reference_data.features) == 52
+        assert len(aligner.reference_data.features) == expected
+        # the year of the date is requested; the year before is only used to
+        # look up parcels that are newer than the date
+        collections = _requested_collections(requests_mock)
+        assert "Adpf2023" in collections
+        assert collections <= {"Adpf2022", "Adpf2023"}
 
-        callback_grb_response["features"].pop()
-        callback_grb_response["numberReturned"] = 51
+        # a later request that returns one feature less (slice, never mutate
+        # the shared mock data)
+        callback_grb_response["features"] = callback_grb_response["features"][:-1]
+        callback_grb_response["numberReturned"] = expected - 1
         loader = GRBSpecificDateParcelLoader(date="2023-08-03", aligner=aligner)
         aligner.load_reference_data(loader)
-        assert len(aligner.reference_data.features) == 51
+        assert len(aligner.reference_data.features) == expected - 1
+
+        # the collection follows the year of the requested date
+        requests_mock.calls.reset()
+        loader = GRBSpecificDateParcelLoader(date="2022-05-03", aligner=aligner)
+        aligner.load_reference_data(loader)
+        collections = _requested_collections(requests_mock)
+        assert "Adpf2022" in collections
+        assert "Adpf2023" not in collections
 
     def test_update_to_actual_grb(self, callback_grb_response):
         # Create a featurecollection (aligned on 2022), to use for the 'update_to_actual_grb'

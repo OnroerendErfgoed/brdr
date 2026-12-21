@@ -1015,3 +1015,9 @@ Identical results unless stated (A/B tested).
   `tests/test_use_case_examples.py`); live variants with the French cadastre
   WFS, PDOK (BRK, OGC API) and OpenStreetMap are shown but not executed.
   Linked from the navigation, the home page, `how-to.qmd` and `llms.txt`.
+- Test isolation ([#424](https://github.com/OnroerendErfgoed/brdr/issues/424)):
+  the autouse HTTP mock is now function-scoped and the shared GRB mock data is
+  deep-copied, so the fast lane no longer depends on test order (it failed in
+  reversed order and in shuffles with `51 == 52`). The GRB fiscal-parcel and
+  OE bbox loader tests assert the mock feature count and the requested
+  collection/bbox instead of hard-coded numbers.
