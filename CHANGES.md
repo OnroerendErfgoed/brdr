@@ -970,6 +970,17 @@ Identical results unless stated (A/B tested).
   `ProcessorConfig` and the parameter cookbook state which processors use
   which fields.
 
+- Pluggable scoring of the candidate paths of the Network, DirectedNetwork
+  and Anchor processors ([#335](https://github.com/OnroerendErfgoed/brdr/issues/335)):
+  new `ProcessorConfig.network_path_scoring` (default `"distance"`, the mean
+  vertex distance used by every earlier version, so results are unchanged)
+  and new module `brdr.path_scoring` with the strategies `"hausdorff"`,
+  `"frechet"` and the shape strategy `"turning_angle"` (mean heading
+  difference along the line), `register_path_scorer()` for own strategies and
+  `combine_scorers()` to weigh several. Geometry only, no attribute fields
+  needed. New argument `path_scoring` of
+  `brdr.graph_utils.find_best_path_in_network`.
+
 ### Docs and tooling
 
 - The test suite runs fully offline
