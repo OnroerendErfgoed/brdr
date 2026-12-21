@@ -694,6 +694,22 @@ Identical results unless stated (A/B tested).
   normalised to 2D too: before, only Z was dropped and M values passed
   through unchanged. Results for 2D input are unchanged
   ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).
+- Load-time warnings (Z/M values dropped, geometries repaired, fixed
+  precision dropped, invalid GeoJSON geometries, the experimental GRB
+  specific-date loader) now go to the Aligner's feedback object when the
+  data is loaded with `Aligner.load_thematic_data` / `load_reference_data`
+  and the Aligner has one, like the Aligner's other messages (in brdrQ: the
+  Processing log); the Z/M warning still comes once per load. Without a
+  feedback object they go to the "BRDR" logger as before
+  ([#393](https://github.com/OnroerendErfgoed/brdr/issues/393)).
+- Exports (`AlignerResult` and `AlignerFeatureCollection` `to_gdf`,
+  `to_geojson*`, `to_parquet`, `to_gpkg`, and
+  `write_featurecollection_to_geojson` / `_geopackage`,
+  `get_geojsons_from_process_results`,
+  `get_geodataframe_from_process_results`) log one warning per export when
+  input geometries carry Z and/or M values, which they drop. This concerns
+  geometries that did not go through a loader, e.g. results built or changed
+  by hand ([#394](https://github.com/OnroerendErfgoed/brdr/issues/394)).
 - All JSON exports serialize attribute values with one set of rules
   ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)), see
   "Attribute values in JSON" in the export guide. Changes for existing output:
