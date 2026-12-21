@@ -886,6 +886,24 @@ Identical results unless stated (A/B tested).
   a mean vertex distance at most 0.005 m larger.
 - The shortest-first search (also used by the Anchor processor) no longer
   computes one path more than `max_paths` it then does not use.
+- Network path search, easy long lines
+  ([#405](https://github.com/OnroerendErfgoed/brdr/issues/405)): the
+  shortest-first search of #275 made long lines with few alternative routes
+  about 2x slower than in 0.19 (Leuven lines at a relevant distance of 2-4 m).
+  Now (1) when the depth-first search of 0.19 finds all simple paths of the
+  corridor within 20 000 steps and there are at most `network_max_paths`
+  of them, they are all compared and Yen's algorithm is skipped; (2) Yen's
+  algorithm runs on a faster implementation (`brdr.graph_backend`) that
+  yields exactly the paths of `networkx.shortest_simple_paths`, in the same
+  order, ties included; (3) `total_vertex_distance` computes all vertex
+  distances in one vectorised call (same value, bit for bit). Hard cases keep
+  the speed-up of #275 and the absence of the "max paths tested" warning. In
+  an A/B run, results are identical to the previous search for the whole test
+  suite (339 distinct searches) and for all but one of 240 open lines on the
+  Leuven fixture; that one is closer to the input line than before (mean
+  vertex distance 1.4196 instead of 1.4273 m). The only possible difference is
+  that a long line with at most `network_max_paths` paths now compares all of
+  them, where the spur-search budget could stop earlier.
 - GRB actualisation statistics [#395]: the rows of one feature can have
   different evaluation labels (each prediction is labelled on its own, e.g.
   `to_check_prediction_multi` and `to_check_prediction_multi_full`).
@@ -942,6 +960,15 @@ Identical results unless stated (A/B tested).
   `ReferenceSourceInfo` has a new `availability_warning` field, set for
   `be-cadastral` and shown by `brdr sources` and MCP `list_reference_sources`
   ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)).
+- The Anchor processor reads `ProcessorConfig.network_max_paths` and
+  `network_corridor_factor` instead of its own module constants
+  ([#406](https://github.com/OnroerendErfgoed/brdr/issues/406)). The defaults
+  equal the old constants (50 paths, corridor `max(2.0 * relevant_distance,
+  2 m)`), so Anchor results are unchanged; it still tries the candidates
+  shortest-first and without spur-search budget. `None` gives the depth-first
+  search of 0.19, as for the Network processors. The docstring of
+  `ProcessorConfig` and the parameter cookbook state which processors use
+  which fields.
 
 ### Docs and tooling
 

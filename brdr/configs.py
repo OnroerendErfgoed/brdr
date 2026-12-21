@@ -72,21 +72,23 @@ class ProcessorConfig:
     network_directed_connector_penalty_factor : float, default 10.0
         Multiplier applied to connector edge lengths in directed mode.
     network_max_paths : int or None, default 50
-        Network and DirectedNetwork processors: the maximum number of candidate
-        paths between the start and end node of a line that are compared with
-        the line; the candidate with the smallest mean vertex distance to the
-        line is the result. Candidates are tried from the one that follows the
-        line most closely (edge length times distance to the line) onwards,
-        and on long lines the search stops earlier, after a fixed budget of
-        shortest-path searches. None restores the depth-first search over at
-        most 1001 simple paths of brdr 0.19, which can take very long on long
-        lines in a meshed network. Closed lines (polygon rings) are not
-        affected.
+        Network, DirectedNetwork and Anchor processors: the maximum number of
+        candidate paths between the start and end node of a line (Anchor:
+        between two anchors) that are compared with it; the candidate with
+        the smallest mean vertex distance is the result. When there are at
+        most this many paths, all are compared. Otherwise the Network
+        processors try the candidates from the one that follows the line most
+        closely (edge length times distance to the line) onwards, and on long
+        lines stop earlier, after a fixed budget of shortest-path searches;
+        the Anchor processor tries them from short to long, without budget.
+        None restores the depth-first search over at most 1001 simple paths
+        of brdr 0.19, which can take very long on long lines in a meshed
+        network. Closed lines (polygon rings) are not affected.
     network_corridor_factor : float or None, default 2.0
-        Network and DirectedNetwork processors: only the graph nodes within
-        ``network_corridor_factor * relevant_distance`` (at least 2 m) of a
-        line are used in its path search. None uses the whole graph (as in
-        brdr 0.19).
+        Network, DirectedNetwork and Anchor processors: only the graph nodes
+        within ``network_corridor_factor * relevant_distance`` (at least 2 m)
+        of a line (Anchor: of the straight segment between two anchors) are
+        used in its path search. None uses the whole graph (as in brdr 0.19).
     partial_snapping : bool, default False
         Whether to allow snapping of individual segments rather than the
         entire geometry.

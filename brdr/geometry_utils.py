@@ -2612,21 +2612,31 @@ def gml_response_to_geojson(url, params, timeout=60):
 
 
 def total_vertex_distance(geom1, geom2, bidirectional=True) -> float:
+    """
+    Mean distance of the vertices of ``geom1`` to ``geom2`` (and, when
+    ``bidirectional``, of the vertices of ``geom2`` to ``geom1``).
+
+    The distances of all vertices are computed in one vectorised call; they
+    are added one by one, in vertex order, so the result is the same float as
+    with a distance call per vertex.
+    """
     vertices1 = get_coordinates(geom1)
-    total_distance_1 = 0.0
-    len_vertices_1 = len(vertices1)
-    for pt in vertices1:
-        total_distance_1 += Point(pt).distance(geom2)
-    total_distance = total_distance_1
-    len_vertices = len_vertices_1
+    total_distance = _sum_in_order(shapely.distance(shapely.points(vertices1), geom2))
+    len_vertices = len(vertices1)
 
     if bidirectional:
-        total_distance_2 = 0.0
         vertices2 = get_coordinates(geom2)
-        len_vertices_2 = len(vertices2)
-        for pt in vertices2:
-            total_distance_2 += Point(pt).distance(geom1)
-        total_distance = total_distance + total_distance_2
-        len_vertices = len_vertices + len_vertices_2
+        total_distance = total_distance + _sum_in_order(
+            shapely.distance(shapely.points(vertices2), geom1)
+        )
+        len_vertices = len_vertices + len(vertices2)
 
     return total_distance / len_vertices
+
+
+def _sum_in_order(values) -> float:
+    # Left-to-right float addition from 0.0 (not numpy's pairwise sum).
+    total = 0.0
+    for value in values.tolist():
+        total += value
+    return total

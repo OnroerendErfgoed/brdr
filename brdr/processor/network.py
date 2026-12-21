@@ -43,17 +43,31 @@ _MIN_CORRIDOR_DISTANCE = 2.0
 # `find_best_path_in_network`): short lines get all ``network_max_paths``
 # candidates, long lines only the first few (closest) ones.
 _MAX_SPUR_SEARCHES = 1000
+# Step budget of the depth-first search that is tried before Yen's algorithm
+# (see `find_best_path_in_network`): enough for a few-km line with a handful
+# of alternative routes (a few thousand steps), small next to the cost of Yen
+# on a meshed network, where the depth-first search does not finish.
+_MAX_DFS_STEPS = 20_000
 
 
-def _path_search_options(config: ProcessorConfig, relevant_distance: float) -> dict:
+def _path_search_options(
+    config: ProcessorConfig,
+    relevant_distance: float,
+    weight: str = "closeness",
+    max_spur_searches: int | None = _MAX_SPUR_SEARCHES,
+) -> dict:
     """
-    The path-search arguments of `find_best_path_in_network` for a config.
+    The path-search arguments of `find_best_path_in_network` for a config,
+    shared by the Network, DirectedNetwork and Anchor processors.
 
     The corridor is ``config.network_corridor_factor * relevant_distance``
     (at least `_MIN_CORRIDOR_DISTANCE`), None when the factor is None.
     ``max_paths`` is ``config.network_max_paths``; None means the depth-first
-    search of brdr 0.19 (``weight`` and ``max_spur_searches`` then do not
-    apply).
+    search of brdr 0.19 (``weight``, ``max_spur_searches`` and
+    ``max_dfs_steps`` then do not apply). The Network processors order the
+    candidates by closeness to the line, with a spur-search budget; the
+    Anchor processor by length, without budget (its paths run between nearby
+    anchors).
     """
     factor = config.network_corridor_factor
     corridor = (
@@ -64,8 +78,9 @@ def _path_search_options(config: ProcessorConfig, relevant_distance: float) -> d
     return {
         "corridor_distance": corridor,
         "max_paths": config.network_max_paths,
-        "weight": "closeness",
-        "max_spur_searches": _MAX_SPUR_SEARCHES,
+        "weight": weight,
+        "max_spur_searches": max_spur_searches,
+        "max_dfs_steps": _MAX_DFS_STEPS,
     }
 
 

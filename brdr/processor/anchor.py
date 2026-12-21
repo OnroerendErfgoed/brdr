@@ -33,14 +33,8 @@ from brdr.graph_utils import nearest_node
 from brdr.processor.base import BaseProcessor
 from brdr.processor.base import _context
 from brdr.processor.network import NetworkGeometryProcessor
+from brdr.processor.network import _path_search_options
 from brdr.typings import ProcessResult
-
-# Path search between two anchors: only the network nodes within this
-# distance of the straight segment between them (a corridor) ...
-_CORRIDOR_FACTOR = 2.0
-_MIN_CORRIDOR = 2.0
-# ... and only the shortest simple paths through it, from short to long.
-_MAX_PATHS = 50
 
 
 class AnchorGeometryProcessor(BaseProcessor):
@@ -447,10 +441,16 @@ class AnchorGeometryProcessor(BaseProcessor):
                 snap_strategy=self.config.snap_strategy,
                 tolerance=relevant_distance,
                 angle_threshold_degrees=self.config.angle_threshold_degrees,
-                corridor_distance=max(
-                    _CORRIDOR_FACTOR * float(relevant_distance), _MIN_CORRIDOR
+                # Only the network nodes within the corridor around the
+                # straight segment between the anchors
+                # (``network_corridor_factor``), and at most
+                # ``network_max_paths`` simple paths through it, shortest first.
+                **_path_search_options(
+                    self.config,
+                    relevant_distance,
+                    weight="length",
+                    max_spur_searches=None,
                 ),
-                max_paths=_MAX_PATHS,
             )
             if path_line is not None and not path_line.is_empty:
                 path_nodes = list(path_line.coords)
