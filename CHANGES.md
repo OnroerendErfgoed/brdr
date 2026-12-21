@@ -1033,6 +1033,12 @@ Identical results unless stated (A/B tested).
   instead of only checking exit codes and types. JSON output is parsed instead of
   substring-matched, and the GRB-actualisation base result is shared in
   `tests/base_result_data.py`.
+- Test isolation ([#424](https://github.com/OnroerendErfgoed/brdr/issues/424)):
+  the autouse HTTP mock is now function-scoped and the shared GRB mock data is
+  deep-copied, so the fast lane no longer depends on test order (it failed in
+  reversed order and in shuffles with `51 == 52`). The GRB fiscal-parcel and
+  OE bbox loader tests assert the mock feature count and the requested
+  collection/bbox instead of hard-coded numbers.
 - `tests/test_geometry_utils.py` cleaned up ([#429](https://github.com/OnroerendErfgoed/brdr/issues/429)):
   the four GEOSException tests carried the same ~3.7k lines of pasted WKT and
   checked only `is_valid`; they now patch the shapely operation to fail once on

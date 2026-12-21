@@ -1,8 +1,7 @@
 """Available years of the fiscal parcels (Adpf) service (issue #361).
 
-HTTP is mocked with a fake session: the session-scoped ``responses`` mock in
-conftest keeps a catch-all callback for geo.api.vlaanderen.be registered by
-other tests, which would answer the collections request first.
+HTTP is mocked with a fake session, so the tests do not depend on the
+autouse ``responses`` mock in conftest.
 """
 
 import pytest

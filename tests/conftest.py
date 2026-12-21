@@ -2,7 +2,7 @@ import json
 import os
 import re
 import ctypes
-from copy import copy
+from copy import deepcopy
 
 import pyogrio
 import pytest
@@ -67,10 +67,15 @@ def pytest_collection_modifyitems(items):
             item.add_marker(pytest.mark.network)
 
 
-@pytest.fixture(autouse=True, scope="session")
+@pytest.fixture(autouse=True)
 def requests_mock():
-    """Block all requests calls."""
-    with responses.RequestsMock() as rsps:
+    """Block all requests calls.
+
+    Function-scoped: registrations never leak into other tests, so a missing
+    mock fails in the test that makes the call, whatever the test order (#424).
+    Not every test fires all of its registrations, hence the relaxed check.
+    """
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         yield rsps
 
 
@@ -100,7 +105,7 @@ def multi_url_pattern(*urls):
 
 @pytest.fixture
 def callback_grb_response(requests_mock):
-    response = copy(grb_responses.grb_response)
+    response = deepcopy(grb_responses.grb_response)
 
     def callback(request):
         json_response = json.dumps(response)
@@ -118,12 +123,12 @@ def callback_grb_response(requests_mock):
 
 @pytest.fixture
 def mock_grb_response2(callback_grb_response):
-    callback_grb_response.update(grb_responses.grb_response2)
+    callback_grb_response.update(deepcopy(grb_responses.grb_response2))
 
 
 @pytest.fixture
 def mock_grb_response3(callback_grb_response):
-    callback_grb_response.update(grb_responses.grb_response3)
+    callback_grb_response.update(deepcopy(grb_responses.grb_response3))
 
 
 @pytest.fixture
