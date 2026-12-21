@@ -786,6 +786,16 @@ Identical results unless stated (A/B tested).
   result. Results that had a directed path are unchanged. On the 1.2 km
   benchmark line of #275 (dense 10 m parcel grid), DirectedNetwork at a
   relevant distance of 2 and 5 m now gives the same line as Network.
+- GRB actualisation statistics [#395]: the rows of one feature can have
+  different evaluation labels (each prediction is labelled on its own, e.g.
+  `to_check_prediction_multi` and `to_check_prediction_multi_full`).
+  `summarize_grb_actualisation()['input_evaluations']` now counts such a
+  feature under the label of its best row (highest `brdr_prediction_score`,
+  first row on a tie) instead of its first row. A feature whose processing
+  fails was already kept in the output of
+  `update_featurecollection_to_actual_grb` (original geometry, label
+  `to_check_no_prediction`) and counted in `input_count`; this is now
+  documented and covered by tests.
 
 ### Structure and API
 
