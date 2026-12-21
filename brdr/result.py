@@ -31,9 +31,11 @@ from brdr.typings import InputId
 from brdr.typings import ProcessResult
 from brdr.utils.common import _require_pyarrow
 from brdr.utils.common import _warn_deprecated
+from brdr.utils.features import _process_result_geometries
 from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import get_geojsons_from_process_results
 from brdr.utils.features import write_featurecollection_to_geojson
+from brdr.geometry_utils import _warns_zm_dropped
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresult
 from brdr.utils.serialization import dump_json
 
@@ -71,6 +73,13 @@ RESULT_GEOMETRY_NAMES = (
     "result_relevant_intersection",
     "result_relevant_diff",
 )
+
+
+def _result_geometries(result, *args, include_geometry=True, **kwargs):
+    """The geometries an AlignerResult export writes (of all results)."""
+    if not include_geometry:
+        return []
+    return _process_result_geometries(result.results)
 
 
 class AlignerResult:
@@ -245,6 +254,7 @@ class AlignerResult:
         else:
             raise ValueError(f"Unknown result type: {result_type}")
 
+    @_warns_zm_dropped("GeoJSON export", _result_geometries)
     def get_results_as_geojson(
         self,
         aligner: "Aligner",
@@ -347,6 +357,7 @@ class AlignerResult:
         self._geojson_cache[cache_key] = output
         return output
 
+    @_warns_zm_dropped("GeoDataFrame export", _result_geometries)
     def get_results_as_geodataframe(
         self,
         aligner: "Aligner",
@@ -450,6 +461,7 @@ class AlignerResult:
             f"Unknown profile '{profile}'. Expected one of: minimal, full, analysis."
         )
 
+    @_warns_zm_dropped("GeoDataFrame export", _result_geometries)
     def to_gdf(
         self,
         aligner: "Aligner",
@@ -512,6 +524,7 @@ class AlignerResult:
             gdf = gdf.drop(columns=[gdf.geometry.name])
         return gdf
 
+    @_warns_zm_dropped("GeoJSON export", _result_geometries)
     def to_geojson(
         self,
         aligner: "Aligner",
@@ -604,6 +617,7 @@ class AlignerResult:
         output["features"] = features
         return output
 
+    @_warns_zm_dropped("GeoJSON file export", _result_geometries)
     def to_geojson_file(
         self,
         aligner: "Aligner",
@@ -638,6 +652,7 @@ class AlignerResult:
             dump_json(payload, fp, ensure_ascii=False)
         return {"path": path, "format": "geojson"}
 
+    @_warns_zm_dropped("GeoParquet export", _result_geometries)
     def to_parquet(
         self,
         aligner: "Aligner",
@@ -669,6 +684,7 @@ class AlignerResult:
         _geometry_columns_as_geoseries(gdf).to_parquet(path)
         return {"path": path, "format": "parquet", "feature_count": len(gdf)}
 
+    @_warns_zm_dropped("GeoPackage export", _result_geometries)
     def to_gpkg(
         self,
         aligner: "Aligner",
@@ -805,6 +821,7 @@ class AlignerResult:
             f"Unknown export format '{format}'. Supported: gdf, geojson, json, parquet, gpkg."
         )
 
+    @_warns_zm_dropped("GeoJSON file export", _result_geometries)
     def save_results(
         self,
         aligner: "Aligner",
