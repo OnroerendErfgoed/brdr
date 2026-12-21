@@ -1015,3 +1015,10 @@ Identical results unless stated (A/B tested).
   `tests/test_use_case_examples.py`); live variants with the French cadastre
   WFS, PDOK (BRK, OGC API) and OpenStreetMap are shown but not executed.
   Linked from the navigation, the home page, `how-to.qmd` and `llms.txt`.
+- CLI, MCP, ops and export tests assert their wiring
+  ([#431](https://github.com/OnroerendErfgoed/brdr/issues/431)): options such as
+  `thematic_ids`, `processor`, `processor_config`, the prediction strategy and
+  `geometry=` are now checked to reach the ops layer or to change the output,
+  instead of only checking exit codes and types. JSON output is parsed instead of
+  substring-matched, and the GRB-actualisation base result is shared in
+  `tests/base_result_data.py`.
