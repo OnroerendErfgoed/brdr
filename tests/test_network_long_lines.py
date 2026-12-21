@@ -20,7 +20,12 @@ from brdr.graph_utils import find_best_path_in_network
 from brdr.loader import DictLoader
 from brdr.processor import DirectedNetworkGeometryProcessor
 from brdr.processor import NetworkGeometryProcessor
-from brdr.processor.network import _MAX_SPUR_SEARCHES, _path_search_options
+from brdr.processor import network as network_module
+from brdr.processor.network import (
+    _MAX_DFS_STEPS,
+    _MAX_SPUR_SEARCHES,
+    _path_search_options,
+)
 
 BACKENDS = [
     pytest.param(
@@ -120,6 +125,7 @@ def test_path_search_options_defaults():
         "max_paths": 50,
         "weight": "closeness",
         "max_spur_searches": _MAX_SPUR_SEARCHES,
+        "max_dfs_steps": _MAX_DFS_STEPS,
     }
 
 
@@ -202,10 +208,26 @@ def test_max_spur_searches_limits_the_candidate_paths(backend, monkeypatch):
     assert result.equals(LineString([(0, 0), (20, 0)]))
 
 
-@pytest.mark.parametrize("max_paths", [50, None])
-def test_network_max_paths_selects_the_search(max_paths, monkeypatch):
+@pytest.mark.parametrize(
+    "max_paths, max_dfs_steps, expected",
+    [
+        # few paths: the budgeted depth-first search lists them all, no Yen
+        (50, _MAX_DFS_STEPS, {"all_simple_paths_within_budget"}),
+        # budget too small: Yen
+        (50, 5, {"all_simple_paths_within_budget", "shortest_simple_paths"}),
+        # brdr 0.19 search
+        (None, _MAX_DFS_STEPS, {"all_simple_paths"}),
+    ],
+)
+def test_network_max_paths_selects_the_search(
+    max_paths, max_dfs_steps, expected, monkeypatch
+):
     calls = []
-    for name in ("all_simple_paths", "shortest_simple_paths"):
+    for name in (
+        "all_simple_paths",
+        "all_simple_paths_within_budget",
+        "shortest_simple_paths",
+    ):
         original = getattr(graph_utils, name)
 
         def spy(*args, _name=name, _original=original, **kwargs):
@@ -213,6 +235,7 @@ def test_network_max_paths_selects_the_search(max_paths, monkeypatch):
             return _original(*args, **kwargs)
 
         monkeypatch.setattr(graph_utils, name, spy)
+    monkeypatch.setattr(network_module, "_MAX_DFS_STEPS", max_dfs_steps)
 
     reference = _parcel_grid(6, 3)
     line = LineString([(2, 11), (30, 12), (55, 9)])
@@ -225,8 +248,7 @@ def test_network_max_paths_selects_the_search(max_paths, monkeypatch):
         network_corridor_factor=None if max_paths is None else 2.0,
     )
     assert not result.is_empty
-    expected = "shortest_simple_paths" if max_paths else "all_simple_paths"
-    assert set(calls) == {expected}
+    assert set(calls) == expected
     assert warnings == 0
 
 

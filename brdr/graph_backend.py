@@ -19,6 +19,8 @@ pick a different (equally short) one.
 
 from __future__ import annotations
 
+import heapq
+import itertools
 from typing import Any
 
 import networkx as nx
@@ -516,10 +518,264 @@ def all_simple_paths(graph, source, target, cutoff=None):
     return nx.all_simple_paths(unwrap_graph(graph), source, target, cutoff=cutoff)
 
 
+_EXHAUSTED = object()
+
+
+def all_simple_paths_within_budget(graph, source, target, max_paths, max_steps):
+    """
+    All simple paths from ``source`` to ``target`` in depth-first order, or
+    None when there are more than ``max_paths`` of them or when finding them
+    takes more than ``max_steps`` steps (one step per edge followed).
+
+    A cheap first try before a shortest-first search: on a network with few
+    alternative routes the depth-first search ends after a few steps, while
+    Yen's algorithm needs a shortest-path search per node of every path to
+    prove that there is no next path. On a meshed network the number of
+    partial paths grows exponentially and the budget stops the search early.
+    """
+    nx_graph = unwrap_graph(graph)
+    if source not in nx_graph:
+        raise NodeNotFound(f"source node {source} not in graph")
+    if target not in nx_graph:
+        raise NodeNotFound(f"target node {target} not in graph")
+    if source == target:
+        return []
+    adjacency = nx_graph.succ if nx_graph.is_directed() else nx_graph.adj
+    paths = []
+    on_path = {source: None}  # insertion-ordered: the current partial path
+    stack = [iter(adjacency[source])]
+    steps = 0
+    while stack:
+        child = next(stack[-1], _EXHAUSTED)
+        if child is _EXHAUSTED:
+            stack.pop()
+            on_path.popitem()
+            continue
+        steps += 1
+        if steps > max_steps:
+            return None
+        if child in on_path:
+            continue
+        if child == target:
+            paths.append([*on_path, target])
+            if len(paths) > max_paths:
+                return None
+            continue
+        on_path[child] = None
+        stack.append(iter(adjacency[child]))
+    return paths
+
+
 def shortest_simple_paths(graph, source, target, weight=None):
-    """Always NetworkX: simple paths from shortest to longest, yielded lazily
-    (Yen's algorithm), so callers can stop after the first few."""
-    return nx.shortest_simple_paths(unwrap_graph(graph), source, target, weight=weight)
+    """Simple paths from shortest to longest, yielded lazily (Yen's
+    algorithm), so callers can stop after the first few.
+
+    Runs on the NetworkX graph (rustworkx has no lazy k-shortest simple
+    paths). With a weight on a simple (non-multi) graph it uses
+    `_yen_shortest_simple_paths`, which yields exactly the paths of
+    ``networkx.shortest_simple_paths`` in the same order, ties included,
+    several times faster on long paths.
+    """
+    nx_graph = unwrap_graph(graph)
+    if weight is None or nx_graph.is_multigraph():
+        return nx.shortest_simple_paths(nx_graph, source, target, weight=weight)
+    return _yen_shortest_simple_paths(nx_graph, source, target, weight)
+
+
+def _yen_shortest_simple_paths(graph, source, target, weight):
+    """
+    ``networkx.shortest_simple_paths(graph, source, target, weight)`` for a
+    weighted simple graph, without its overhead on long paths.
+
+    The algorithm, the order of the heaps and the tie-breaking are those of
+    NetworkX 3.x (``networkx.algorithms.simple_paths``, BSD licence), so the
+    same paths come out in the same order. NetworkX spends most of its time
+    on long paths in two places that this version avoids:
+
+    * it recomputes the length of every root path from scratch (one weight
+      call per edge, so quadratic in the path length per candidate); here the
+      edge weights of the previous path are computed once and a root length
+      is ``sum`` of a slice of them (the same floats added in the same order,
+      so the same value);
+    * its bidirectional Dijkstra copies the path to a node at every
+      relaxation; here it keeps predecessors and builds the path at the end.
+
+    The weights of the edges around a node are computed once per call of this
+    function, the first time the node is expanded. As in NetworkX, errors
+    (missing node, no path) are raised when the first path is asked for.
+    """
+    if source not in graph:
+        raise NodeNotFound(f"source node {source} not in graph")
+    if target not in graph:
+        raise NodeNotFound(f"target node {target} not in graph")
+    if callable(weight):
+        weight_of = weight
+    else:
+
+        def weight_of(_u, _v, data):
+            return data.get(weight, 1)
+
+    directed = graph.is_directed()
+    succ_adj = graph.succ if directed else graph.adj
+    pred_adj = graph.pred if directed else graph.adj
+    succ_cache = {}
+    pred_cache = {}
+
+    def successors(v):
+        edges = succ_cache.get(v)
+        if edges is None:
+            edges = [(w, weight_of(v, w, d)) for w, d in succ_adj[v].items()]
+            succ_cache[v] = edges
+        return edges
+
+    def predecessors(v):
+        # Backward search: the weight of the edge (w, v), as NetworkX asks it.
+        edges = pred_cache.get(v)
+        if edges is None:
+            edges = [(w, weight_of(w, v, d)) for w, d in pred_adj[v].items()]
+            pred_cache[v] = edges
+        return edges
+
+    def spur_path(spur_source, ignore_nodes, ignore_edges):
+        return _bidirectional_dijkstra(
+            spur_source,
+            target,
+            successors,
+            predecessors,
+            directed,
+            ignore_nodes,
+            ignore_edges,
+        )
+
+    yielded = []
+    candidates = []  # heap of (cost, counter, path), as NetworkX's PathBuffer
+    in_candidates = set()
+    counter = itertools.count()
+
+    def push(cost, path):
+        key = tuple(path)
+        if key not in in_candidates:
+            heapq.heappush(candidates, (cost, next(counter), path))
+            in_candidates.add(key)
+
+    prev_path = None
+    while True:
+        if not prev_path:
+            length, path = spur_path(source, None, None)
+            push(length, path)
+        else:
+            ignore_nodes = set()
+            ignore_edges = set()
+            edge_weights = [
+                weight_of(u, v, graph[u][v]) for u, v in zip(prev_path, prev_path[1:])
+            ]
+            # The yielded paths that start with the current root path.
+            sharing_root = yielded
+            for i in range(1, len(prev_path)):
+                root = prev_path[:i]
+                root_length = sum(edge_weights[: i - 1])
+                node = prev_path[i - 1]
+                sharing_root = [
+                    p for p in sharing_root if len(p) > i and p[i - 1] == node
+                ]
+                for p in sharing_root:
+                    ignore_edges.add((p[i - 1], p[i]))
+                try:
+                    length, spur = spur_path(root[-1], ignore_nodes, ignore_edges)
+                except NoPath:
+                    pass
+                else:
+                    push(root_length + length, root[:-1] + spur)
+                ignore_nodes.add(root[-1])
+        if not candidates:
+            return
+        _, _, path = heapq.heappop(candidates)
+        in_candidates.remove(tuple(path))
+        yield path
+        yielded.append(path)
+        prev_path = path
+
+
+def _bidirectional_dijkstra(
+    source, target, successors, predecessors, directed, ignore_nodes, ignore_edges
+):
+    """
+    ``networkx.algorithms.simple_paths._bidirectional_dijkstra`` (NetworkX
+    3.x, BSD licence) on precomputed edge weights, with predecessors instead
+    of a copied path per node; same expansion order, same result.
+    """
+    if ignore_nodes and (source in ignore_nodes or target in ignore_nodes):
+        raise NoPath(f"No path between {source} and {target}.")
+    if source == target:
+        return (0, [source])
+
+    dists = ({}, {})
+    preds = ({source: None}, {target: None})
+    seen = ({source: 0}, {target: 0})
+    fringe = ([], [])
+    count = itertools.count()
+    heapq.heappush(fringe[0], (0, next(count), source))
+    heapq.heappush(fringe[1], (0, next(count), target))
+    neighbours = (successors, predecessors)
+    # The best path found so far, as (meeting node, its forward predecessor,
+    # its backward predecessor): those predecessors are settled, so the
+    # chains behind them no longer change.
+    final = None
+    final_dist = None
+    direction = 1
+    while fringe[0] and fringe[1]:
+        direction = 1 - direction
+        dist, _, v = heapq.heappop(fringe[direction])
+        settled = dists[direction]
+        if v in settled:
+            continue
+        settled[v] = dist
+        if v in dists[1 - direction]:
+            return final_dist, _join_bidirectional_path(final, preds)
+        seen_here = seen[direction]
+        seen_there = seen[1 - direction]
+        preds_here = preds[direction]
+        for w, edge_weight in neighbours[direction](v):
+            if ignore_nodes and w in ignore_nodes:
+                continue
+            if ignore_edges:
+                if directed:
+                    edge = (v, w) if direction == 0 else (w, v)
+                    if edge in ignore_edges:
+                        continue
+                elif (v, w) in ignore_edges or (w, v) in ignore_edges:
+                    continue
+            if edge_weight is None:
+                continue
+            vw_length = dist + edge_weight
+            if w in settled:
+                if vw_length < settled[w]:
+                    raise ValueError("Contradictory paths found: negative weights?")
+            elif w not in seen_here or vw_length < seen_here[w]:
+                seen_here[w] = vw_length
+                heapq.heappush(fringe[direction], (vw_length, next(count), w))
+                preds_here[w] = v
+                if w in seen_there:
+                    total = seen[0][w] + seen[1][w]
+                    if final is None or final_dist > total:
+                        final_dist = total
+                        final = (w, preds[0][w], preds[1][w])
+    raise NoPath(f"No path between {source} and {target}.")
+
+
+def _join_bidirectional_path(final, preds):
+    if final is None:
+        return []
+    node, forward_pred, backward_pred = final
+    forward = [node]
+    while forward_pred is not None:
+        forward.append(forward_pred)
+        forward_pred = preds[0][forward_pred]
+    forward.reverse()
+    while backward_pred is not None:
+        forward.append(backward_pred)
+        backward_pred = preds[1][backward_pred]
+    return forward
 
 
 def astar_path(graph, source, target, heuristic=None, weight=None):
@@ -564,6 +820,7 @@ __all__ = [
     "NoPath",
     "NodeNotFound",
     "all_simple_paths",
+    "all_simple_paths_within_budget",
     "astar_path",
     "backend_name",
     "connected_components",

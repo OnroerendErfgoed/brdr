@@ -38,6 +38,7 @@ from brdr.graph_backend import (
     NoPath,
     NodeNotFound,
     all_simple_paths,
+    all_simple_paths_within_budget,
     backend_name,
     connected_components,
     has_path,
@@ -1473,6 +1474,7 @@ def find_best_path_in_network(
     max_paths=None,
     weight="length",
     max_spur_searches=None,
+    max_dfs_steps=None,
 ):
     """
     The path through ``graph`` between the network nodes at the start and the
@@ -1495,6 +1497,14 @@ def find_best_path_in_network(
       budget (Yen's algorithm needs one per node of the previous path, so on
       a long line only the first few paths are affordable). The first path
       is always tried.
+    * ``max_dfs_steps``: with ``max_paths``, first try to list all simple
+      paths depth-first, within this many steps; when that succeeds and
+      there are at most ``max_paths`` of them, they are all compared (in
+      shortest-first order, so ties go as with the shortest-first search) and
+      Yen's algorithm is skipped. Yen would have yielded the same paths, but
+      needs a shortest-path search per node of each path to prove there is no
+      other one, which dominates on long lines with few alternative routes.
+      ``max_spur_searches`` does not apply to these paths: all are compared.
     """
     search_state = _prepare_network_path_search(
         geom_to_process,
@@ -1524,12 +1534,20 @@ def find_best_path_in_network(
             # only use one when the corridor removes nodes.
             graph = graph.subgraph(keep)
 
+    budgeted = False
     if max_paths is not None:
         if weight == "closeness":
             weight = _closeness_weight(graph, geom_to_process)
-        paths = shortest_simple_paths(
-            graph, source=start_node, target=end_node, weight=weight
-        )
+        paths = None
+        if max_dfs_steps is not None:
+            paths = _all_paths_shortest_first(
+                graph, start_node, end_node, weight, max_paths, max_dfs_steps
+            )
+        if paths is None:
+            paths = shortest_simple_paths(
+                graph, source=start_node, target=end_node, weight=weight
+            )
+            budgeted = max_spur_searches is not None
         limit = max_paths
     else:
         paths = all_simple_paths(
@@ -1564,7 +1582,7 @@ def find_best_path_in_network(
                 if i + 1 >= max_paths:
                     # Do not search a path that will not be tried.
                     break
-                if max_spur_searches is not None:
+                if budgeted:
                     # Yen's algorithm finds the next path with one shortest-path
                     # search per node of this one: stop before the budget is
                     # spent.
@@ -1576,6 +1594,36 @@ def find_best_path_in_network(
         if max_paths is None:
             raise
     return best_line
+
+
+def _all_paths_shortest_first(graph, source, target, weight, max_paths, max_steps):
+    """
+    All simple paths from ``source`` to ``target``, ordered by their weight
+    (``weight`` as for `shortest_simple_paths`; equal weights keep the
+    depth-first order), or None when there are more than ``max_paths`` of
+    them or the depth-first search needs more than ``max_steps`` steps.
+    """
+    try:
+        paths = all_simple_paths_within_budget(
+            graph, source, target, max_paths, max_steps
+        )
+    except NodeNotFound:
+        return None
+    if paths is None:
+        return None
+    if callable(weight):
+        weight_of = weight
+    else:
+
+        def weight_of(_u, _v, data):
+            return data.get(weight, 1)
+
+    def path_weight(path):
+        return sum(
+            weight_of(u, v, graph.get_edge_data(u, v)) for u, v in zip(path, path[1:])
+        )
+
+    return sorted(paths, key=path_weight)
 
 
 # Added to the distance of an edge in `_closeness_weight`, so that among edges
