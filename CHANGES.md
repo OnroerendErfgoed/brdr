@@ -1015,3 +1015,10 @@ Identical results unless stated (A/B tested).
   `tests/test_use_case_examples.py`); live variants with the French cadastre
   WFS, PDOK (BRK, OGC API) and OpenStreetMap are shown but not executed.
   Linked from the navigation, the home page, `how-to.qmd` and `llms.txt`.
+- "How to write a good brdr test" guidelines in `CLAUDE.md`
+  ([#433](https://github.com/OnroerendErfgoed/brdr/issues/433)), based on the
+  test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):
+  assert geometric properties with tolerances, document golden values, never
+  mutate shared mocks, no `date.today()` against recorded data, explicit
+  markers, tests that can fail. There is no contributing page or PR template
+  yet, so the guidelines live in `CLAUDE.md` only.
