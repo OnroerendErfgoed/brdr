@@ -25,6 +25,8 @@ website:
         href: metadata-guide.qmd
       - text: How-to
         href: how-to.qmd
+      - text: Use cases
+        href: use-cases.qmd
       - text: CLI
         href: cli.qmd
       - text: MCP Server

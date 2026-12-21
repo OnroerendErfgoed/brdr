@@ -938,3 +938,14 @@ Identical results unless stated (A/B tested).
   copy-paste MCP client configurations (Claude Code, Claude Desktop, other
   stdio clients) plus `uvx`/`pipx run` options to run `brdr-mcp` without a
   project virtualenv in the MCP server docs.
+- New docs page "Use cases"
+  ([#362](https://github.com/OnroerendErfgoed/brdr/issues/362)): one recipe
+  per domain (cadastral cleaning, utility networks, land-use alignment,
+  environmental boundaries, permits, asset management) with the problem, the
+  processor and why, a relevant-distance range, the reference source and a
+  runnable example. The examples are set outside Flanders (France, Germany,
+  the Netherlands, Ireland, Spain, Portugal) and run offline in the docs
+  build (`examples/use_case_*.py`, covered by
+  `tests/test_use_case_examples.py`); live variants with the French cadastre
+  WFS, PDOK (BRK, OGC API) and OpenStreetMap are shown but not executed.
+  Linked from the navigation, the home page, `how-to.qmd` and `llms.txt`.
