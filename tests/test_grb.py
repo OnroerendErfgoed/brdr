@@ -144,6 +144,11 @@ class TestGrb:
         assert affected_2 == affected_1
 
     def test_get_geoms_affected_by_grb_change(self, callback_grb_response):
+        # Fixed dates relative to the recorded mock (#423): never compare
+        # date.today() with recorded data, that is a time bomb.
+        # Newest VERSDATUM of the mocked parcels intersecting each geometry:
+        #   theme_id_1: 2018-12-01, theme_id_2: 2024-04-15
+        callback_grb_response.update(grb_responses.grb_response4)
         thematic_dict = {
             "theme_id_1": from_wkt(
                 "MultiPolygon (((174184.09476602054201066 171899.68933439542888664, "
@@ -152,32 +157,7 @@ class TestGrb:
                 "174182.10876987033407204 171836.13745758961886168, "
                 "174184.88916448061354458 171873.07698598300339654, "
                 "174184.09476602054201066 171899.68933439542888664)))"
-            )
-        }
-        aligner = Aligner(crs="EPSG:31370")
-        aligner.load_thematic_data(DictLoader(thematic_dict))
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) == 0
-
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) == 0
-
-        callback_grb_response.update(grb_responses.grb_response4)
-        thematic_dict2 = {
+            ),
             "theme_id_2": from_wkt(
                 "MultiPolygon (((174180.20077791667426936 171966.14649116666987538, "
                 "174415.60530965600628406 171940.9636807945498731, "
@@ -185,19 +165,30 @@ class TestGrb:
                 "174182.10876987033407204 171836.13745758961886168, "
                 "174184.88916448061354458 171873.07698598300339654, "
                 "174180.20077791667426936 171966.14649116666987538)))"
-            )
+            ),
         }
-        aligner2 = Aligner(crs="EPSG:31370")
-        aligner2.load_thematic_data(DictLoader(thematic_dict2))
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict2,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) > 0
+
+        def affected(date_start, date_end):
+            return get_affected_ids_by_grb_change(
+                thematic_geometries=thematic_dict,
+                grb_type=GRBType.ADP,
+                date_start=date_start,
+                date_end=date_end,
+                one_by_one=True,
+                crs="EPSG:31370",
+            )
+
+        # window contains the newest version date of theme_id_2 (2024-04-15)
+        assert affected(date(2024, 1, 1), date(2024, 12, 31)) == ["theme_id_2"]
+        # both geometries intersect the mock, but their newest version date is
+        # before the window start: not affected
+        assert affected(date(2024, 5, 1), date(2024, 12, 31)) == []
+        # ... or after the window end: not affected
+        assert affected(date(2024, 1, 1), date(2024, 4, 14)) == []
+        # window bounds are inclusive
+        assert affected(date(2024, 4, 15), date(2024, 4, 15)) == ["theme_id_2"]
+        # window containing the version date of theme_id_1 only (2018-12-01)
+        assert affected(date(2018, 1, 1), date(2018, 12, 31)) == ["theme_id_1"]
 
     def test_get_geoms_affected_by_grb_change_bulk(self, callback_grb_response):
         thematic_dict = {
