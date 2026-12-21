@@ -1066,3 +1066,11 @@ Identical results unless stated (A/B tested).
   mutate shared mocks, no `date.today()` against recorded data, explicit
   markers, tests that can fail. There is no contributing page or PR template
   yet, so the guidelines live in `CLAUDE.md` only.
+- Small test clean-ups ([#432](https://github.com/OnroerendErfgoed/brdr/issues/432)),
+  from the test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):
+  the GRB date/border/bulk tests assert the exact version date, the
+  `border_distance` ring logic and the CQL date filter of the request instead
+  of `isinstance`/`> 0`; dead commented-out tests, a duplicate test and a
+  hard-coded helper list were removed; several weak assertions now check
+  faces/areas, feature counts, request parameters or Hausdorff distance.
+  Test-only change.

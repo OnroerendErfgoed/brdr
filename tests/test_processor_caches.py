@@ -70,7 +70,8 @@ def test_reused_processor_gives_same_results(processor_class, max_workers):
 def test_overlay_cache_is_reused_between_distances():
     processor = DieussaertGeometryProcessor(ProcessorConfig())
     _results(lambda: processor)
-    # one outer geometry per feature (it does not depend on the distance)
+    # Performance guard on the private cache: one outer geometry per feature (it
+    # does not depend on the distance). Rewrite together with any cache redesign.
     assert len(processor._overlay_caches) == len(THEMATIC)
 
 
@@ -107,11 +108,19 @@ def test_processor_with_cache_can_be_copied_and_pickled():
         )
 
 
-def test_reference_usage_metric_matches_full_buffer():
-    import gc
-
-    from brdr.utils import metrics as utils
+def _reference_usage_diff(result, original, reference_union):
     from brdr.enums import DiffMetric
+    from brdr.utils import metrics as utils
+
+    return utils.get_geometry_difference_metrics_from_processresult(
+        {"result": result, "result_diff": result.symmetric_difference(original)},
+        original,
+        reference_union,
+        diff_metric=DiffMetric.REFERENCE_USAGE,
+    )
+
+
+def test_reference_usage_metric_matches_full_buffer():
     from brdr.geometry_utils import buffer_pos
     from brdr.geometry_utils import safe_intersection
     from shapely import unary_union
@@ -126,13 +135,22 @@ def test_reference_usage_metric_matches_full_buffer():
                 buffer_pos(result, 0.01), buffer_pos(reference_union, 0.01)
             ).area
         )
-        diff = utils.get_geometry_difference_metrics_from_processresult(
-            {"result": result, "result_diff": result.symmetric_difference(original)},
-            original,
-            reference_union,
-            diff_metric=DiffMetric.REFERENCE_USAGE,
-        )
-        assert diff == round(expected, 1)  # the metric is rounded to 0.1
+        diff = _reference_usage_diff(result, original, reference_union)
+        # the metric is rounded to 0.1: compare with a tolerance, so a value
+        # near a rounding boundary cannot flip the test
+        assert diff == pytest.approx(expected, abs=0.051)
+
+
+def test_reference_usage_cache_is_released_with_the_reference_union():
+    """The buffer cache of the metric must not keep the reference union alive
+    (memory leak guard); it asserts on the private module global on purpose."""
+    import gc
+
+    from brdr.utils import metrics as utils
+    from shapely import unary_union
+
+    reference_union = unary_union(list(REFERENCE.values()))
+    _reference_usage_diff(box(0, 0, 10, 10), THEMATIC["a"], reference_union)
     del reference_union
     gc.collect()
     assert utils._REFERENCE_UNION_BUFFER_CACHE is None

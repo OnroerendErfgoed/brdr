@@ -14,7 +14,6 @@ from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
 from brdr.enums import DiffMetric
 from brdr.enums import OpenDomainStrategy
-from brdr.enums import SnapStrategy
 
 
 def test_describe_processor_config_covers_every_dataclass_field():
@@ -26,7 +25,7 @@ def test_describe_processor_config_covers_every_dataclass_field():
 def test_describe_processor_config_parses_known_field_docs():
     infos = {info.name: info for info in describe_processor_config()}
     od_strategy = infos["od_strategy"]
-    assert od_strategy.default is OpenDomainStrategy.SNAP_ALL_SIDE
+    assert od_strategy.default is ProcessorConfig().od_strategy
     assert "Open Domain" in od_strategy.description
 
 
@@ -40,10 +39,12 @@ def test_processor_config_from_dict_converts_enum_by_name():
     config = processor_config_from_dict(
         {"od_strategy": "SNAP_INNER_SIDE", "max_outer_buffer": 77}
     )
+    defaults = ProcessorConfig()
+    assert OpenDomainStrategy.SNAP_INNER_SIDE is not defaults.od_strategy
     assert config.od_strategy is OpenDomainStrategy.SNAP_INNER_SIDE
     assert config.max_outer_buffer == 77
     # Fields not present in the dict keep the dataclass default.
-    assert config.snap_strategy is SnapStrategy.PREFER_VERTICES
+    assert config.snap_strategy is defaults.snap_strategy
 
 
 def test_processor_config_from_dict_converts_list_to_tuple():
