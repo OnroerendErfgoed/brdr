@@ -199,3 +199,6 @@ run_examples.ps1
 /.agents/
 AI_ENABLEMENT_PLAN.md
 animation.gif
+
+# great-docs proof of concept (#334): staging copy and build output
+/_great_docs_stage/

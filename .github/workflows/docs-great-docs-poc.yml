@@ -1,0 +1,46 @@
+name: Docs great-docs PoC (build only)
+
+# Proof of concept for #334: builds the docs with great-docs instead of
+# quartodoc, to evaluate a migration. It never deploys: the live docs are
+# still published by publish.yml (quartodoc, on GitHub releases). The built
+# site is uploaded as a workflow artifact for review. Manual runs only
+# (workflow_dispatch): nothing runs on push or pull request.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # great-docs 0.18 needs Quarto >= 1.9.18.
+      - name: Setup Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+          cache: pip
+
+      - name: Install brdr and great-docs
+        run: |
+          python -m pip install --upgrade pip
+          pip install "great-docs==0.18.0" notebook ipykernel
+          pip install ".[viz]"
+          python -m ipykernel install --user
+
+      - name: Build site with great-docs
+        run: python docs-great-docs/build_poc.py
+
+      - name: Upload site
+        uses: actions/upload-artifact@v4
+        with:
+          name: great-docs-site
+          path: _great_docs_stage/_site
+          retention-days: 14

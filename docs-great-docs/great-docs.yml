@@ -1,0 +1,268 @@
+# Proof of concept (#334): the brdr docs built with great-docs instead of
+# quartodoc. NOT used by the live docs: `.github/workflows/publish.yml` still
+# builds `docs/` with quartodoc. See `docs-great-docs/README.md`.
+#
+# This file is the great-docs counterpart of `docs/_quarto.yml`. It is copied
+# into a staging copy of `docs/` by `docs-great-docs/build_poc.py`, so the
+# pages, examples and assets are shared with the live site and not duplicated.
+# Mapping follows great-docs' "Migrating from quartodoc" guide.
+
+module: brdr
+display_name: "BRDR - Aligning borders"
+parser: numpy
+# Static introspection with griffe, as quartodoc does.
+dynamic: false
+# Keep methods (and enum members) on their class page, as quartodoc does.
+# great-docs' default gives every member of a class with more than five
+# members its own page (about 100 extra reference pages for brdr).
+members_on_same_page: true
+site_url: https://onroerenderfgoed.github.io/brdr/
+repo: https://github.com/OnroerendErfgoed/brdr
+logo: static/logo.svg
+favicon: static/favicon.ico
+
+# Keep the live site's look and pages: switch off what great-docs adds by
+# default and the quartodoc site does not have. Each can be turned on later.
+hero: false
+changelog:
+  enabled: false
+show_release_badge: false
+show_contributing: false
+show_code_of_conduct: false
+show_roadmap: false
+show_licence: false
+show_citation: false
+show_security: false
+show_homepage_metadata: false
+package_info_page: false
+skill:
+  enabled: false
+attribution: false
+
+# The hand-written llms.txt from #410 is published unchanged at the site
+# root; great-docs generates llms-full.txt from the API reference.
+llms_txt:
+  enabled: true
+  index: llms.txt
+
+# Executed examples: keep the live behaviour (execute on every build).
+freeze: false
+jupyter: python3
+
+# Pages and files beside this configuration (= docs/).
+site_root:
+  files:
+    - static/fonts/FlandersArtSans-Regular.eot
+    - static/fonts/FlandersArtSans-Regular.woff
+    - static/fonts/FlandersArtSans-Regular.ttf
+    - static/fonts/FlandersArtSans-Regular.svg
+
+sections:
+  - title: Examples
+    dir: examples
+    output: examples
+    # The examples are listed on examples.qmd (Quarto listing), as on the
+    # live site; no extra navbar item.
+    navbar: false
+
+reference:
+  output: reference
+  title: Reference
+  # Copied from `quartodoc.sections` in docs/_quarto.yml.
+  sections:
+    - title: Aligner
+      package: brdr.aligner
+      desc: Aligner class of the brdr package.
+      contents:
+        - Aligner
+        - AlignerResult
+    - title: AlignerFeatures
+      package: brdr.feature_data
+      desc: Classes for the thematic and reference data to be used by the Aligner
+      contents:
+        - AlignerFeatureCollection
+        - AlignerFeature
+    - title: Loaders
+      package: brdr.loader
+      desc: Loaders to load data
+      contents:
+        - Loader
+        - DictLoader
+        - GeoDataFrameLoader
+        - GeoJsonLoader
+        - GeoJsonFileLoader
+        - GeoJsonUrlLoader
+        - ExtentReferenceLoader
+        - OGCFeatureAPIReferenceLoader
+        - WFSReferenceLoader
+    - title: Processors
+      package: brdr.processor
+      desc: Processor algorithms
+      contents:
+        - BaseProcessor
+        - AlignerGeometryProcessor
+        - DieussaertGeometryProcessor
+        - NetworkGeometryProcessor
+        - DirectedNetworkGeometryProcessor
+        - AnchorGeometryProcessor
+        - DirectedAnchorGeometryProcessor
+        - SnapGeometryProcessor
+        - TopologyProcessor
+    - title: Descriptors
+      package: brdr.descriptor
+      desc: Strategy classes for metadata/observation description.
+      contents:
+        - BaseDescriptor
+        - BaseDescriptorCodec
+        - BrdrSosaObservationCodec
+        - AlignerDescriptor
+    - title: Prediction
+      package: brdr.predictor
+      desc: Strategy classes for prediction customization.
+      contents:
+        - BasePredictor
+        - AlignerPredictor
+        - ConservativeAlignerPredictor
+    - title: Evaluation
+      package: brdr.evaluator
+      desc: Strategy classes for evaluation customization.
+      contents:
+        - BaseEvaluator
+        - AlignerEvaluator
+        - ConservativeAlignerEvaluator
+    - title: Enumerators
+      package: brdr.enums
+      desc: Enums used in the brdr package.
+      contents:
+        - FullReferenceStrategy
+        - AlignerResultType
+        - AlignerInputType
+        - OpenDomainStrategy
+        - DiffMetric
+        - ProcessRemark
+        - Evaluation
+        - SnapStrategy
+        - PredictionStrategy
+        - ProcessorID
+    - title: Typings
+      package: brdr.typings
+      desc: Typings used in 'brdr'
+      contents:
+        - ProcessResult
+    - title: Configs
+      package: brdr.configs
+      desc: Configs used in 'brdr' Aligner & Processor
+      contents:
+        - ProcessorConfig
+        - AlignerConfig
+    - title: GRB (Flanders-specific)
+      package: brdr.be.grb
+      desc: GRB (Flanders-specific) classes, methods, enumerators,...
+      contents:
+        - name: loader.GRBActualLoader
+        - name: loader.GRBFiscalParcelLoader
+        - name: loader.GRBSpecificDateParcelLoader
+        - name: grb.update_featurecollection_to_actual_grb
+        - name: grb.summarize_grb_actualisation
+        - name: utils.is_grb_changed
+        - name: utils.get_affected_ids_by_grb_change
+        - name: utils.get_available_fiscal_parcel_years
+        - name: enums.GRBType
+    - title: Belgium
+      package: brdr.be
+      desc: Loaders for Belgian reference and thematic data.
+      contents:
+        - name: be.BeCadastralParcelLoader
+        - name: be.BeAdministrativeBoundaryLoader
+        - name: be.check_be_cadastral_service
+        - name: oe.loader.OnroerendErfgoedLoader
+    - title: Netherlands
+      package: brdr.nl
+      desc: Loader for the Dutch cadastral map (BRK).
+      contents:
+        - name: loader.BRKLoader
+    - title: OSM
+      package: brdr.osm
+      desc: OpenStreetMap (OSM) classes, methods, enumerators,...
+      contents:
+        - name: loader.OSMLoader
+    - title: Operations (CLI/MCP layer)
+      package: brdr
+      desc: High-level operations shared by the CLI and the MCP server, and the config (de)serialization.
+      contents:
+        - name: ops.run_alignment
+        - name: ops.run_prediction
+        - name: ops.run_evaluation
+        - name: ops.run_grb_actualisation
+        - name: ops.AlignmentRun
+        - name: ops.list_reference_sources
+        - name: ops.ReferenceSourceInfo
+        - name: utils.http.ReferenceServiceUnavailableError
+        - name: config_schema.describe_processor_config
+        - name: config_schema.describe_aligner_config
+        - name: config_schema.generate_example_config_yaml
+    - title: Serialization
+      package: brdr
+      desc: JSON serialization of attribute values, shared by all JSON exports.
+      contents:
+        - name: utils.serialization.to_json_compatible
+        - name: utils.serialization.json_default
+        - name: utils.serialization.dumps_json
+        - name: utils.serialization.dump_json
+    - title: Visualization-functions (optional by pip install brdr[viz])
+      package: brdr.viz
+      desc: Functions to plot and animate alignment results.
+      contents:
+        - name: show_map
+        - name: plot_difference_by_relevant_distance
+        - name: animated_map
+        - name: print_observation_of_aligner_results
+
+# Carried over from `website:` / `format:` in docs/_quarto.yml.
+quarto:
+  website:
+    repo-url: https://github.com/OnroerendErfgoed/brdr
+    repo-actions: [source, issue]
+    navbar:
+      left:
+        - text: Home
+          href: index.qmd
+          icon: house-fill
+        - text: Getting Started
+          href: getting-started.qmd
+        - text: Data In & Out
+          href: data-guide.qmd
+        - text: Predict & Evaluate
+          href: prediction-and-evaluation.qmd
+        - text: Observations & Metadata
+          href: metadata-guide.qmd
+        - text: How-to
+          href: how-to.qmd
+        - text: Use cases
+          href: use-cases.qmd
+        - text: CLI
+          href: cli.qmd
+        - text: MCP Server
+          href: mcp.qmd
+        - text: Processor Guide
+          href: processor-selection.qmd
+        - text: Parameter Guide
+          href: parameter-cookbook.qmd
+        - text: Export Guide
+          href: export-guide.qmd
+        - text: Reference
+          href: reference/index.qmd
+        - text: Examples
+          href: examples.qmd
+        - text: Q & A
+          href: qa.qmd
+  format:
+    html:
+      lang: en
+      highlight-style: github-dark
+      theme:
+        - static/custom.scss
+      code-fold: false
+      embed-resources: false
+      toc: true
+      toc-location: right
