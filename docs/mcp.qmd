@@ -155,7 +155,13 @@ Both accept either:
   `grb-fiscal:2023`, `be-cadastral`, `nl-brk:perceel`, `osm:buildings`, ...
 
 Call `list_reference_sources` if you (or the model) are unsure which prefix
-to use.
+to use. Each source has an `availability_warning` (or `null`): it is set for
+`be-cadastral`, whose FOD Financiën service has been intermittently
+unavailable since 2026
+([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)). When that
+service cannot be reached, the tool call fails with an error that starts
+with "Reference data could not be loaded: the data source endpoint of the
+Belgian cadastral parcels (FOD Financiën) is unavailable".
 
 ### `crs`
 

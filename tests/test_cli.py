@@ -514,3 +514,42 @@ def test_actualize_grb_passes_processor_and_config(runner, tmp_path, monkeypatch
     assert result.exit_code == 0, result.output
     assert captured["processor_id"] == ProcessorID.SNAP
     assert captured["processor_config"].od_strategy == OpenDomainStrategy.AS_IS
+
+
+def test_sources_command_flags_be_cadastral_availability(runner):
+    result = runner.invoke(app, ["sources"])
+    assert result.exit_code == 0
+    assert "warning:" in result.stdout
+    assert "#372" in result.stdout
+
+
+def test_align_be_cadastral_unavailable_names_the_endpoint(runner, thematic_path):
+    import responses
+    import requests
+
+    from brdr.be.constants import BE_CADASTRAL_BASE_URL
+
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+        rsps.add(
+            responses.GET,
+            re.compile(re.escape(BE_CADASTRAL_BASE_URL) + r".*"),
+            body=requests.exceptions.ConnectionError("Failed to establish"),
+        )
+        result = runner.invoke(
+            app,
+            [
+                "align",
+                "--thematic",
+                thematic_path,
+                "--reference",
+                "be-cadastral",
+                "--crs",
+                "EPSG:31370",
+                "--relevant-distances",
+                "1",
+            ],
+        )
+    assert result.exit_code == 1
+    assert "data source endpoint" in result.stderr
+    assert BE_CADASTRAL_BASE_URL in result.stderr
+    assert "Traceback" not in result.output

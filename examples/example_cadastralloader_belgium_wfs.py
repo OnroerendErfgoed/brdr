@@ -1,4 +1,5 @@
 from brdr.aligner import Aligner
+from brdr.be.constants import BE_CADASTRAL_WFS_URL
 from brdr.geometry_utils import geom_from_wkt
 from brdr.loader import DictLoader, WFSReferenceLoader
 
@@ -20,7 +21,7 @@ if __name__ == "__main__":
 
     # Use BeCadastralParcel for the reference data
     loader = WFSReferenceLoader(
-        url="https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?",
+        url=BE_CADASTRAL_WFS_URL,
         id_property="CaPaKey",
         typename="CL:Cadastral_parcel",
         aligner=aligner,

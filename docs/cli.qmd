@@ -138,6 +138,13 @@ Lists the `--reference` prefixes understood by `align`/`predict`/`evaluate`:
 - `grb-fiscal:<year>` — live Flemish fiscal/historic cadastral parcels
   (Adpf) for a given year, e.g. `grb-fiscal:2023`.
 - `be-cadastral` — live Belgian cadastral parcels (bare prefix).
+  **Availability warning:** the FOD Financiën service behind this source
+  moved in 2026 and has been intermittently unavailable since
+  ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)). When it
+  cannot be reached, the command stops with
+  `Error: Reference data could not be loaded: the data source endpoint of
+  the Belgian cadastral parcels (FOD Financiën) is unavailable (<url>): ...`
+  after at most about 10 seconds. `brdr sources` prints this warning too.
 - `nl-brk:<TYPE>` — a live Dutch BRK (kadastrale kaart) collection, e.g.
   `nl-brk:perceel`.
 - `osm:<preset>` — live OpenStreetMap features via a built-in preset:

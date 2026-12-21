@@ -119,6 +119,20 @@ data.
 Every loader can be used for thematic data and for reference data. What
 counts is whether you pass it to `load_thematic_data` or `load_reference_data`.
 
+::: {.callout-warning}
+## Belgian cadastral parcels: service availability
+
+`BeCadastralParcelLoader` downloads from the FOD Financiën service
+(`brdr.be.constants.BE_CADASTRAL_BASE_URL`). That service moved in 2026 and
+has been intermittently unavailable since
+([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)). When it does
+not answer, `aligner.load_reference_data(loader)` raises
+`brdr.utils.http.ReferenceServiceUnavailableError` (a `ConnectionError`)
+whose message names the endpoint, after at most about 10 seconds when the
+service cannot be reached. Catch it to fall back to another reference, for
+example GRB in Flanders.
+:::
+
 ## What comes out
 
 Exports mirror the input:

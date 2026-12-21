@@ -361,3 +361,39 @@ def test_actualize_grb_accepts_max_workers():
 def test_actualize_grb_accepts_processor():
     properties = _schema("actualize_grb")["properties"]
     assert "processor" in properties and "processor_config" in properties
+
+
+def test_list_reference_sources_flags_be_cadastral_availability():
+    payload, _ = call_tool("list_reference_sources", {})
+    warnings = {
+        src["prefix"]: src["availability_warning"] for src in payload["sources"]
+    }
+    assert warnings["be-cadastral"] and "#372" in warnings["be-cadastral"]
+    assert warnings["grb:"] is None
+
+
+def test_align_be_cadastral_unavailable_names_the_endpoint():
+    import re
+
+    import requests
+    import responses
+
+    from brdr.be.constants import BE_CADASTRAL_BASE_URL
+
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+        rsps.add(
+            responses.GET,
+            re.compile(re.escape(BE_CADASTRAL_BASE_URL) + r".*"),
+            body=requests.exceptions.ConnectionError("Failed to establish"),
+        )
+        with pytest.raises(ToolError, match="data source endpoint") as excinfo:
+            call_tool(
+                "align_geometry",
+                {
+                    "thematic": THEMATIC_FC,
+                    "reference": "be-cadastral",
+                    "relevant_distances": [1],
+                    "crs": "EPSG:31370",
+                },
+            )
+    assert BE_CADASTRAL_BASE_URL in str(excinfo.value)

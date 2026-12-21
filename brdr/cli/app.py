@@ -471,6 +471,8 @@ def sources() -> None:
         network_note = " (needs network access)" if src.requires_network else ""
         typer.echo(f"{src.prefix:<12} {src.description}{network_note}")
         typer.echo(f"{'':<12} example: {src.example}")
+        if src.availability_warning:
+            typer.echo(f"{'':<12} warning: {src.availability_warning}")
 
 
 @config_app.command("init")

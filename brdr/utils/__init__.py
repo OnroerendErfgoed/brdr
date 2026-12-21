@@ -29,6 +29,7 @@ from brdr.utils.features import make_feature_collection
 from brdr.utils.features import geojson_geometry_to_shapely
 from brdr.utils.features import geojson_to_dicts
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
+from brdr.utils.http import ReferenceServiceUnavailableError
 from brdr.utils.http import get_http_session
 from brdr.utils.http import fetch_all_ogc_features
 from brdr.utils.http import get_collection
@@ -64,6 +65,7 @@ __all__ = [
     "write_featurecollection_to_geojson",
     "write_featurecollection_to_geopackage",
     "DEFAULT_REQUEST_TIMEOUT",
+    "ReferenceServiceUnavailableError",
     "deduplicate_features",
     "fetch_all_ogc_features",
     "get_collection",
