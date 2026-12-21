@@ -3,8 +3,8 @@ import json
 from typing import Any, Dict
 
 import topojson
-from shapely import make_valid, LineString
-from shapely.geometry import GeometryCollection
+from shapely import make_valid, LineString, Point, STRtree
+from shapely.geometry import GeometryCollection, MultiPolygon
 from shapely.geometry.base import BaseGeometry
 
 from brdr.logger import get_logger
@@ -13,6 +13,7 @@ from brdr.enums import ProcessRemark
 from brdr.geometry_utils import (
     safe_unary_union,
     safe_difference,
+    safe_intersection,
 )
 from brdr.graph_utils import longest_linestring_from_multilinestring
 from brdr.typings import ProcessResult
@@ -29,6 +30,7 @@ def _dissolve_topo(
     thematic_geometries_to_process: Dict[Any, BaseGeometry],
     topo_thematic,
     relevant_distance,
+    node_positions=None,
 ) -> ProcessResult:
     """
     Dissolves a processed dictionary of LineStrings (Arcs) into a geometry collection
@@ -51,6 +53,12 @@ def _dissolve_topo(
                                          geometries and arcs to be processed.
         relevant_distance (float): The specific distance key used to retrieve the
                                    result from process_results.
+        node_positions (dict, optional): Mapping of an original node (x, y) (the
+                                   first or last coordinate of an arc) to its
+                                   aligned position. The ends of every arc
+                                   (aligned or fallback) are set to the aligned
+                                   position of their node, so arcs that meet at
+                                   a node end at the same point (#420).
 
     Returns:
         dict: A dictionary containing the resulting dissolved geometry and
@@ -70,8 +78,9 @@ def _dissolve_topo(
         used. When there is no usable line (empty, or not a line), the
         original arc is kept and the result gets the remark
         ``ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED``. Each arc is aligned
-        on its own: the ends of arcs that meet at a node are not forced to
-        the same point.
+        on its own, but the ends of arcs that meet at a node are set to one
+        position per node (``node_positions``). Spikes and zero-area slivers
+        in the stitched polygon are removed afterwards (#421).
     """
 
     # Work on a small TopoJSON object with only this feature and the arcs it
@@ -117,7 +126,7 @@ def _dissolve_topo(
 
             except (KeyError, TypeError, ValueError, AttributeError):
                 # If processing failed (e.g., TypeError or KeyError), use the original arc geometry
-                log.warning(
+                log.debug(
                     "Falling back to original arc %s while dissolving thematic_id=%s",
                     arc_id,
                     thematic_id,
@@ -128,6 +137,10 @@ def _dissolve_topo(
                 # Convert the coordinates of the original linestring into the TopoJSON arc format
                 old_arc = [list(coord) for coord in linestring.coords]
                 new_arc = old_arc
+
+            new_arc = _snap_arc_ends(
+                new_arc, thematic_geometries_to_process[arc_id], node_positions
+            )
 
             # Update the arc in the TopoJSON object (an arc the feature does
             # not use does not change its geometry)
@@ -146,6 +159,8 @@ def _dissolve_topo(
             # Convert the GeoJSON geometry structure to a Shapely geometry
             result = geojson_geometry_to_shapely(feature["geometry"])
             break  # Found the geometry, exit the loop
+
+    result = _remove_spikes(result, input_geometry)
 
     # Calculate differences between the result and the input geometry
     # Difference (result - input_geometry)
@@ -167,6 +182,225 @@ def _dissolve_topo(
     }
 
     return union_process_result(process_result)
+
+
+def _node_key(coord):
+    return (float(coord[0]), float(coord[1]))
+
+
+def _snap_arc_ends(arc, original_arc, node_positions):
+    """
+    ``arc`` (list of coordinates) with its first and last coordinate set to the
+    aligned position of the node at the start / end of ``original_arc``.
+    """
+    if not node_positions or len(arc) < 2:
+        return arc
+    arc = list(arc)
+    start = node_positions.get(_node_key(original_arc.coords[0]))
+    end = node_positions.get(_node_key(original_arc.coords[-1]))
+    if start is not None:
+        arc[0] = list(start)
+    if end is not None:
+        arc[-1] = list(end)
+    return arc
+
+
+def _resolve_node(node, reference, relevant_distance):
+    """
+    The aligned position of a topology node: one position per node, independent
+    of the arcs that meet there.
+
+    The nearest reference vertex within ``relevant_distance``; else the nearest
+    point on a reference boundary within ``relevant_distance``; else the node
+    itself.
+    """
+    point = Point(node)
+    near = reference.tree.query(point.buffer(relevant_distance))
+    best_vertex, best_vertex_d = None, None
+    best_line, best_line_d = None, None
+    geoms = [reference.tree.geometries[i] for i in near]
+    for geom in geoms:
+        boundary = geom.boundary if geom.geom_type.endswith("Polygon") else geom
+        d = boundary.distance(point)
+        if d <= relevant_distance and (best_line_d is None or d < best_line_d):
+            best_line_d = d
+            best_line = boundary.interpolate(boundary.project(point))
+        for part in getattr(boundary, "geoms", [boundary]):
+            for coord in getattr(part, "coords", []):
+                dv = point.distance(Point(coord))
+                if dv <= relevant_distance and (
+                    best_vertex_d is None or dv < best_vertex_d
+                ):
+                    best_vertex_d, best_vertex = dv, coord
+    if best_vertex is not None:
+        return (float(best_vertex[0]), float(best_vertex[1]))
+    if best_line is not None:
+        return (best_line.x, best_line.y)
+    return _node_key(node)
+
+
+def _aligned_line(process_result, original_arc, node_positions):
+    """
+    The aligned line of an arc with its ends set to the node positions, or None
+    when the process result holds no usable line.
+    """
+    try:
+        line = longest_linestring_from_multilinestring(process_result["result"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if (
+        line is None
+        or line.is_empty
+        or line.geom_type not in ("LineString", "LinearRing")
+    ):
+        return None
+    coords = _snap_arc_ends(
+        [list(c) for c in line.coords], original_arc, node_positions
+    )
+    if len(coords) < 2:
+        return None
+    return LineString(coords)
+
+
+def _original_line(original_arc, node_positions):
+    return LineString(
+        _snap_arc_ends(
+            [list(c) for c in original_arc.coords], original_arc, node_positions
+        )
+    )
+
+
+def _resolve_crossing_arcs(process_results, original_arcs, node_positions):
+    """
+    Replace aligned arcs that cross another aligned arc by their original arc.
+
+    Two aligned arcs may only meet at their ends. An arc that crosses another
+    one would give gaps, overlaps or bow-tie polygons. Such arcs are replaced by
+    the original arc (with the ends at the node positions), one at a time, until
+    no crossing between aligned arcs is left. Zero-width overlaps (arcs that run along the
+    same reference line) are not crossings: they are removed from the polygons
+    by ``_remove_spikes``.
+
+    Returns
+    -------
+    dict
+        ``{arc_id: process_result}``; for an arc that keeps its original
+        geometry the result is ``None``.
+    """
+    lines = {}
+    reverted = set()
+    for key, original in original_arcs.items():
+        line = _aligned_line(process_results[key], original, node_positions)
+        if line is None:
+            reverted.add(key)
+            line = _original_line(original, node_positions)
+        lines[key] = line
+    keys = list(lines)
+    while True:
+        tree = STRtree([lines[k] for k in keys])
+        candidates = None
+        for key in keys:
+            for j in tree.query(lines[key]):
+                other = keys[j]
+                if other <= key or not _arcs_cross(lines[key], lines[other]):
+                    continue
+                candidates = [k for k in (key, other) if k not in reverted]
+                if candidates:
+                    break
+            if candidates:
+                break
+        if not candidates:
+            break
+        # Revert the arc that moved furthest from its original: it is the
+        # least reliable one; the other arc may then be fine.
+        bad = max(
+            candidates,
+            key=lambda k: lines[k].hausdorff_distance(original_arcs[k]),
+        )
+        reverted.add(bad)
+        lines[bad] = _original_line(original_arcs[bad], node_positions)
+    return {key: {"result": None if key in reverted else lines[key]} for key in keys}
+
+
+def _arcs_cross(line_a, line_b):
+    """True when two lines cross in a point that is not a shared end."""
+    if not line_a.crosses(line_b):
+        return False
+    ends = {
+        _node_key(c)
+        for line in (line_a, line_b)
+        for c in (line.coords[0], line.coords[-1])
+    }
+    inter = line_a.intersection(line_b)
+    for part in getattr(inter, "geoms", [inter]):
+        if part.geom_type == "Point" and _node_key(part.coords[0]) not in ends:
+            return True
+    return False
+
+
+def _find_topology_problem(results, features, tolerance=1e-6):
+    """
+    The first problem in the reconstructed features: a result that is not a
+    valid (Multi)Polygon for a polygonal input, or two results that overlap.
+
+    Returns
+    -------
+    tuple or None
+        ``(ids of the features involved, geometry of the problem)``, or None.
+    """
+    ids = list(results)
+    for key in ids:
+        geom = results[key]["result"]
+        if features[key].geometry.geom_type.endswith("Polygon") and (
+            geom.geom_type not in ("Polygon", "MultiPolygon") or not geom.is_valid
+        ):
+            return [key], geom
+    tree = STRtree([results[key]["result"] for key in ids])
+    for i, key in enumerate(ids):
+        geom = results[key]["result"]
+        for j in tree.query(geom):
+            if j <= i:
+                continue
+            other = results[ids[j]]["result"]
+            overlap = safe_intersection(geom, other)
+            if overlap.area > tolerance:
+                return [key, ids[j]], overlap
+    return None
+
+
+def _remove_spikes(result, input_geometry):
+    """
+    For a polygonal input: make an invalid or non-polygonal result
+    (polygon + dangling lines, zero-width spikes) a valid (Multi)Polygon and
+    drop zero-area slivers. The area of the polygonal part does not change.
+    """
+    if input_geometry.is_empty or not input_geometry.geom_type.endswith("Polygon"):
+        return result
+    if result.geom_type == "Polygon" and result.is_valid:
+        return result
+    fixed = result if result.is_valid else make_valid(result)
+    polygons = [
+        g
+        for g in getattr(fixed, "geoms", [fixed])
+        if g.geom_type == "Polygon" and not g.is_empty
+    ]
+    # Nested collections from make_valid
+    flat = []
+    for g in getattr(fixed, "geoms", [fixed]):
+        if g.geom_type == "MultiPolygon":
+            flat.extend(g.geoms)
+        elif g.geom_type == "GeometryCollection":
+            flat.extend(
+                x for x in g.geoms if x.geom_type == "Polygon" and not x.is_empty
+            )
+    polygons = polygons + flat
+    if not polygons:
+        return result
+    biggest = max(p.area for p in polygons)
+    keep = [p for p in polygons if p.area > max(1e-9, biggest * 1e-9)]
+    if len(keep) == 1:
+        return keep[0]
+    return MultiPolygon(keep)
 
 
 def _arc_indices(arcs):
