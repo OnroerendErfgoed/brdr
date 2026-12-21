@@ -1,6 +1,14 @@
 # `brdr`
 
-a Python library to assist in realigning geometries (OGC Simple Features) to reference borders
+`brdr` is a Python library that aligns geometries to reference borders. Use it when the polygons, lines or points of
+a thematic dataset (protected heritage sites, planning zones, project areas, data digitised on an older base map or
+converted from another CRS, ...) do not line up with a trusted reference layer such as the Flemish GRB (parcels,
+buildings, ...), Belgian or Dutch cadastral parcels, OpenStreetMap or your own GeoJSON/WFS data. `brdr` snaps their
+boundaries to the reference within a `relevant_distance` you choose, or predicts the most stable distances for you.
+You get back the aligned geometries, what was added and removed per feature, and metadata and evaluation labels for
+quality control. Start with [Getting started](https://onroerenderfgoed.github.io/brdr/getting-started.html), or use it
+without writing Python through the [command-line interface](https://onroerenderfgoed.github.io/brdr/cli.html) or from
+an AI assistant via the [MCP server](https://onroerenderfgoed.github.io/brdr/mcp.html).
 
 <!-- badges: start -->
 

@@ -839,6 +839,14 @@ Identical results unless stated (A/B tested).
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).
+- Discoverability for people and AI agents searching for the problem brdr
+  solves ([#410](https://github.com/OnroerendErfgoed/brdr/issues/410)): a
+  problem-oriented package `description` and `keywords` in `pyproject.toml`,
+  a rewritten first README paragraph, an `llms.txt`
+  ([llmstxt.org](https://llmstxt.org)) at the root of the docs site, and
+  copy-paste MCP client configurations (Claude Code, Claude Desktop, other
+  stdio clients) plus `uvx`/`pipx run` options to run `brdr-mcp` without a
+  project virtualenv in the MCP server docs.
 ### Performance
 
 - Network and DirectedNetwork processors: the path search for open lines no
