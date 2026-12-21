@@ -1,7 +1,10 @@
 # How-to Recipes
 
 Use this page when you know what you want to do, but not yet which `brdr`
-objects or examples to start from.
+objects or examples to start from. For a recipe per domain (cadastral
+cleaning, utility networks, land use, environmental boundaries, permits,
+asset management), with reference data from outside Flanders, see
+[Use cases](use-cases.qmd).
 
 ## Before you start
 

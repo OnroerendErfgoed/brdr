@@ -14,6 +14,7 @@ Key facts for writing code with brdr:
 - [Getting started](https://onroerenderfgoed.github.io/brdr/getting-started.html): a complete first alignment, copy-paste ready
 - [Data in & out](https://onroerenderfgoed.github.io/brdr/data-guide.html): CRS rules, ids, choosing a loader, what comes out
 - [How-to recipes](https://onroerenderfgoed.github.io/brdr/how-to.html): align two layers, discover relevant distances, limit to one area, common first-run problems
+- [Use cases](https://onroerenderfgoed.github.io/brdr/use-cases.html): one recipe per domain (cadastral cleaning, utility networks, land-use alignment, environmental boundaries, permits, asset management) with processor, relevant-distance range and reference source, using references outside Flanders (OSM, national cadastres via WFS/OGC API, own GeoJSON)
 - [Predict & evaluate](https://onroerenderfgoed.github.io/brdr/prediction-and-evaluation.html): find stable alignments instead of picking a relevant distance
 - [Processor guide](https://onroerenderfgoed.github.io/brdr/processor-selection.html): which processor (algorithm) to use for which data
 - [Parameter guide](https://onroerenderfgoed.github.io/brdr/parameter-cookbook.html): `ProcessorConfig` / `AlignerConfig` parameters and recommended values

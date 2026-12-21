@@ -10,6 +10,7 @@ A Python library for aligning thematic geometries (OGC Simple Features) to refer
 - [Getting started](getting-started.qmd)
 - [Predict & evaluate stable alignments](prediction-and-evaluation.qmd)
 - [How-to recipes](how-to.qmd)
+- [Use cases by domain](use-cases.qmd)
 - [Data in & out](data-guide.qmd)
 - [Command-line interface](cli.qmd)
 - [MCP server](mcp.qmd)
@@ -57,7 +58,10 @@ flowchart LR
 If you already know your task, start with [How-to Recipes](how-to.qmd).
 It maps common questions such as "align two GeoPandas layers", "find useful
 distances", "process only one project area", and "export to GIS" to the right
-loader, processor, and example.
+loader, processor, and example. [Use cases](use-cases.qmd) gives a recipe per
+domain (cadastral cleaning, utility networks, land use, environmental
+boundaries, permits, asset management), with reference data from outside
+Flanders.
 
 ## Visual intuition
 
