@@ -1082,3 +1082,11 @@ Identical results unless stated (A/B tested).
   hard-coded helper list were removed; several weak assertions now check
   faces/areas, feature counts, request parameters or Hausdorff distance.
   Test-only change.
+- Explicit test markers ([#425](https://github.com/OnroerendErfgoed/brdr/issues/425)):
+  `tests/conftest.py` no longer marks tests `native`/`slow`/`network` by file
+  name. The processor, directed-network and topology tests (about 90) now run
+  in the fast lane and in the `without-rustworkx` CI job, so the networkx
+  fallback of those processors is tested in CI. Only genuinely slow tests carry
+  `slow` (the large/multipart union test, the two logger subprocess tests); the
+  three mocked actualize-GRB tests are no longer marked `network`. Test-only
+  change.

@@ -259,7 +259,6 @@ def test_evaluate_alignment_unknown_prediction_strategy_raises():
         )
 
 
-@pytest.mark.network
 def test_actualize_grb_with_inline_geojson(callback_grb_response):
     base_result = make_base_result()
 
