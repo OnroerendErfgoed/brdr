@@ -839,6 +839,15 @@ Identical results unless stated (A/B tested).
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).
+- The documentation site is published when a GitHub release is published,
+  built from that release's tag (brdr installed from the tag checkout),
+  instead of on every push to `main`, so the docs no longer run ahead of the
+  released version
+  ([#244](https://github.com/OnroerendErfgoed/brdr/issues/244)).
+  Pre-releases do not publish the docs; a manual run (`workflow_dispatch`)
+  rebuilds them for a given tag or the latest release. The release procedure
+  is documented in `CLAUDE.md`, including the remaining gap: a GitHub release
+  created before the PyPI upload.
 ### Performance
 
 - Network and DirectedNetwork processors: the path search for open lines no

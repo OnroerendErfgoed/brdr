@@ -35,6 +35,29 @@ library: keep public API changes backwards compatible or deprecate them.
   "Triage" section; `needs-info` issues wait for a maintainer answer: do not
   start those.
 
+## Release procedure (maintainers)
+
+1. Merge the release PR (`release/x.y.z` -> `main`); `version` in
+   `pyproject.toml` and `brdr/__init__.py` is `x.y.z`, and the
+   `# x.y.z (unreleased)` heading in `CHANGES.md` loses its `(unreleased)`.
+2. Upload the package to PyPI.
+3. Create a GitHub release with tag `x.y.z` on `main`.
+
+The docs (<https://onroerenderfgoed.github.io/brdr/>) publish automatically
+when the GitHub release is published (`.github/workflows/publish.yml`): they
+are built from the release tag, with brdr installed from that checkout, so they
+match the released code. Pushes to `main` or `development` do not publish the
+docs.
+
+- Pre-releases (marked "pre-release" on GitHub) do not publish the docs. After
+  promoting a pre-release to a full release, run the workflow by hand.
+- To rebuild the docs by hand (failed run, promoted pre-release, older tag):
+  Actions -> "Publish Quarto site to GitHub Pages" -> Run workflow, with an
+  optional tag (empty = latest release).
+- Known gap: the docs follow the GitHub release, not PyPI. Upload to PyPI
+  before creating the GitHub release, otherwise the docs describe a version
+  that `pip install brdr` does not deliver yet.
+
 ## Development commands
 
 ```sh
