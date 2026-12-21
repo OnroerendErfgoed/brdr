@@ -1,7 +1,9 @@
 import unittest
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from shapely.geometry import Polygon, Point
+from shapely.ops import unary_union
 
 from brdr.utils import (
     get_geodataframe_from_process_results,
@@ -12,28 +14,6 @@ from brdr.utils import polygonize_reference_data
 
 
 class TestUtils(unittest.TestCase):
-    def setUp(self):
-        # Create a sample geometry for testing
-        self.sample_series = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-
-    def tearDown(self):
-        pass
-
-    # def test_get_breakpoints_zerostreak(self):
-    #     sample_diff = [0, 5, 5, 3, 2, 2, 2, 6, 7, 7, 6]
-    #     breakpoints, zerostreaks = determine_stability(
-    #         self.sample_series, sample_diff
-    #     )
-    #     assert len(breakpoints) != 0
-    #     assert len(zerostreaks) != 0
-    #
-    # def test_get_breakpoints_zerostreak_no_zerostreaks(self):
-    #     breakpoints, zerostreaks = determine_stability(
-    #         self.sample_series, self.sample_series
-    #     )
-    #     assert len(breakpoints) != 0
-    #     assert len(zerostreaks) == 0
-
     def test_polygonize_reference_data_no_overlap(self):
         """Tests polygonize_reference_data with non-overlapping polygons."""
         data = {
@@ -53,12 +33,19 @@ class TestUtils(unittest.TestCase):
             "ref2": Polygon([(1, 0), (3, 0), (3, 2), (1, 2)]),
         }
         result = polygonize_reference_data(data.copy())
-        # Assert expected number of features (might be more than original due to
-        # splitting)
-        self.assertGreaterEqual(len(result), 2)
-        # Assert new keys are used
-        for key in result.keys():
-            self.assertTrue(key.isdigit())
+        # The two polygons overlap in a unit square: 3 faces (ref1 only, the
+        # overlap, ref2 only) of area 0.75, 1 and 3 (by construction).
+        assert sorted(geom.area for geom in result.values()) == pytest.approx(
+            [0.75, 1, 3]
+        )
+        # no overlaps between faces, and nothing lost or gained
+        union = data["ref1"].union(data["ref2"])
+        assert sum(geom.area for geom in result.values()) == pytest.approx(union.area)
+        assert unary_union(list(result.values())).symmetric_difference(
+            union
+        ).area == pytest.approx(0)
+        # new, numeric keys are used
+        assert all(key.isdigit() for key in result)
 
     def test_diffs_from_process_results_complete(self):
         """Tests diffs_from_process_results with complete data."""
@@ -122,20 +109,26 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(gdf.iloc[0]["properties__score"], 10)
         self.assertTrue(gdf.iloc[0]["properties__nested__flag"])
 
-    @pytest.mark.usefixtures("callback_grb_response")
-    def test_get_collection(self):
-        base_year = 2023
-        limit = 100
-        crs = "EPSG:31370"
-        bbox = "173500,173500,174000,174000"
-        ref_url = (
-            "https://geo.api.vlaanderen.be/Adpf/ogc/features/collections/Adpf"
-            + str(base_year)
-            + "/items?"
-        )
-        params = {"limit": limit, "crs": crs, "bbox-crs": crs, "bbox": bbox}
-        collection = get_collection(url=ref_url, params=params)
-        self.assertTrue("features" in collection.keys())
+
+def test_get_collection(callback_grb_response, requests_mock):
+    limit = 100
+    crs = "EPSG:31370"
+    bbox = "173500,173500,174000,174000"
+    ref_url = (
+        "https://geo.api.vlaanderen.be/Adpf/ogc/features/collections/Adpf2023/items?"
+    )
+    params = {"limit": limit, "crs": crs, "bbox-crs": crs, "bbox": bbox}
+    collection = get_collection(url=ref_url, params=params)
+
+    # the mock answers with its own features whatever is asked: all must come back
+    assert len(collection["features"]) == len(callback_grb_response["features"])
+    # the parameters must reach the service (the mock ignores them)
+    request = requests_mock.calls[-1].request
+    assert request.url.startswith(ref_url)
+    query = parse_qs(urlparse(request.url).query)
+    assert query["limit"] == [str(limit)]
+    assert query["bbox"] == [bbox]
+    assert query["crs"] == [crs]
 
 
 def test_bbox_filter_uses_wfs_syntax_for_wfs_requests():

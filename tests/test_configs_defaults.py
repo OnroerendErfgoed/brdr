@@ -120,31 +120,16 @@ def test_docstring_defaults_match_field_defaults(cls):
         assert doc_default == field.default, name
 
 
-# Low-level snapping helpers that take `angle_threshold_degrees` with a default.
-_ANGLE_HELPERS = [
-    graph_utils._is_angle_graph_node,
-    graph_utils._select_network_node_by_snap_strategy,
-    graph_utils._candidate_rank_for_snap_strategy,
-    graph_utils.find_best_path_in_network,
-    geometry_utils.snap_geometry_to_reference,
-    geometry_utils._snap_point_to_reference,
-    geometry_utils._snap_line_to_reference,
-    geometry_utils._snap_polygon_to_reference,
-    geometry_utils._get_snapped_coordinates,
-]
-
-
-@pytest.mark.parametrize("func", _ANGLE_HELPERS, ids=lambda f: f.__name__)
-def test_helper_angle_threshold_default_matches_processor_config(func):
-    default = inspect.signature(func).parameters["angle_threshold_degrees"].default
-    assert default == DEFAULT_ANGLE_THRESHOLD_DEGREES
-    assert default == ProcessorConfig().angle_threshold_degrees
+def test_processor_config_angle_threshold_is_the_shared_constant():
+    assert ProcessorConfig().angle_threshold_degrees == DEFAULT_ANGLE_THRESHOLD_DEGREES
 
 
 @pytest.mark.parametrize("module", [graph_utils, geometry_utils])
 def test_no_other_helper_has_a_literal_angle_threshold_default(module):
     # Every function in the module with an `angle_threshold_degrees` default
-    # uses the shared constant.
+    # uses the shared constant (found by inspection, so a renamed or new helper
+    # needs no change here).
+    checked = 0
     for _, func in inspect.getmembers(module, inspect.isfunction):
         if func.__module__ != module.__name__:
             continue
@@ -152,3 +137,5 @@ def test_no_other_helper_has_a_literal_angle_threshold_default(module):
         if param is None or param.default is inspect.Parameter.empty:
             continue
         assert param.default == DEFAULT_ANGLE_THRESHOLD_DEGREES, func.__name__
+        checked += 1
+    assert checked, "no helper with an angle_threshold_degrees default found"

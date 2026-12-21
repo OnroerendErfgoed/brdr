@@ -5,7 +5,15 @@ import pytest
 
 mcp_sdk = pytest.importorskip("mcp.server.mcpserver")
 
+import brdr.mcp_server.server as mcp_module  # noqa: E402
+from brdr.enums import OpenDomainStrategy  # noqa: E402
+from brdr.enums import ProcessorID  # noqa: E402
 from brdr.mcp_server.server import mcp  # noqa: E402  (import after importorskip)
+from brdr.ops import ProcessorChoice  # noqa: E402
+from brdr.ops import resolve_processor_id  # noqa: E402
+from tests.base_result_data import ID_PROPERTY  # noqa: E402
+from tests.base_result_data import METADATA_FIELD  # noqa: E402
+from tests.base_result_data import make_base_result  # noqa: E402
 
 ToolError = mcp_sdk.exceptions.ToolError
 
@@ -40,6 +48,25 @@ REFERENCE_FC = {
         }
     ],
 }
+
+
+@pytest.fixture
+def capture_ops(monkeypatch):
+    """Wraps an ops function used by the MCP server with a recorder that calls
+    through, so a test can assert which arguments the tool passed on."""
+
+    def install(name):
+        calls = []
+        original = getattr(mcp_module, name)
+
+        def wrapper(*args, **kwargs):
+            calls.append((args, kwargs))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(mcp_module, name, wrapper)
+        return calls
+
+    return install
 
 
 def call_tool(name, arguments):
@@ -78,17 +105,13 @@ def test_list_reference_sources_includes_all_brdrq_sources():
 
 
 def test_list_processors_matches_cli_choices():
+    # The tool and the CLI's --processor choices share ProcessorChoice; every
+    # advertised name must resolve to a real processor.
     payload, _ = call_tool("list_processors", {})
-    assert payload["processors"] == [
-        "aligner",
-        "dieussaert",
-        "snap",
-        "network",
-        "anchor",
-        "topology",
-        "directed-network",
-        "directed-anchor",
-    ]
+    assert set(payload["processors"]) == {p.value for p in ProcessorChoice}
+    assert len(payload["processors"]) == len(ProcessorChoice)
+    for name in payload["processors"]:
+        assert isinstance(resolve_processor_id(name), ProcessorID)
 
 
 def test_describe_config_has_processor_and_aligner_sections():
@@ -114,7 +137,10 @@ def test_align_geometry_with_inline_geojson():
     assert payload["geojson"]["result"]["features"]
 
 
-def test_align_geometry_accepts_processor_and_thematic_ids():
+def test_align_geometry_passes_processor_and_thematic_ids_to_ops(capture_ops):
+    # Catches: `processor` / `thematic_ids` being dropped between the tool and
+    # brdr.ops.run_alignment (the summary is the same either way).
+    calls = capture_ops("run_alignment")
     payload, _ = call_tool(
         "align_geometry",
         {
@@ -127,9 +153,15 @@ def test_align_geometry_accepts_processor_and_thematic_ids():
         },
     )
     assert payload["summary"]["thematic_feature_count"] == 1
+    ((_, kwargs),) = calls
+    assert kwargs["processor_id"] == ProcessorID.SNAP
+    assert kwargs["thematic_ids"] == ["t1"]
 
 
-def test_align_geometry_accepts_processor_config_override():
+def test_align_geometry_passes_processor_config_override_to_ops(capture_ops):
+    # Catches: the `processor_config` dict being ignored or not converted to a
+    # ProcessorConfig before it reaches brdr.ops.run_alignment.
+    calls = capture_ops("run_alignment")
     payload, _ = call_tool(
         "align_geometry",
         {
@@ -141,6 +173,8 @@ def test_align_geometry_accepts_processor_config_override():
         },
     )
     assert payload["summary"]["thematic_feature_count"] == 1
+    ((_, kwargs),) = calls
+    assert kwargs["processor_config"].od_strategy == OpenDomainStrategy.EXCLUDE
 
 
 def test_align_geometry_truncates_large_feature_collections():
@@ -227,55 +261,14 @@ def test_evaluate_alignment_unknown_prediction_strategy_raises():
 
 @pytest.mark.network
 def test_actualize_grb_with_inline_geojson(callback_grb_response):
-    base_result = {
-        "crs": {"properties": {"name": "EPSG:31370"}, "type": "name"},
-        "features": [
-            {
-                "geometry": {
-                    "coordinates": [
-                        [
-                            [138541.4173, 194007.7292],
-                            [138539.3263, 193994.1382],
-                            [138529.3663, 193995.5664],
-                            [138522.0997, 193996.6084],
-                            [138514.9844, 193997.6287],
-                            [138505.8261, 193996.615],
-                            [138498.8406, 193996.4314],
-                            [138492.9442, 193996.2895],
-                            [138491.2246, 193996.2481],
-                            [138491.4111, 194004.8147],
-                            [138514.3685, 194005.1297],
-                            [138520.2585, 194004.5753],
-                            [138520.3946, 194005.5833],
-                            [138520.5426, 194009.732],
-                            [138541.4173, 194007.7292],
-                        ]
-                    ],
-                    "type": "Polygon",
-                },
-                "properties": {
-                    "brdr_base_formula": (
-                        '{"alignment_date": "2024-09-19", "brdr_version": "0.2.1",'
-                        ' "reference_source": {"source": "Adpf", "version_date":'
-                        ' "2022-01-01"}, "full": true, "reference_features":'
-                        ' {"12034A0181/00K000": {"full": true, "area": 503.68,'
-                        ' "percentage": 100, "version_date": "2019-08-30"}},'
-                        ' "reference_od": null, "last_version_date": "2019-08-30"}'
-                    ),
-                    "theme_identifier": "206285",
-                },
-                "type": "Feature",
-            }
-        ],
-        "type": "FeatureCollection",
-    }
+    base_result = make_base_result()
 
     payload, _ = call_tool(
         "actualize_grb",
         {
             "thematic": base_result,
-            "id_property": "theme_identifier",
-            "metadata_field": "brdr_base_formula",
+            "id_property": ID_PROPERTY,
+            "metadata_field": METADATA_FIELD,
             "crs": "EPSG:31370",
         },
     )

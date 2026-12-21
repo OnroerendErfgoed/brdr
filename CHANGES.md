@@ -734,6 +734,20 @@ Identical results unless stated (A/B tested).
   values remain readable. Date-only values (`alignment_date`, `version_date`,
   `DATE_FORMAT`) are unchanged. New helper `brdr.utils.common.local_timestamp()`
   ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)).
+- `DieussaertGeometryProcessor` keeps the input border where it lies farther
+  than `relevant_distance` from every reference border
+  ([#292](https://github.com/OnroerendErfgoed/brdr/issues/292)). There is no
+  reference border to align to there, but the negative/positive buffers of
+  the partial decision (and the full inclusion or exclusion of a reference)
+  moved such borders deep inside a reference parcel: sharp notches were
+  filled or cut and thin spikes removed. Per reference, the input is now
+  restored in the part of the reference farther than `relevant_distance` from
+  its border and from the borders of other (overlapping) references inside
+  it; differences narrower than `correction_distance` are left to the
+  post-processing. Results only change where the old result moved the input
+  border deep inside a reference; the post-processing still closes holes and
+  gaps narrower than the relevant distance, as before. The reuse of equal
+  results (`plan_distance_groups`) treats such distances as not reusable.
 
 - `BeCadastralParcelLoader` (`be-cadastral` in the CLI/MCP) uses the new
   FOD Financiën host `eservices.minfin.fgov.be` (the old `ccff02` host only
@@ -1026,6 +1040,13 @@ Identical results unless stated (A/B tested).
   `tests/test_use_case_examples.py`); live variants with the French cadastre
   WFS, PDOK (BRK, OGC API) and OpenStreetMap are shown but not executed.
   Linked from the navigation, the home page, `how-to.qmd` and `llms.txt`.
+- CLI, MCP, ops and export tests assert their wiring
+  ([#431](https://github.com/OnroerendErfgoed/brdr/issues/431)): options such as
+  `thematic_ids`, `processor`, `processor_config`, the prediction strategy and
+  `geometry=` are now checked to reach the ops layer or to change the output,
+  instead of only checking exit codes and types. JSON output is parsed instead of
+  substring-matched, and the GRB-actualisation base result is shared in
+  `tests/base_result_data.py`.
 - Test isolation ([#424](https://github.com/OnroerendErfgoed/brdr/issues/424)):
   the autouse HTTP mock is now function-scoped and the shared GRB mock data is
   deep-copied, so the fast lane no longer depends on test order (it failed in
@@ -1053,3 +1074,11 @@ Identical results unless stated (A/B tested).
   bounds instead of exact lists and counts, and the "unconnected distance"
   test checks behaviour (near components connect, far ones do not) instead of
   the constant 50. Test-only change.
+- Small test clean-ups ([#432](https://github.com/OnroerendErfgoed/brdr/issues/432)),
+  from the test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):
+  the GRB date/border/bulk tests assert the exact version date, the
+  `border_distance` ring logic and the CQL date filter of the request instead
+  of `isinstance`/`> 0`; dead commented-out tests, a duplicate test and a
+  hard-coded helper list were removed; several weak assertions now check
+  faces/areas, feature counts, request parameters or Hausdorff distance.
+  Test-only change.
