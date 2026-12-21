@@ -154,30 +154,19 @@ class TestGrb:
                 "174184.09476602054201066 171899.68933439542888664)))"
             )
         }
-        aligner = Aligner(crs="EPSG:31370")
-        aligner.load_thematic_data(DictLoader(thematic_dict))
+        # No mock feature intersects theme_id_1, so a None result must be skipped.
         affected = get_affected_ids_by_grb_change(
             thematic_geometries=thematic_dict,
             grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1),
-            date_end=date.today(),
+            date_start=date(2024, 1, 1),
+            date_end=date(2024, 12, 31),
             one_by_one=True,
             crs="EPSG:31370",
         )
-        assert len(affected) == 0
-
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) == 0
+        assert affected == []
 
         callback_grb_response.update(grb_responses.grb_response4)
-        thematic_dict2 = {
+        thematic_dict = {
             "theme_id_2": from_wkt(
                 "MultiPolygon (((174180.20077791667426936 171966.14649116666987538, "
                 "174415.60530965600628406 171940.9636807945498731, "
@@ -187,17 +176,23 @@ class TestGrb:
                 "174180.20077791667426936 171966.14649116666987538)))"
             )
         }
-        aligner2 = Aligner(crs="EPSG:31370")
-        aligner2.load_thematic_data(DictLoader(thematic_dict2))
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict2,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) > 0
+
+        # The newest intersecting VERSDATUM in grb_response4 is 2024-04-15.
+        def affected_ids(start, end):
+            return get_affected_ids_by_grb_change(
+                thematic_geometries=thematic_dict,
+                grb_type=GRBType.ADP,
+                date_start=start,
+                date_end=end,
+                one_by_one=True,
+                crs="EPSG:31370",
+            )
+
+        assert affected_ids(date(2024, 1, 1), date(2024, 12, 31)) == ["theme_id_2"]
+        version_date = date(2024, 4, 15)
+        assert affected_ids(version_date, version_date) == ["theme_id_2"]
+        assert affected_ids(date(2024, 5, 1), date(2024, 12, 31)) == []
+        assert affected_ids(date(2024, 1, 1), date(2024, 3, 31)) == []
 
     def test_get_geoms_affected_by_grb_change_bulk(self, callback_grb_response):
         thematic_dict = {
