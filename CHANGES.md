@@ -1026,6 +1026,12 @@ Identical results unless stated (A/B tested).
   `tests/test_use_case_examples.py`); live variants with the French cadastre
   WFS, PDOK (BRK, OGC API) and OpenStreetMap are shown but not executed.
   Linked from the navigation, the home page, `how-to.qmd` and `llms.txt`.
+- `tests/test_geometry_utils.py` cleaned up ([#429](https://github.com/OnroerendErfgoed/brdr/issues/429)):
+  the four GEOSException tests carried the same ~3.7k lines of pasted WKT and
+  checked only `is_valid`; they now patch the shapely operation to fail once on
+  small squares (independent of the GEOS version) and assert the area. Weak or
+  vertex-order-dependent assertions (buffers, partitions, longest linestring)
+  were replaced by shape-based ones; test-only change.
 - "How to write a good brdr test" guidelines in `CLAUDE.md`
   ([#433](https://github.com/OnroerendErfgoed/brdr/issues/433)), based on the
   test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):

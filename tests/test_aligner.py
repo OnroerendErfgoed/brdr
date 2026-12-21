@@ -15,7 +15,6 @@ from brdr.constants import AREA_ATTRIBUTE
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import AlignerResultType, ProcessRemark
 from brdr.enums import OpenDomainStrategy
-from brdr.geometry_utils import _grid_bounds
 from brdr.geometry_utils import buffer_neg_pos
 from brdr.geometry_utils import geom_from_wkt
 from brdr.geometry_utils import geometric_equality
@@ -32,34 +31,13 @@ class TestAligner(unittest.TestCase):
     def test_buffer_neg_pos(self):
         # Check if the result of the _buffer_neg_pos gives an equal geometry
         out = buffer_neg_pos(self.sample_geom, 3)
-        self.assertEqual(self.sample_geom, out)
+        # compare the shape: GEOS may change ring start / vertex order
+        self.assertTrue(self.sample_geom.equals(out))
 
     def setUp(self):
         # Create a sample geometry for testing
         self.sample_aligner = Aligner(crs="EPSG:31370")
         self.sample_geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
-
-    def test_grid_bounds_1(self):
-        # Test _grid_bounds function
-        delta = 1.0
-        grid_partitions = _grid_bounds(self.sample_geom, delta)
-
-        # Check if the result is a list of Polygon objects
-        self.assertIsInstance(grid_partitions, list)
-        for partition in grid_partitions:
-            self.assertIsInstance(partition, Polygon)
-
-        # Add more specific tests based on your requirements
-
-    def test_grid_bounds_2(self):
-        # Test _grid_bounds function
-        delta = 2.0
-        grid_partitions = _grid_bounds(self.sample_geom, delta)
-
-        # Check if the result is a list of Polygon objects
-        self.assertIsInstance(grid_partitions, list)
-        for partition in grid_partitions:
-            self.assertIsInstance(partition, Polygon)
 
     def test_export_results(self):
         config = ProcessorConfig()
