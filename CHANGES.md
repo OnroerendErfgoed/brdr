@@ -827,6 +827,18 @@ Identical results unless stated (A/B tested).
   result. Results that had a directed path are unchanged. On the 1.2 km
   benchmark line of #275 (dense 10 m parcel grid), DirectedNetwork at a
   relevant distance of 2 and 5 m now gives the same line as Network.
+- Network processor (undirected graph): a line no longer gets an empty result
+  (`INVALID_EMPTY_RETURNED`) when no path is found
+  ([#419](https://github.com/OnroerendErfgoed/brdr/issues/419)). As for the
+  DirectedNetwork processor ([#404]), the original line is returned with the
+  new remark `ProcessRemark.NO_NETWORK_PATH_ORIGINAL_RETURNED`. (Bridging the
+  reference gaps as in #404 does not apply: the undirected graph already holds
+  the parts of the line outside the reference.) The reproduction of the issue
+  found no path only at a relevant distance of exactly 2.0, where a reference
+  corner lies on the buffer boundary and leaves an isolated end node; that
+  node selection is not changed here. Through the Topology processor this
+  also reduces gaps next to arcs that could not be aligned. Results that had
+  a path are unchanged.
 - GRB false-positive analysis (`brdr.be.grb.analysis`,
   `get_false_positive_grb_parcels_dataframe` with `conn_str`): the PostGIS
   query no longer inserts the search geometry and SRID into the SQL text;

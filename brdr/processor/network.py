@@ -402,14 +402,17 @@ class NetworkGeometryProcessor(BaseProcessor):
                 relevant_distance=relevant_distance,
                 correction_distance=correction_distance,
             )
-            if geom_processed is None and self.config.network_use_directed_graph:
-                # No directed route, not even along the line (#404): return
-                # the line unchanged instead of dropping it.
-                self.logger.feedback_warning(
+            if geom_processed is None:
+                # No route, not even along the line (#404, #419): return the
+                # line unchanged instead of dropping it.
+                no_path_remark = (
                     ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED
+                    if self.config.network_use_directed_graph
+                    else ProcessRemark.NO_NETWORK_PATH_ORIGINAL_RETURNED
                 )
+                self.logger.feedback_warning(no_path_remark)
                 if remarks is not None:
-                    remarks.append(ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED)
+                    remarks.append(no_path_remark)
                 geom_processed = geom_to_process
             if (
                 close_output
