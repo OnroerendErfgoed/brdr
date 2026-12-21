@@ -1066,6 +1066,14 @@ Identical results unless stated (A/B tested).
   mutate shared mocks, no `date.today()` against recorded data, explicit
   markers, tests that can fail. There is no contributing page or PR template
   yet, so the guidelines live in `CLAUDE.md` only.
+- Golden values replaced by properties ([#427](https://github.com/OnroerendErfgoed/brdr/issues/427)):
+  tests no longer pin numbers produced by today's algorithm: the evaluate tests
+  search the predictions by evaluation label instead of the key `3.5`, the
+  result-dict size (`== 9`) became a required-keys check plus a valid,
+  non-empty result, the remark and spur-search tests assert membership and
+  bounds instead of exact lists and counts, and the "unconnected distance"
+  test checks behaviour (near components connect, far ones do not) instead of
+  the constant 50. Test-only change.
 - Small test clean-ups ([#432](https://github.com/OnroerendErfgoed/brdr/issues/432)),
   from the test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):
   the GRB date/border/bulk tests assert the exact version date, the

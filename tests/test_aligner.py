@@ -267,9 +267,21 @@ class TestAligner(unittest.TestCase):
             aligner_result = self.sample_aligner.process(
                 relevant_distances=[relevant_distance],
             )
-            self.assertEqual(
-                len(aligner_result.results["theme_id_1"][relevant_distance]), 9
-            )
+            result = aligner_result.results["theme_id_1"][relevant_distance]
+            # Regression #57: every open-domain strategy must produce a result.
+            # Assert the keys a consumer needs, not the size of the dict: new
+            # (legitimate) output fields must not break this test.
+            assert {
+                "result",
+                "result_diff",
+                "result_diff_plus",
+                "result_diff_min",
+                "properties",
+                "metadata",
+                "observations",
+            } <= set(result), od_strategy
+            assert result["result"].is_valid, od_strategy
+            assert not result["result"].is_empty, od_strategy
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_process_interior_ring(self):
@@ -462,9 +474,17 @@ class TestAligner(unittest.TestCase):
         rd = 2
         aligner_result = self.sample_aligner.process([rd])
         process_results = aligner_result.get_results(aligner=self.sample_aligner)
-        assert process_results["theme_id_1"][rd]["properties"][REMARK_FIELD_NAME] == [
+        # Regression #107: the input is a MultiPolygon, the result a Polygon, and
+        # that change in the number of geometries must be remarked. Other
+        # (legitimate) remarks may be added, so test membership, not the list.
+        result = process_results["theme_id_1"][rd]["result"]
+        assert len(getattr(shape, "geoms", [shape])) != len(
+            getattr(result, "geoms", [result])
+        )
+        assert (
             ProcessRemark.CHANGED_AMOUNT_GEOMETRIES
-        ]
+            in process_results["theme_id_1"][rd]["properties"][REMARK_FIELD_NAME]
+        )
 
     def test_fully_aligned_geojson_output(self):
         aligned_shape = from_wkt(

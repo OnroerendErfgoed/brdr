@@ -6,6 +6,7 @@ import numpy as np
 from shapely import GeometryCollection, Polygon
 from shapely import from_wkt
 from shapely.geometry import LineString
+from shapely.geometry import MultiLineString
 from shapely.geometry import Point
 
 from brdr.aligner import Aligner
@@ -571,9 +572,15 @@ class TestProcessor(unittest.TestCase):
                 line, graph, relevant_distance=relevant_distance
             )
 
+        # The pathfinder is used for the anchor segments (a4b93b2). How many
+        # routing calls that takes is an implementation detail; the result must
+        # still cover the reference line and keep the endpoints of the input.
+        assert mocked.call_count >= 1
         assert result is not None
         assert result.geom_type == "LineString"
-        assert mocked.call_count == 2
+        assert result.hausdorff_distance(line) <= 1e-6
+        assert result.coords[0] == line.coords[0]
+        assert result.coords[-1] == line.coords[-1]
 
     def test_anchorprocessor_anchor_guides_route_through_middle_corridor(self):
         processor = AnchorGeometryProcessor(config=ProcessorConfig())
@@ -768,38 +775,39 @@ class TestProcessor(unittest.TestCase):
         assert seen_ids
         assert {"near", "far"} in seen_ids
 
-    def test_build_custom_network_unconnected_distance_scales_with_relevant_distance(
-        self,
-    ):
+    def test_build_custom_network_connects_nearby_components_only(self):
+        """Dead-end components that are close get connected, far ones do not.
+
+        Replaces a test that pinned the constant ``max_spatial_dist == 50`` (the
+        old name claimed it scales with ``relevant_distance``; it does not).
+        With a small relevant_distance the earlier connectors (2x and 5x rd)
+        stay out of reach, so only ``connect_unconnected_greedy`` can bridge the
+        gap. The distances are far from any limit, so the constant can be tuned.
+        """
+        import networkx as nx
+
         from brdr.graph_utils import build_custom_network
 
-        input_geometry = LineString([(0, 0), (10, 0)])
-        theme_multiline = LineString([(0, 0), (10, 0)])
-        reference = LineString([(0, 0), (10, 0)])
-        reference_intersection = LineString([(0, 0), (10, 0)])
-
-        max_seen = {"value": None}
-
-        def _capture_connect_unconnected_greedy(
-            G, max_spatial_dist=50, detour_ratio=3.0
-        ):
-            max_seen["value"] = max_spatial_dist
-            return G
-
-        with patch(
-            "brdr.graph_utils.connect_unconnected_greedy",
-            side_effect=_capture_connect_unconnected_greedy,
-        ):
-            build_custom_network(
-                input_geometry=input_geometry,
-                theme_multiline=theme_multiline,
-                reference=reference,
-                reference_intersection=reference_intersection,
-                relevant_distance=2.0,
-                directed=False,
+        def components(gap):
+            reference = MultiLineString(
+                [
+                    LineString([(0, 0), (40, 0)]),
+                    LineString([(40, gap), (80, gap)]),
+                ]
             )
+            graph = build_custom_network(
+                input_geometry=LineString([(0, 0), (80, gap)]),
+                theme_multiline=LineString(),
+                reference=reference,
+                reference_intersection=reference,
+                relevant_distance=1.0,
+                directed=False,
+                backend="networkx",
+            )
+            return nx.number_connected_components(graph)
 
-        assert max_seen["value"] == 50
+        assert components(30) == 1
+        assert components(80) == 2
 
     def test_find_best_circle_path_single_polygon_low_overlap_returns_original_ring(
         self,
