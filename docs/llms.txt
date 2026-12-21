@@ -1,0 +1,44 @@
+# brdr
+
+> brdr is a Python library (>= 3.11, `pip install brdr`) that aligns thematic geometries (polygons, lines, points) to a trusted reference layer, such as the Flemish GRB, Belgian or Dutch cadastral parcels, OpenStreetMap or any GeoJSON/WFS/OGC API Features layer. Boundaries are snapped to the reference within a `relevant_distance` (meters); `predict`/`evaluate` sweep a range of distances and return the stable candidate results, so you do not have to guess the distance. It also ships a CLI (`brdr[cli]`) and an MCP server (`brdr[mcp]`).
+
+Key facts for writing code with brdr:
+
+- Main entry point: `brdr.aligner.Aligner(crs=...)`. Load thematic data first (`aligner.load_thematic_data(loader)`), then reference data (`aligner.load_reference_data(loader)`), then call `process(relevant_distances=[...])`, `predict(...)` or `evaluate(...)`. Each returns an `AlignerResult`; export it with `to_gdf(aligner, ...)`, `to_geojson(aligner, ...)`, `to_geojson_file(aligner, path)`, `to_gpkg(...)`, `to_parquet(...)` or `export(...)` (the aligner is passed as first argument).
+- All data must be in one projected CRS with meter units, passed explicitly as `Aligner(crs=...)` (e.g. `"EPSG:31370"` or `"EPSG:3812"` in Belgium, `"EPSG:28992"` in the Netherlands). brdr does not reproject.
+- Every feature needs a unique id. Loaders: `DictLoader`, `GeoDataFrameLoader`, `GeoJsonLoader`, `GeoJsonFileLoader`, `GeoJsonUrlLoader`, `WFSReferenceLoader`, `OGCFeatureAPIReferenceLoader`, and ready-made reference loaders for GRB (`brdr.be.grb`), the Belgian cadastre (`brdr.be`), the Dutch BRK (`brdr.nl`) and OpenStreetMap (`brdr.osm`).
+- Results include the aligned geometry plus the parts added and removed (`result_diff_plus`, `result_diff_min`), optional metadata, and (for `evaluate`) an evaluation label per feature.
+
+## Guides
+
+- [Getting started](https://onroerenderfgoed.github.io/brdr/getting-started.html): a complete first alignment, copy-paste ready
+- [Data in & out](https://onroerenderfgoed.github.io/brdr/data-guide.html): CRS rules, ids, choosing a loader, what comes out
+- [How-to recipes](https://onroerenderfgoed.github.io/brdr/how-to.html): align two layers, discover relevant distances, limit to one area, common first-run problems
+- [Predict & evaluate](https://onroerenderfgoed.github.io/brdr/prediction-and-evaluation.html): find stable alignments instead of picking a relevant distance
+- [Processor guide](https://onroerenderfgoed.github.io/brdr/processor-selection.html): which processor (algorithm) to use for which data
+- [Parameter guide](https://onroerenderfgoed.github.io/brdr/parameter-cookbook.html): `ProcessorConfig` / `AlignerConfig` parameters and recommended values
+- [Export guide](https://onroerenderfgoed.github.io/brdr/export-guide.html): the unified export API (GeoDataFrame, GeoJSON, GeoPackage, GeoParquet)
+- [Observations & metadata](https://onroerenderfgoed.github.io/brdr/metadata-guide.html): the metadata brdr attaches to results
+- [Q & A](https://onroerenderfgoed.github.io/brdr/qa.html): frequently asked questions
+
+## Command line and MCP server
+
+- [Command-line interface](https://onroerenderfgoed.github.io/brdr/cli.html): `brdr align`, `predict`, `evaluate`, `actualize-grb`, `sources`, `config` (install with `pip install brdr[cli]`)
+- [MCP server](https://onroerenderfgoed.github.io/brdr/mcp.html): `brdr-mcp`, tools for MCP clients such as Claude Code and Claude Desktop, with client configurations (install with `pip install brdr[mcp]`)
+
+## API reference
+
+- [API reference index](https://onroerenderfgoed.github.io/brdr/reference/index.html): all documented classes and functions
+- [Aligner](https://onroerenderfgoed.github.io/brdr/reference/Aligner.html): the main class (`process`, `predict`, `evaluate`)
+- [AlignerResult](https://onroerenderfgoed.github.io/brdr/reference/AlignerResult.html): results and their export methods
+- [ProcessorConfig](https://onroerenderfgoed.github.io/brdr/reference/ProcessorConfig.html) and [AlignerConfig](https://onroerenderfgoed.github.io/brdr/reference/AlignerConfig.html): configuration dataclasses
+- [DictLoader](https://onroerenderfgoed.github.io/brdr/reference/DictLoader.html), [GeoDataFrameLoader](https://onroerenderfgoed.github.io/brdr/reference/GeoDataFrameLoader.html), [GeoJsonFileLoader](https://onroerenderfgoed.github.io/brdr/reference/GeoJsonFileLoader.html), [WFSReferenceLoader](https://onroerenderfgoed.github.io/brdr/reference/WFSReferenceLoader.html): generic loaders
+- [GRBActualLoader](https://onroerenderfgoed.github.io/brdr/reference/loader.GRBActualLoader.html), [BeCadastralParcelLoader](https://onroerenderfgoed.github.io/brdr/reference/be.BeCadastralParcelLoader.html), [BRKLoader](https://onroerenderfgoed.github.io/brdr/reference/loader.BRKLoader.html), [OSMLoader](https://onroerenderfgoed.github.io/brdr/reference/loader.OSMLoader.html): reference loaders for GRB, Belgian cadastre, Dutch BRK and OSM
+- [Evaluation](https://onroerenderfgoed.github.io/brdr/reference/Evaluation.html) and [ProcessRemark](https://onroerenderfgoed.github.io/brdr/reference/ProcessRemark.html): labels and remarks found in results
+- [run_alignment](https://onroerenderfgoed.github.io/brdr/reference/ops.run_alignment.html), [run_prediction](https://onroerenderfgoed.github.io/brdr/reference/ops.run_prediction.html), [run_evaluation](https://onroerenderfgoed.github.io/brdr/reference/ops.run_evaluation.html): the high-level operations behind the CLI and MCP server
+
+## Optional
+
+- [Examples](https://onroerenderfgoed.github.io/brdr/examples.html): runnable example notebooks
+- [Source code](https://github.com/OnroerendErfgoed/brdr): GitHub repository, issues and changelog
+- [QGIS plugin brdrQ](https://github.com/OnroerendErfgoed/brdrQ): a user interface for brdr inside QGIS
