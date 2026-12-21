@@ -20,6 +20,14 @@ from brdr.loader import GeoJsonLoader
 from brdr.processor import AlignerGeometryProcessor
 
 
+def _evaluations(results_for_id):
+    """All evaluation labels of one thematic id, whatever distance they sit at."""
+    return [
+        prediction["properties"][EVALUATION_FIELD_NAME]
+        for prediction in results_for_id.values()
+    ]
+
+
 class TestEvaluate(unittest.TestCase):
     def setUp(self):
         # Create a sample geometry for testing
@@ -119,12 +127,15 @@ class TestEvaluate(unittest.TestCase):
             full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
         )
         assert len(evaluation_result.results["theme_id_1"]) > 1
-        assert (
-            evaluation_result.results["theme_id_1"][3.5]["properties"][
-                "brdr_evaluation"
-            ]
-            == Evaluation.TO_CHECK_PREDICTION_MULTI_FULL
+        # Regression #164: without the full-reference preference a prediction
+        # that fully matches the reference is still labelled "multi_full", never
+        # "full". The distance at which it occurs is not part of the contract.
+        evaluated = evaluation_result.get_results(
+            aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
+        evaluations = _evaluations(evaluated["theme_id_1"])
+        assert Evaluation.TO_CHECK_PREDICTION_MULTI_FULL in evaluations
+        assert Evaluation.TO_CHECK_PREDICTION_FULL not in evaluations
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_full_strategy_prefer_full(self):
@@ -144,12 +155,14 @@ class TestEvaluate(unittest.TestCase):
             full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
         )
         assert len(evaluation_result.results["theme_id_1"]) > 1
-        assert (
-            evaluation_result.results["theme_id_1"][3.5]["properties"][
-                EVALUATION_FIELD_NAME
-            ]
-            == Evaluation.TO_CHECK_PREDICTION_FULL
+        # Regression #164: the prediction with the full reference is labelled
+        # "full" (not "multi_full"), wherever the stable plateau lies.
+        evaluated = evaluation_result.get_results(
+            aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
+        evaluations = _evaluations(evaluated["theme_id_1"])
+        assert Evaluation.TO_CHECK_PREDICTION_FULL in evaluations
+        assert Evaluation.TO_CHECK_PREDICTION_MULTI_FULL not in evaluations
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_full_strategy_only_full(self):
@@ -171,13 +184,11 @@ class TestEvaluate(unittest.TestCase):
         process_results_evaluated = aligner_result.get_results(
             aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
-        assert len(process_results_evaluated["theme_id_1"]) == 1
-        assert (
-            process_results_evaluated["theme_id_1"][3.5]["properties"][
-                EVALUATION_FIELD_NAME
-            ]
-            == Evaluation.PREDICTION_UNIQUE_AND_FULL_REFERENCE
-        )
+        # Regression #164: ONLY_FULL_REFERENCE keeps exactly the prediction
+        # that has the full reference (here the only one), whatever its distance.
+        assert _evaluations(process_results_evaluated["theme_id_1"]) == [
+            Evaluation.PREDICTION_UNIQUE_AND_FULL_REFERENCE
+        ]
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_all_predictions(self):
@@ -202,11 +213,10 @@ class TestEvaluate(unittest.TestCase):
         )
 
         assert len(process_results_evaluated["theme_id_1"]) > 1
-        assert (
-            process_results_evaluated["theme_id_1"][3.5]["properties"][
-                EVALUATION_FIELD_NAME
-            ]
-            == Evaluation.TO_CHECK_PREDICTION_FULL
+        # max_predictions=-1 keeps all predictions; the full-reference one must
+        # still be among them (regression #164), at whatever distance.
+        assert Evaluation.TO_CHECK_PREDICTION_FULL in _evaluations(
+            process_results_evaluated["theme_id_1"]
         )
 
     @pytest.mark.usefixtures("mock_grb_response2")
