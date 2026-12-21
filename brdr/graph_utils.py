@@ -10,6 +10,7 @@ from shapely import get_parts
 from shapely import crosses as shapely_crosses
 from shapely import distance as shapely_distance
 from shapely import dwithin as shapely_dwithin
+from shapely import line_locate_point as shapely_line_locate_point
 from shapely import shortest_line as shapely_shortest_line
 from shapely import get_point as shapely_get_point
 from shapely import multipoints as shapely_multipoints
@@ -243,15 +244,63 @@ def _apply_directed_connector_penalty(G, penalty_factor):
                 continue
 
 
+# Edges along the thematic line itself (the parts farther than the relevant
+# distance from the reference), as opposed to reference and connector edges.
+_THEME_EDGE_TAGS = frozenset({"theme_lines", "connection_pseudo_theme_vertex_removed"})
+
+
 def _strip_theme_edges_for_directed_routing(G):
     if not _is_directed_graph(G):
         return G
-    removable_tags = {"theme_lines", "connection_pseudo_theme_vertex_removed"}
     edges_to_remove = [
-        (u, v) for u, v, d in G.edges(data=True) if d.get("tag") in removable_tags
+        (u, v) for u, v, d in G.edges(data=True) if d.get("tag") in _THEME_EDGE_TAGS
     ]
     if edges_to_remove:
         G.remove_edges_from(edges_to_remove)
+    return G
+
+
+def _orient_theme_edges_along_line(G, line, tolerance=0.01):
+    """
+    Keep the theme edges of a directed graph only to bridge gaps along ``line``.
+
+    A theme edge is added in both directions; this removes the direction that
+    goes back along ``line`` (the end node lies before the start node on
+    ``line``), so a directed route can bridge a gap in the reference network
+    along the thematic line, but never backwards. Edges whose nodes project
+    onto the same point of ``line`` keep both directions. Theme edges whose
+    midpoint lies within ``tolerance`` of a reference edge are removed: they
+    would let a route travel that reference line against its oneway
+    direction.
+    """
+    if not _is_directed_graph(G):
+        return G
+    edges = []
+    reference_geoms = []
+    for u, v, d in G.edges(data=True):
+        tag = d.get("tag")
+        if tag in _THEME_EDGE_TAGS:
+            edges.append((u, v))
+        elif tag == "ref_lines":
+            reference_geoms.append(d.get("geometry") or LineString([u, v]))
+    if not edges:
+        return G
+    starts = np.asarray([u for u, _ in edges], dtype=float)
+    ends = np.asarray([v for _, v in edges], dtype=float)
+    start_positions = shapely_line_locate_point(line, shapely_points(starts))
+    end_positions = shapely_line_locate_point(line, shapely_points(ends))
+    remove = end_positions < start_positions
+    if reference_geoms:
+        tree = STRtree(reference_geoms)
+        midpoint_idx, _ = tree.query(
+            shapely_points((starts + ends) / 2.0),
+            predicate="dwithin",
+            distance=tolerance,
+        )
+        remove[midpoint_idx] = True
+    to_remove = [edge for edge, r in zip(edges, remove) if r]
+    if to_remove:
+        G.remove_edges_from(to_remove)
     return G
 
 
@@ -1133,7 +1182,23 @@ def build_custom_network(
     allow_connector_edges_when_directed=True,
     directed_connector_penalty_factor=10.0,
     backend=DEFAULT_BACKEND,
+    keep_theme_edges_when_directed=False,
 ):
+    """
+    The routing graph of a thematic line over the reference near it.
+
+    The graph holds the reference lines within ``relevant_distance`` of
+    ``input_geometry``, the parts of ``input_geometry`` farther than that
+    from the reference (``theme_multiline``, the "theme edges") and the
+    connector edges between them.
+
+    In ``directed`` mode the reference edges follow their oneway direction
+    and the theme edges are removed, so a route only uses the reference
+    network. With ``keep_theme_edges_when_directed`` the theme edges stay,
+    in the direction of ``input_geometry`` only (see
+    `_orient_theme_edges_along_line`): a route can then cross the gaps in the
+    reference network along the line, as in undirected mode.
+    """
     G = new_graph(directed=directed, backend=backend)
     ref_direction_index = None
     if directed:
@@ -1216,7 +1281,10 @@ def build_custom_network(
         )
     remove_pseudonodes(G, tag="pseudo_theme_vertex", target_degrees=[1, 2])
     if directed:
-        G = _strip_theme_edges_for_directed_routing(G)
+        if keep_theme_edges_when_directed:
+            G = _orient_theme_edges_along_line(G, input_geometry, snap_dist)
+        else:
+            G = _strip_theme_edges_for_directed_routing(G)
     G = reconstruct_graph_for_intersections(G)
     _apply_directed_connector_penalty(
         G, directed_connector_penalty_factor if directed else 1.0

@@ -144,6 +144,9 @@ class ProcessRemark(str, Enum):
         Multiple predictions prevented single choice; original returned.
     NOT_EVALUATED_ORIGINAL_RETURNED : str
         Evaluation not possible; original returned.
+    NO_DIRECTED_PATH_ORIGINAL_RETURNED : str
+        DirectedNetwork: no directed path through the network between the
+        start and end of a line; original line returned.
     """
 
     RESULT_UNCHANGED = "resulting geometry equal to original geometry"
@@ -154,6 +157,9 @@ class ProcessRemark(str, Enum):
     )
     MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED = "MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED"
     NOT_EVALUATED_ORIGINAL_RETURNED = "NOT_EVALUATED_ORIGINAL_RETURNED"
+    NO_DIRECTED_PATH_ORIGINAL_RETURNED = (
+        "no directed path in the network: original geometry returned"
+    )
 
 
 class Evaluation(str, Enum):

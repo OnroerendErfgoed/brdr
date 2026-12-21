@@ -771,6 +771,21 @@ Identical results unless stated (A/B tested).
   serial results of 0.19 (GEOS no longer rounds overlay results to the
   grid), but threaded and serial results are now identical. Input with
   floating precision (GeoJSON, WFS, GeoPackage, ...) is unchanged.
+- DirectedNetwork processor: an open line no longer gets an empty result
+  when the reference has a gap along it
+  ([#404](https://github.com/OnroerendErfgoed/brdr/issues/404)). In directed
+  mode the routing graph holds only reference and connector edges; the parts
+  of the line farther than the relevant distance from the reference (which
+  the undirected Network processor routes along) were removed, so where the
+  line leaves the reference there was no directed path at all. When no
+  directed path exists, the search is now repeated with those parts of the
+  line added, in the direction of the line only and not on top of a
+  reference line (so oneway restrictions still hold). If there is still no
+  path, the original line is returned with the new remark
+  `ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED`, instead of an empty
+  result. Results that had a directed path are unchanged. On the 1.2 km
+  benchmark line of #275 (dense 10 m parcel grid), DirectedNetwork at a
+  relevant distance of 2 and 5 m now gives the same line as Network.
 
 ### Structure and API
 
