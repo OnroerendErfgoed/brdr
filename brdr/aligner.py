@@ -45,6 +45,7 @@ from brdr.geometry_utils import to_crs
 from brdr.loader import Loader
 from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
+from brdr.logger import feedback_scope
 from brdr.logger import mark_worker_thread
 from brdr.metadata import (
     get_metadata_observations_from_process_result as _get_metadata_observations_core,
@@ -336,6 +337,10 @@ class Aligner:
         The method automatically synchronizes the CRS of the loaded data with
         the `self.crs` attribute of the Aligner instance.
 
+        Warnings of the load (e.g. Z/M values dropped, geometries repaired)
+        go to the Aligner's feedback object when it has one, like the
+        Aligner's other messages; otherwise to the "BRDR" logger.
+
         Examples
         --------
         >>> from brdr.loader import GeoJsonFileLoader
@@ -344,7 +349,8 @@ class Aligner:
         """
 
         self._check_loader_crs(loader)
-        self.thematic_data = loader.load_data()
+        with feedback_scope(self.logger):
+            self.thematic_data = loader.load_data()
         self.thematic_data.crs = self.crs
         self.thematic_data.is_reference = False
 
@@ -368,6 +374,9 @@ class Aligner:
         the internal alignment logic, as it distinguishes the 'anchor' geometries
         from the thematic geometries that need to be shifted.
 
+        Warnings of the load go to the Aligner's feedback object when it has
+        one (see `load_thematic_data`).
+
         Examples
         --------
         >>> from brdr.be.grb.loader import GRBActualLoader
@@ -379,7 +388,8 @@ class Aligner:
         """
 
         self._check_loader_crs(loader)
-        self.reference_data = loader.load_data()
+        with feedback_scope(self.logger):
+            self.reference_data = loader.load_data()
         self.reference_data.crs = self.crs
         self.reference_data.is_reference = True
 

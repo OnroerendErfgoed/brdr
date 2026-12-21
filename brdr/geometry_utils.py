@@ -1,4 +1,8 @@
+import contextlib
+import contextvars
+import functools
 import json
+import logging
 import os
 import tempfile
 import weakref
@@ -52,6 +56,7 @@ from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.logger import LOGGER
+from brdr.logger import report
 
 log = get_logger(__name__)
 
@@ -248,6 +253,103 @@ def _has_z_or_m(geometry):
     return np.logical_or(shapely.has_z(geometry), shapely.has_m(geometry))
 
 
+def _warn_zm_dropped(has_z, has_m, *, context: str) -> bool:
+    """
+    Logs one warning when any geometry has Z and/or M values, which brdr drops.
+
+    Parameters
+    ----------
+    has_z, has_m : numpy.ndarray of bool
+        Per geometry: whether it has Z values, M values.
+    context : str
+        The operation that drops them, e.g. ``"loading"``.
+
+    Returns
+    -------
+    bool
+        Whether any geometry had Z or M values (and a warning was logged).
+    """
+    n_z, n_m = int(np.count_nonzero(has_z)), int(np.count_nonzero(has_m))
+    if not (n_z or n_m):
+        return False
+    dropped = " and ".join(name for name, n in (("Z", n_z), ("M", n_m)) if n)
+    report(
+        LOGGER,
+        logging.WARNING,
+        "%s values dropped during %s: brdr works in 2D and its output is "
+        "always 2D (%d of %d geometries had Z values, %d had M values).",
+        dropped,
+        context,
+        n_z,
+        len(has_z),
+        n_m,
+    )
+    return True
+
+
+# True while an export function runs: the export functions call each other
+# (e.g. ``to_gpkg`` -> ``to_gdf``), and only the outermost one checks for Z/M
+# values, so that one export logs at most one warning.
+_export_running = contextvars.ContextVar("brdr_export_running", default=False)
+
+
+@contextlib.contextmanager
+def _outermost_export():
+    """Yields True for the outermost export call, False for nested ones."""
+    if _export_running.get():
+        yield False
+        return
+    token = _export_running.set(True)
+    try:
+        yield True
+    finally:
+        _export_running.reset(token)
+
+
+def _check_export_zm(geometries_of, args, kwargs, context):
+    try:
+        geometries = list(geometries_of(*args, **kwargs))
+        array = np.empty(len(geometries), dtype=object)
+        array[:] = geometries
+        has_z, has_m = shapely.has_z(array), shapely.has_m(array)
+    except (TypeError, ValueError, AttributeError, GEOSException):
+        # Input the export itself reports on (or rejects): no Z/M check.
+        return
+    _warn_zm_dropped(has_z, has_m, context=context)
+
+
+def _warns_zm_dropped(context: str, geometries_of):
+    """
+    Decorator for an export function: logs one warning per export when the
+    geometries it exports have Z and/or M values, which the export drops
+    (brdr writes 2D geometries).
+
+    Geometries that went through a brdr loader are 2D already; this catches
+    those built or changed by hand. Nested export calls (an export function
+    that calls another one) log no second warning.
+
+    Parameters
+    ----------
+    context : str
+        Name of the export in the message, e.g. ``"GeoPackage export"``.
+    geometries_of : callable
+        Called with the arguments of the decorated function; returns the
+        input geometries (an iterable, missing geometries allowed).
+    """
+
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            with _outermost_export() as outermost:
+                if outermost:
+                    _check_export_zm(geometries_of, args, kwargs, context)
+                return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 def normalize_geometry(
     geometry: BaseGeometry,
     *,
@@ -300,7 +402,9 @@ def normalize_geometry(
         )
 
     if input_was_invalid or discarded_types or repaired.geom_type != geometry.geom_type:
-        LOGGER.warning(
+        report(
+            LOGGER,
+            logging.WARNING,
             "Feature %r during %s: repaired %s to valid %s; "
             "discarded nonmatching component types: %s",
             feature_id,
@@ -401,18 +505,7 @@ def normalize_geometries(
     fast = np.isin(shapely.get_type_id(array), _SINGLE_FAMILY_TYPE_IDS)
     has_z = shapely.has_z(array)
     has_m = shapely.has_m(array)
-    n_z, n_m = int(np.count_nonzero(has_z)), int(np.count_nonzero(has_m))
-    if n_z or n_m:
-        dropped = " and ".join(name for name, n in (("Z", n_z), ("M", n_m)) if n)
-        LOGGER.warning(
-            "%s values dropped during %s: brdr works in 2D and its output is "
-            "always 2D (%d of %d geometries had Z values, %d had M values).",
-            dropped,
-            context,
-            n_z,
-            len(array),
-            n_m,
-        )
+    if _warn_zm_dropped(has_z, has_m, context=context):
         fast &= ~(has_z | has_m)
     fast[fast] = shapely.is_valid(array[fast])
     for geometry in array[fast]:
@@ -473,7 +566,9 @@ def drop_fixed_precision(geometries, *, context: str = "geometry processing"):
     for original, copy_ in zip(originals[fixed], copies):
         # same coordinates: same validity (the check is skipped when cached)
         _remember_validity(copy_, is_valid_cached(original))
-    LOGGER.info(
+    report(
+        LOGGER,
+        logging.INFO,
         "%d of %d geometries had a fixed precision model during %s; brdr uses "
         "them with floating precision (same coordinates), as GEOS cannot "
         "share fixed-precision geometries between threads.",
