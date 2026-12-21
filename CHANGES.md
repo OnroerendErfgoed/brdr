@@ -970,6 +970,17 @@ Identical results unless stated (A/B tested).
   `ProcessorConfig` and the parameter cookbook state which processors use
   which fields.
 
+- Pluggable scoring of the candidate paths of the Network, DirectedNetwork
+  and Anchor processors ([#335](https://github.com/OnroerendErfgoed/brdr/issues/335)):
+  new `ProcessorConfig.network_path_scoring` (default `"distance"`, the mean
+  vertex distance used by every earlier version, so results are unchanged)
+  and new module `brdr.path_scoring` with the strategies `"hausdorff"`,
+  `"frechet"` and the shape strategy `"turning_angle"` (mean heading
+  difference along the line), `register_path_scorer()` for own strategies and
+  `combine_scorers()` to weigh several. Geometry only, no attribute fields
+  needed. New argument `path_scoring` of
+  `brdr.graph_utils.find_best_path_in_network`.
+
 ### Docs and tooling
 
 - The test suite runs fully offline
@@ -1022,3 +1033,10 @@ Identical results unless stated (A/B tested).
   instead of only checking exit codes and types. JSON output is parsed instead of
   substring-matched, and the GRB-actualisation base result is shared in
   `tests/base_result_data.py`.
+- "How to write a good brdr test" guidelines in `CLAUDE.md`
+  ([#433](https://github.com/OnroerendErfgoed/brdr/issues/433)), based on the
+  test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):
+  assert geometric properties with tolerances, document golden values, never
+  mutate shared mocks, no `date.today()` against recorded data, explicit
+  markers, tests that can fail. There is no contributing page or PR template
+  yet, so the guidelines live in `CLAUDE.md` only.

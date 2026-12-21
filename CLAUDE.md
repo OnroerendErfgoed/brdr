@@ -86,6 +86,37 @@ at the worktree.
 - Add a regression test for every bug fix; for algorithm changes, show that
   existing results are unchanged (A/B) or explain the differences in the PR.
 
+### How to write a good brdr test
+
+Background and audit: [#412](https://github.com/OnroerendErfgoed/brdr/issues/412).
+Assert what must stay true, not what today's algorithm happens to output.
+
+- Assert geometric properties with tolerances: valid, non-empty, Hausdorff or
+  symmetric difference below x, no gaps/overlaps, inside a buffer.
+  Do: `assert result.is_valid and hausdorff(result, thematic) <= rd`.
+  Don't: `assert result.wkt == "POLYGON ((...))"`, vertex order, `area == 123.4`
+  or `len(results) == 9` (adding a result field would break it).
+- A golden value gets a comment saying where it comes from and which regression
+  it guards. Exact values are fine for constructed data (50 unit boxes: area 50).
+- Never mutate shared mock data (module-level responses in `tests/testdata/`):
+  `deepcopy` before you `pop`/`update`. A test must pass alone and in any order.
+- Mock HTTP per test and assert the request (URL, collection, filter) when the
+  parameter matters; a mock that ignores the URL proves nothing about it.
+  Thematic test data must overlap the mocked reference data, or the test aligns
+  against nothing.
+- No `date.today()` / `datetime.now()` against recorded data: use fixed dates.
+- A test must be able to fail. Don't: `assert True`, `is not None` on a value
+  that is always set, `isinstance`-only checks, print-only tests. Ask: would an
+  identity function or an empty result pass?
+- Don't pin internals: call counts of private helpers, private cache sizes,
+  constants that should scale with `relevant_distance`.
+- Markers (`native`, `network`, `slow`) say what a test does, not where its file
+  lives: put `@pytest.mark.<x>` on the test or class that needs it (after #425;
+  until then `tests/conftest.py` still adds some by file name). A mocked test is
+  not `network`. Unmarked tests run in the CI fast lane: keep them fast.
+- A test that exists because of a bug names the issue in its docstring:
+  `"""Regression #123: ..."""`.
+
 ## CHANGES.md
 
 - Oldest version first: new entries go at the **bottom** of the file.

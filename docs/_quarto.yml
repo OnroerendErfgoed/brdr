@@ -155,6 +155,14 @@ quartodoc:
       contents:
         - ProcessorConfig
         - AlignerConfig
+    - title: Path scoring
+      package: brdr.path_scoring
+      desc: Scoring strategies for the candidate paths of the network processors
+      contents:
+        - register_path_scorer
+        - combine_scorers
+        - available_path_scorers
+        - get_path_scorer
     - title: GRB (Flanders-specific)
       package: brdr.be.grb
       desc: GRB (Flanders-specific) classes, methods, enumerators,...
