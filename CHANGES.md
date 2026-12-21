@@ -749,6 +749,16 @@ Identical results unless stated (A/B tested).
   request (WFS: up to 4 attempts) before failing. ArcGIS error objects
   returned with HTTP 200 now also raise this error instead of being read as
   an empty page.
+- `TopologyProcessor`: when an arc has no usable aligned line (empty, or not
+  a line) and keeps its original geometry, the result now gets the new remark
+  `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED` (before: only a log
+  warning). Tests for an arc aligned to a MultiLineString (only the longest
+  line is used, neighbours stay gap/overlap-free), an overshooting shared arc
+  and junction nodes far from the reference junction; the last two are
+  known failures, tracked in
+  [#420](https://github.com/OnroerendErfgoed/brdr/issues/420) and
+  [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)
+  ([#204](https://github.com/OnroerendErfgoed/brdr/issues/204)).
 
 ### Fixes
 
