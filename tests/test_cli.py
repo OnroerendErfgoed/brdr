@@ -6,6 +6,12 @@ import pytest
 typer_testing = pytest.importorskip("typer.testing")
 
 from brdr.cli.app import app  # noqa: E402  (import after importorskip)
+from brdr.configs import ProcessorConfig  # noqa: E402
+from brdr.enums import FullReferenceStrategy  # noqa: E402
+from brdr.enums import ProcessorID  # noqa: E402
+from tests.base_result_data import ID_PROPERTY  # noqa: E402
+from tests.base_result_data import METADATA_FIELD  # noqa: E402
+from tests.base_result_data import write_base_result  # noqa: E402
 
 _ANSI_ESCAPE = re.compile(rb"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -64,6 +70,32 @@ REFERENCE_FC = {
 @pytest.fixture
 def runner():
     return CliRunner()
+
+
+def _summary(stdout):
+    """Parses the JSON summary the commands print after their "Wrote ..." lines."""
+    start = stdout.index("\n{") + 1 if "\n{" in stdout else 0
+    return json.loads(stdout[start:])
+
+
+@pytest.fixture
+def capture_ops(monkeypatch):
+    """Replaces an ops function used by the CLI with a recorder that calls
+    through, so a test can assert which arguments the command passed on."""
+    import brdr.cli.app as cli_app
+
+    def install(name):
+        calls = []
+        original = getattr(cli_app, name)
+
+        def wrapper(*args, **kwargs):
+            calls.append((args, kwargs))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(cli_app, name, wrapper)
+        return calls
+
+    return install
 
 
 @pytest.fixture
@@ -137,7 +169,9 @@ def test_align_command_writes_geojson_and_prints_summary(
     )
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "align_result.geojson").exists()
-    assert '"thematic_feature_count": 1' in result.stdout
+    summary = _summary(result.stdout)
+    assert summary["thematic_feature_count"] == 1
+    assert summary["relevant_distances"] == [0.1, 1.0]
 
 
 def test_align_command_unknown_reference_fails_cleanly(runner, thematic_path, tmp_path):
@@ -185,9 +219,12 @@ def test_evaluate_command_writes_geojson(
     assert (out_dir / "evaluate_result.geojson").exists()
 
 
-def test_evaluate_command_accepts_prediction_strategy(
-    runner, thematic_path, reference_path, tmp_path
+def test_evaluate_command_passes_prediction_strategy_to_ops(
+    runner, thematic_path, reference_path, tmp_path, capture_ops
 ):
+    # Catches: --prediction-strategy (and --full-reference-strategy) being
+    # dropped between the CLI and brdr.ops.run_evaluation.
+    calls = capture_ops("run_evaluation")
     out_dir = tmp_path / "out"
     result = runner.invoke(
         app,
@@ -203,17 +240,27 @@ def test_evaluate_command_accepts_prediction_strategy(
             "0,0.5,1",
             "--prediction-strategy",
             "best",
+            "--full-reference-strategy",
+            "prefer_full_reference",
             "--output",
             str(out_dir),
         ],
     )
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "evaluate_result.geojson").exists()
+    ((_, kwargs),) = calls
+    assert kwargs["max_predictions"] == 1
+    assert kwargs["multi_to_best_prediction"] is True
+    assert (
+        kwargs["full_reference_strategy"] == FullReferenceStrategy.PREFER_FULL_REFERENCE
+    )
 
 
-def test_align_command_accepts_processor_and_thematic_ids(
-    runner, thematic_path, reference_path, tmp_path
+def test_align_command_passes_processor_and_thematic_ids_to_ops(
+    runner, thematic_path, reference_path, tmp_path, capture_ops
 ):
+    # Catches: --processor / --thematic-ids not reaching brdr.ops.run_alignment.
+    calls = capture_ops("run_alignment")
     out_dir = tmp_path / "out"
     result = runner.invoke(
         app,
@@ -237,6 +284,9 @@ def test_align_command_accepts_processor_and_thematic_ids(
     )
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "align_result.geojson").exists()
+    ((_, kwargs),) = calls
+    assert kwargs["processor_id"] == ProcessorID.SNAP
+    assert kwargs["thematic_ids"] == ["t1"]
 
 
 def test_align_command_unknown_processor_fails_cleanly(
@@ -286,7 +336,7 @@ def test_predict_command_writes_geojson_and_prints_summary(
     )
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "predict_result.geojson").exists()
-    assert '"thematic_feature_count": 1' in result.stdout
+    assert _summary(result.stdout)["thematic_feature_count"] == 1
 
 
 def test_predict_command_default_distances(
@@ -314,50 +364,7 @@ def test_predict_command_default_distances(
 
 @pytest.mark.network
 def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_response):
-    base_result = {
-        "crs": {"properties": {"name": "EPSG:31370"}, "type": "name"},
-        "features": [
-            {
-                "geometry": {
-                    "coordinates": [
-                        [
-                            [138541.4173, 194007.7292],
-                            [138539.3263, 193994.1382],
-                            [138529.3663, 193995.5664],
-                            [138522.0997, 193996.6084],
-                            [138514.9844, 193997.6287],
-                            [138505.8261, 193996.615],
-                            [138498.8406, 193996.4314],
-                            [138492.9442, 193996.2895],
-                            [138491.2246, 193996.2481],
-                            [138491.4111, 194004.8147],
-                            [138514.3685, 194005.1297],
-                            [138520.2585, 194004.5753],
-                            [138520.3946, 194005.5833],
-                            [138520.5426, 194009.732],
-                            [138541.4173, 194007.7292],
-                        ]
-                    ],
-                    "type": "Polygon",
-                },
-                "properties": {
-                    "brdr_base_formula": (
-                        '{"alignment_date": "2024-09-19", "brdr_version": "0.2.1",'
-                        ' "reference_source": {"source": "Adpf", "version_date":'
-                        ' "2022-01-01"}, "full": true, "reference_features":'
-                        ' {"12034A0181/00K000": {"full": true, "area": 503.68,'
-                        ' "percentage": 100, "version_date": "2019-08-30"}},'
-                        ' "reference_od": null, "last_version_date": "2019-08-30"}'
-                    ),
-                    "theme_identifier": "206285",
-                },
-                "type": "Feature",
-            }
-        ],
-        "type": "FeatureCollection",
-    }
-    path = tmp_path / "base_result.geojson"
-    path.write_text(json.dumps(base_result), encoding="utf-8")
+    path = write_base_result(tmp_path)
 
     out_dir = tmp_path / "out"
     result = runner.invoke(
@@ -365,11 +372,11 @@ def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_res
         [
             "actualize-grb",
             "--thematic",
-            str(path),
+            path,
             "--id-property",
-            "theme_identifier",
+            ID_PROPERTY,
             "--metadata-field",
-            "brdr_base_formula",
+            METADATA_FIELD,
             "--crs",
             "EPSG:31370",
             "--output",
@@ -378,8 +385,9 @@ def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_res
     )
     assert result.exit_code == 0, result.stdout
     assert (out_dir / "actualize-grb_result.geojson").exists()
-    assert '"feature_count": 1' in result.stdout
-    assert '"input_count": 1' in result.stdout
+    summary = _summary(result.stdout)
+    assert summary["feature_count"] == 1
+    assert summary["input_count"] == 1
 
 
 def _base_args(thematic_path, reference_path, out_dir):
@@ -454,17 +462,30 @@ def test_align_command_config_yaml_and_typo(
 def test_align_command_attributes_and_metadata_flags(
     runner, thematic_path, reference_path, tmp_path
 ):
-    out = tmp_path / "out"
-    args = ["align", "--relevant-distances", "1", "--crs", "EPSG:31370"] + _base_args(
-        thematic_path, reference_path, out
-    )
-    result = runner.invoke(app, args + ["--metadata"])
-    assert result.exit_code == 0, result.output
-    props = json.loads((out / "align_result.geojson").read_text())["features"][0][
-        "properties"
-    ]
-    assert "brdr_metadata" in props
-    assert props["id"] == "t1"
+    # Catches: --metadata / --no-attributes having no effect on the output.
+    def first_properties(out, *flags):
+        args = [
+            "align",
+            "--relevant-distances",
+            "1",
+            "--crs",
+            "EPSG:31370",
+        ] + _base_args(thematic_path, reference_path, out)
+        result = runner.invoke(app, args + list(flags))
+        assert result.exit_code == 0, result.output
+        return json.loads((out / "align_result.geojson").read_text())["features"][0][
+            "properties"
+        ]
+
+    default = first_properties(tmp_path / "default")
+    assert default["id"] == "t1"
+    assert "brdr_metadata" not in default
+
+    with_metadata = first_properties(tmp_path / "metadata", "--metadata")
+    assert "brdr_metadata" in with_metadata
+
+    without_attributes = first_properties(tmp_path / "plain", "--no-attributes")
+    assert "id" not in without_attributes
 
 
 def test_align_command_gpkg_output(runner, thematic_path, reference_path, tmp_path):
@@ -482,7 +503,7 @@ def test_align_command_gpkg_output(runner, thematic_path, reference_path, tmp_pa
 def test_config_show_prints_enum_names(runner):
     result = runner.invoke(app, ["config", "show"])
     assert "OpenDomainStrategy." not in result.stdout
-    assert "'SNAP_ALL_SIDE'" in result.stdout
+    assert f"'{ProcessorConfig().od_strategy.name}'" in result.stdout
 
 
 def test_actualize_grb_passes_processor_and_config(runner, tmp_path, monkeypatch):

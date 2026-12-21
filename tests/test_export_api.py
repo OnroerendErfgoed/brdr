@@ -1,14 +1,13 @@
 import importlib.util
 import json
 import warnings
-from types import SimpleNamespace
 
 import pytest
 from shapely import from_wkt
+from shapely.geometry import shape
 
 from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.aligner import Aligner
-from brdr.aligner import AlignerResult
 from brdr.loader import DictLoader
 
 
@@ -52,31 +51,6 @@ def test_feature_collection_export_profiles_and_shortcuts(tmp_path):
     with out_geojson.open("r", encoding="utf-8") as fp:
         payload = json.load(fp)
     assert payload["type"] == "FeatureCollection"
-
-
-def test_aligner_result_export_shortcuts_smoke():
-    thematic = _build_feature_collection()
-    aligner_stub = SimpleNamespace(thematic_data=thematic, crs=thematic.crs)
-    process_results = {
-        "a": {
-            1.0: {
-                "result": thematic.features["a"].geometry,
-                "result_diff": thematic.features["a"].geometry,
-                "properties": {"score": 1.0},
-            }
-        }
-    }
-    result = AlignerResult(process_results=process_results)
-
-    gdf = result.to_gdf(aligner_stub, profile="minimal")
-    assert thematic.id_fieldname in gdf.columns
-    assert "result" in gdf.columns or "geometry" in gdf.columns
-
-    geojson_payload = result.to_geojson(aligner_stub, profile="minimal")
-    assert geojson_payload["type"] == "FeatureCollection"
-
-    exported = result.export(aligner_stub, format="gdf", profile="full")
-    assert thematic.id_fieldname in exported.columns
 
 
 # --------------------------------------------------------------------------
@@ -126,11 +100,16 @@ def test_to_geojson_geometry_selects_result_geometry(aligned, geometry):
 
     fc = result.to_geojson(aligner, geometry=geometry)
 
-    expected = result.results["t1"][1]
     assert fc["type"] == "FeatureCollection"
     assert len(fc["features"]) == 2
-    if not expected[geometry].is_empty:
-        assert fc["features"][0]["geometry"] is not None
+    # Catches: `geometry=` being ignored and the default geometry exported.
+    # Features come in relevant-distance order (1, 2).
+    for feature, distance in zip(fc["features"], (1, 2)):
+        expected = result.results["t1"][distance][geometry]
+        if expected.is_empty:
+            assert feature["geometry"] is None or shape(feature["geometry"]).is_empty
+        else:
+            assert shape(feature["geometry"]).equals(expected)
 
 
 def test_to_geojson_rejects_unknown_geometry(aligned):
