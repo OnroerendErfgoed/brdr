@@ -89,6 +89,9 @@ class ReferenceSourceInfo:
     description: str
     example: str
     requires_network: bool = False
+    # Set when the source's web service is known to be unreliable; shown by
+    # CLI `brdr sources` and MCP `list_reference_sources`.
+    availability_warning: Optional[str] = None
 
 
 # Registry of reference-source prefixes. Kept as a tuple (not a dict) so the
@@ -136,6 +139,12 @@ REFERENCE_SOURCES: Tuple[ReferenceSourceInfo, ...] = (
         ),
         example="be-cadastral",
         requires_network=True,
+        availability_warning=(
+            "The FOD Financiën service behind this source moved in 2026 and "
+            "has been intermittently unavailable since (brdr issue #372). "
+            "When it cannot be reached, loading fails with a "
+            "ReferenceServiceUnavailableError naming the endpoint."
+        ),
     ),
     ReferenceSourceInfo(
         prefix="nl-brk:",

@@ -719,6 +719,21 @@ Identical results unless stated (A/B tested).
   `DATE_FORMAT`) are unchanged. New helper `brdr.utils.common.local_timestamp()`
   ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)).
 
+- `BeCadastralParcelLoader` (`be-cadastral` in the CLI/MCP) uses the new
+  FOD Financiën host `eservices.minfin.fgov.be` (the old `ccff02` host only
+  redirects there) and reports an unavailable service clearly
+  ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)): it first
+  checks that the service answers (connect timeout 10 s, no retries) and
+  raises the new `brdr.utils.http.ReferenceServiceUnavailableError` (a
+  `ConnectionError`) whose message says the reference data could not be
+  loaded because the data source endpoint is unavailable, and names the
+  endpoint. Before, users got a bare `requests` error (`ConnectionError`,
+  `ReadTimeout`, `HTTPError` or a `JSONDecodeError` "Expecting value") that
+  did not name the source, and an unreachable service took 60 s or more per
+  request (WFS: up to 4 attempts) before failing. ArcGIS error objects
+  returned with HTTP 200 now also raise this error instead of being read as
+  an empty page.
+
 ### Fixes
 
 - `AlignerFeatureCollection.to_geojson_file()` and
@@ -859,6 +874,13 @@ Identical results unless stated (A/B tested).
   `feature_data.py`, `utils/features.py`, `geometry_utils.py` and the CLI.
   The private `brdr.geometry_utils._json_default` is removed
   ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)).
+
+- The cadastral endpoint is one constant, `BE_CADASTRAL_BASE_URL` in
+  `brdr.be.constants` (with the derived `BE_CADASTRAL_ARCGIS_LAYER_URL` and
+  `BE_CADASTRAL_WFS_URL`); new `brdr.be.be.check_be_cadastral_service`.
+  `ReferenceSourceInfo` has a new `availability_warning` field, set for
+  `be-cadastral` and shown by `brdr sources` and MCP `list_reference_sources`
+  ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)).
 
 ### Docs and tooling
 
