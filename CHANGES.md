@@ -749,6 +749,16 @@ Identical results unless stated (A/B tested).
   request (WFS: up to 4 attempts) before failing. ArcGIS error objects
   returned with HTTP 200 now also raise this error instead of being read as
   an empty page.
+- `TopologyProcessor`: when an arc has no usable aligned line (empty, or not
+  a line) and keeps its original geometry, the result now gets the new remark
+  `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED` (before: only a log
+  warning). Tests for an arc aligned to a MultiLineString (only the longest
+  line is used, neighbours stay gap/overlap-free), an overshooting shared arc
+  and junction nodes far from the reference junction; the last two are
+  known failures, tracked in
+  [#420](https://github.com/OnroerendErfgoed/brdr/issues/420) and
+  [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)
+  ([#204](https://github.com/OnroerendErfgoed/brdr/issues/204)).
 
 ### Fixes
 
@@ -938,6 +948,10 @@ Identical results unless stated (A/B tested).
   copy-paste MCP client configurations (Claude Code, Claude Desktop, other
   stdio clients) plus `uvx`/`pipx run` options to run `brdr-mcp` without a
   project virtualenv in the MCP server docs.
+- Test date time bomb removed ([#423](https://github.com/OnroerendErfgoed/brdr/issues/423)):
+  `test_get_geoms_affected_by_grb_change` used `date.today() - 1000 days` against
+  recorded mock data and would have failed from 2027-01-11. It now uses fixed dates
+  relative to the mock and "not affected" cases that really intersect the mock.
 - New docs page "Use cases"
   ([#362](https://github.com/OnroerendErfgoed/brdr/issues/362)): one recipe
   per domain (cadastral cleaning, utility networks, land-use alignment,

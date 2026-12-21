@@ -2,7 +2,9 @@ import unittest
 from unittest.mock import patch
 
 import pytest
+from shapely.geometry import GeometryCollection
 from shapely.geometry import LineString
+from shapely.geometry import MultiLineString
 from shapely.geometry import Polygon
 from shapely import from_wkt
 
@@ -232,6 +234,11 @@ class TestTopology(unittest.TestCase):
             "a", process_results, poly, thematic_geometries_to_process, topo, 1.0
         )
         self.assertTrue(safe_equals(result["result"], poly))
+        # The fallback is reported, not only logged (#204)
+        self.assertEqual(
+            result["properties"][REMARK_FIELD_NAME],
+            [ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED],
+        )
 
     def test_topology_arc_cache_invalidates_on_config_change(self):
         processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
@@ -370,3 +377,187 @@ class TestTopology(unittest.TestCase):
         assert result_a.area == pytest.approx(105.0)
         assert result_b.area == pytest.approx(95.0)
         assert result_a.intersection(result_b).area == pytest.approx(0.0)
+
+
+# --- #204: topology between neighbouring thematic features -------------------
+
+_SQUARE_A = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+_SQUARE_B = Polygon([(10, 0), (20, 0), (20, 10), (10, 10)])
+_SHARED_BORDER = LineString([(10, 0), (10, 10)])
+
+
+def _align_neighbours_with_shared_arc_result(shared_arc_result):
+    """
+    Align the neighbours A|B (shared border x=10) to a reference equal to
+    themselves, with the aligned line of the shared arc replaced by
+    ``shared_arc_result``. The other arcs are aligned as usual (unchanged).
+    """
+    real_process = NetworkGeometryProcessor.process
+
+    def fake_process(self, **kwargs):
+        if kwargs["input_geometry"].equals(_SHARED_BORDER):
+            return {"result": shared_arc_result}
+        return real_process(self, **kwargs)
+
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(DictLoader({"A": _SQUARE_A, "B": _SQUARE_B}))
+    aligner.load_reference_data(DictLoader({"RA": _SQUARE_A, "RB": _SQUARE_B}))
+    with patch.object(
+        NetworkGeometryProcessor, "process", autospec=True, side_effect=fake_process
+    ):
+        results = aligner.process(relevant_distances=[1.0]).results
+    return results["A"][1.0], results["B"][1.0]
+
+
+def _remarks(process_result):
+    return process_result["properties"].get(REMARK_FIELD_NAME, [])
+
+
+def test_topology_shared_arc_aligned_to_multilinestring_uses_longest_line():
+    # Documented behaviour: of a MultiLineString only the longest line is
+    # used; the shared arc is aligned once, so both neighbours use the same
+    # line and stay free of gaps and overlaps.
+    bent_border = LineString([(10, 0), (10.5, 5), (10, 10)])
+    dangle = LineString([(10.5, 5), (11, 5)])
+    result_a, result_b = _align_neighbours_with_shared_arc_result(
+        MultiLineString([bent_border, dangle])
+    )
+    geom_a, geom_b = result_a["result"], result_b["result"]
+
+    for geom in (geom_a, geom_b):
+        assert geom.geom_type == "Polygon"
+        assert geom.is_valid
+    assert geom_a.area == pytest.approx(102.5)
+    assert geom_b.area == pytest.approx(97.5)
+    assert geom_a.intersection(geom_b).area == pytest.approx(0.0)
+    assert geom_a.union(geom_b).area == pytest.approx(200.0)
+    assert safe_equals(
+        geom_a.boundary.intersection(geom_b.boundary).normalize(),
+        bent_border.normalize(),
+    )
+    for result in (result_a, result_b):
+        assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED not in _remarks(result)
+
+
+def test_topology_arc_fallback_is_a_process_remark():
+    # A shared arc without a usable aligned line keeps its original geometry,
+    # for both neighbours, and both results say so in a remark.
+    result_a, result_b = _align_neighbours_with_shared_arc_result(GeometryCollection())
+
+    assert safe_equals(result_a["result"], _SQUARE_A)
+    assert safe_equals(result_b["result"], _SQUARE_B)
+    for result in (result_a, result_b):
+        assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED in _remarks(result)
+
+
+def test_topology_three_neighbours_share_junction_without_gaps_or_overlaps():
+    # T-junction: A | B / C, with the reference junction within
+    # relevant_distance of the thematic one.
+    thematic = {
+        "A": Polygon([(0, 0), (10, 0), (10, 10), (0, 10)]),
+        "B": Polygon([(10, 0), (20, 0), (20, 5), (10, 5)]),
+        "C": Polygon([(10, 5), (20, 5), (20, 10), (10, 10)]),
+    }
+    reference = {
+        "RA": Polygon([(0, 0), (10.4, 0), (10.4, 10), (0, 10)]),
+        "RB": Polygon([(10.4, 0), (20, 0), (20, 5.3), (10.4, 5.3)]),
+        "RC": Polygon([(10.4, 5.3), (20, 5.3), (20, 10), (10.4, 10)]),
+    }
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(DictLoader(thematic))
+    aligner.load_reference_data(DictLoader(reference))
+    results = aligner.process(relevant_distances=[1.0]).results
+    geoms = {key: results[key][1.0]["result"] for key in thematic}
+
+    for key, geom in geoms.items():
+        assert geom.geom_type == "Polygon", key
+        assert geom.is_valid, key
+        assert geom.symmetric_difference(reference["R" + key]).area < 1e-6, key
+    keys = sorted(geoms)
+    for i, key in enumerate(keys):
+        for other in keys[i + 1 :]:
+            assert geoms[key].intersection(geoms[other]).area == pytest.approx(0.0)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#420: the ends of arcs that meet at a node are not aligned together",
+)
+def test_dissolve_topo_overshooting_shared_arc_gives_valid_polygons():
+    # The original #204 TODO: manipulate the TopoJSON so that the shared arc
+    # protrudes beyond both of its nodes.
+    aligner = Aligner(crs="EPSG:31370")
+    aligner.load_thematic_data(DictLoader({"A": _SQUARE_A, "B": _SQUARE_B}))
+    arcs, topo = _generate_topo(aligner.thematic_data)
+    process_results = {
+        arc_id: {
+            1.0: {
+                "result": (
+                    LineString([(10, -1), (10, 11)])
+                    if arc.equals(_SHARED_BORDER)
+                    else arc
+                )
+            }
+        }
+        for arc_id, arc in arcs.items()
+    }
+    for key, geom in (("A", _SQUARE_A), ("B", _SQUARE_B)):
+        result = _dissolve_topo(key, process_results, geom, arcs, topo, 1.0)
+        # No spikes: a polygon, not a polygon plus the protruding lines
+        assert result["result"].geom_type == "Polygon"
+        assert result["result"].is_valid
+
+
+@pytest.mark.parametrize(
+    "thematic, reference",
+    [
+        pytest.param(
+            {
+                "A": "POLYGON ((0 0, 11.7 0, 11.8 10, 0 10, 0 0))",
+                "B": "POLYGON ((11.7 0, 20 0, 20 10, 11.8 10, 11.7 0))",
+            },
+            {
+                "RA": "POLYGON ((0.6 -0.7, 11 -0.7, 10.3 9.3, 0.6 9.3, 0.6 -0.7))",
+                "RB": "POLYGON ((11 -0.7, 20.6 -0.7, 20.6 9.3, 10.3 9.3, 11 -0.7))",
+            },
+            marks=pytest.mark.xfail(
+                strict=True, reason="#420: arc ends at a node do not meet"
+            ),
+            id="inconsistent-junction-node",
+        ),
+        pytest.param(
+            {
+                "A": "POLYGON ((0 0, 8.5 0, 11.4 10, 0 10, 0 0))",
+                "B": "POLYGON ((8.5 0, 20 0, 20 10, 11.4 10, 8.5 0))",
+            },
+            {
+                "RA": "POLYGON ((0.4 -0.4, 10.4 -0.4, 10.2 9.6, 0.4 9.6, 0.4 -0.4))",
+                "RB": "POLYGON ((10.4 -0.4, 20.4 -0.4, 20.4 9.6, 10.2 9.6, 10.4 -0.4))",
+            },
+            marks=pytest.mark.xfail(
+                strict=True, reason="#421: arcs share a reference segment (spike)"
+            ),
+            id="arcs-share-reference-segment",
+        ),
+    ],
+)
+def test_topology_junction_far_from_reference_junction_gives_valid_polygons(
+    thematic, reference
+):
+    # The thematic junction is farther than relevant_distance from the
+    # reference junction.
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(
+        DictLoader({key: from_wkt(wkt) for key, wkt in thematic.items()})
+    )
+    aligner.load_reference_data(
+        DictLoader({key: from_wkt(wkt) for key, wkt in reference.items()})
+    )
+    results = aligner.process(relevant_distances=[1.0]).results
+    geom_a, geom_b = results["A"][1.0]["result"], results["B"][1.0]["result"]
+
+    for geom in (geom_a, geom_b):
+        assert geom.geom_type == "Polygon"
+        assert geom.is_valid
+    assert geom_a.intersection(geom_b).area == pytest.approx(0.0)
+    assert geom_a.union(geom_b).area == pytest.approx(200.0)
