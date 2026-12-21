@@ -1,6 +1,9 @@
 project:
   type: website
-  resources: figures
+  resources:
+    - figures
+    # Served at the site root for LLMs/agents (https://llmstxt.org)
+    - llms.txt
 
 website:
   repo-url: https://github.com/OnroerendErfgoed/brdr

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from math import inf
 from pathlib import Path
@@ -41,6 +42,117 @@ FP_ANALYSIS_CSV_NAME = "fp_analysis.csv"
 FP_HISTOGRAM_NAME = "fp_histogram.png"
 FP_BOXPLOT_NAME = "fp_boxplot.png"
 FP_ESTIMATION_COLUMN_NAME = "fp_estimation"
+
+
+# A plain (unquoted) PostgreSQL identifier: letters, digits and underscores,
+# not starting with a digit, at most 63 characters (NAMEDATALEN - 1).
+_SQL_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}")
+
+
+def _validate_sql_identifier(name, what, allow_schema=False):
+    """
+    Check that ``name`` is a plain SQL identifier and return it unchanged.
+
+    Parameters
+    ----------
+    name : str
+        The identifier to check (table, schema or column name).
+    what : str
+        Description of the identifier, used in the error message.
+    allow_schema : bool, optional
+        If True, a schema-qualified name (``schema.table``) is accepted.
+
+    Returns
+    -------
+    str
+        The validated identifier.
+
+    Raises
+    ------
+    ValueError
+        If ``name`` is not a plain identifier (e.g. contains quotes, spaces,
+        semicolons or other SQL syntax).
+    """
+    parts = name.split(".") if (allow_schema and isinstance(name, str)) else [name]
+    if (
+        not isinstance(name, str)
+        or len(parts) > 2
+        or not all(_SQL_IDENTIFIER_PATTERN.fullmatch(part) for part in parts)
+    ):
+        raise ValueError(
+            f"Invalid SQL identifier for {what}: {name!r}. Use letters, digits "
+            "and underscores only"
+            + (" (optionally 'schema.table')." if allow_schema else ".")
+        )
+    return name
+
+
+def _build_reference_intersect_query(tablename, ref_id_name, geometry_name):
+    """
+    Build the PostGIS query that selects the reference features around a geometry.
+
+    The identifiers are validated against a strict pattern and inserted
+    unquoted (so PostgreSQL case folding stays as before). The values are not
+    part of the query text: the query uses the named parameters ``wkt`` and
+    ``srid`` (``%(name)s`` style, as supported by psycopg and by SQLAlchemy's
+    ``exec_driver_sql``), to be passed separately to the database driver.
+
+    Parameters
+    ----------
+    tablename : str
+        Name of the reference table, optionally schema-qualified (``schema.table``).
+    ref_id_name : str
+        Name of the column with the reference id.
+    geometry_name : str
+        Name of the geometry column.
+
+    Returns
+    -------
+    str
+        The SQL query with ``%(wkt)s`` and ``%(srid)s`` placeholders.
+
+    Raises
+    ------
+    ValueError
+        If one of the identifiers is not a plain SQL identifier.
+    """
+    table = _validate_sql_identifier(tablename, "tablename", allow_schema=True)
+    ref_id = _validate_sql_identifier(ref_id_name, "ref_id_name")
+    geom_col = _validate_sql_identifier(geometry_name, "geometry_name")
+    return (
+        f"SELECT {ref_id}, {geom_col} FROM {table} "
+        f"WHERE ST_Intersects({geom_col}, "
+        "ST_SetSRID(ST_GeomFromText(%(wkt)s), %(srid)s))"
+    )
+
+
+def _load_postgis_reference_dict(
+    conn, geometry, srid, tablename, ref_id_name, geometry_name
+):
+    """
+    Read the reference features that intersect a geometry from a PostGIS table.
+
+    Parameters
+    ----------
+    conn : str or connection
+        Connection string (SQLAlchemy URL) or connection object accepted by
+        :func:`geopandas.read_postgis`.
+    geometry : shapely.Geometry
+        The search geometry; it is sent to the database as a WKT parameter.
+    srid : int
+        SRID of ``geometry``.
+    tablename, ref_id_name, geometry_name : str
+        Table and column names, see ``_build_reference_intersect_query``.
+
+    Returns
+    -------
+    dict
+        Mapping of reference id to shapely geometry.
+    """
+    sql = _build_reference_intersect_query(tablename, ref_id_name, geometry_name)
+    params = {"wkt": geometry.wkt, "srid": int(srid)}
+    gdf = gpd.read_postgis(sql, conn, geom_col=geometry_name, params=params)
+    return dict(zip(gdf[ref_id_name], gdf[geometry_name]))
 
 
 def get_parcel_lists(aligner, geom):
@@ -102,6 +214,10 @@ def get_false_positive_grb_parcels_dataframe(
     """
     Processes features to find false positives and logs processing metrics.
     """
+
+    if conn_str:
+        # Fail fast on invalid identifiers instead of once per feature
+        _build_reference_intersect_query(tablename, ref_id_name, geometry_name)
 
     # 1. Initialize counters
     starttime = datetime.now()
@@ -173,12 +289,16 @@ def get_false_positive_grb_parcels_dataframe(
                 #     year="2025", partition=1000, aligner=aligner
                 # )
             else:
-                # SQL-query to get geometry from postgis db
-                wkt = buffer_pos(aligner.thematic_data.union, 10)
-                sql = f"SELECT {ref_id_name},{geometry_name} from {tablename} where ST_Intersects({geometry_name},ST_SetSRID(ST_GeomFromText('{wkt}'), {str(srid)}))"
-                # Read SQL-result into GeoDataFrame
-                gdf = gpd.read_postgis(sql, conn_str, geom_col=geometry_name)
-                dict_reference = dict(zip(gdf[ref_id_name], gdf[geometry_name]))
+                # Read the reference features around the thematic geometry
+                # from the PostGIS db (values are passed as query parameters)
+                dict_reference = _load_postgis_reference_dict(
+                    conn_str,
+                    buffer_pos(aligner.thematic_data.union, 10),
+                    srid,
+                    tablename,
+                    ref_id_name,
+                    geometry_name,
+                )
                 loader = DictLoader(data_dict=dict_reference)
             aligner.load_reference_data(loader)
             dict_original_wkt[key] = geom.wkt
