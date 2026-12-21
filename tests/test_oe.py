@@ -62,7 +62,12 @@ class TestOE:
         )
         aligner = Aligner(crs="EPSG:31370")
         aligner.load_thematic_data(loader)
-        assert len(aligner.thematic_data.features.keys()) > 0
+        assert len(aligner.thematic_data.features) == len(
+            mercator_responses.response4["features"]
+        )
+        # the bbox is sent to the WFS
+        assert len(requests_mock.calls) == 1
+        assert "BBOX=172000" in requests_mock.calls[0].request.url.upper()
 
     def test_onroerenderfgoedloader_by_bbox_and_objectid(self, requests_mock):
         with pytest.raises(ValueError):
