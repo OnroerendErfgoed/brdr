@@ -24,6 +24,7 @@ from brdr.processor import NetworkGeometryProcessor
 from brdr.processor import AnchorGeometryProcessor
 from brdr.processor import DirectedAnchorGeometryProcessor
 from brdr.processor import AlignerGeometryProcessor
+from brdr.typings import ReferenceContext
 
 
 class _DummyProcessor(BaseProcessor):
@@ -703,7 +704,7 @@ class TestProcessor(unittest.TestCase):
                 mitre_limit=aligner.mitre_limit,
                 correction_distance=aligner.correction_distance,
                 relevant_distance=1.0,
-                reference_candidates=["near", "far"],
+                reference_context=ReferenceContext(candidates=["near", "far"]),
             )
 
         assert seen_ids
@@ -761,7 +762,7 @@ class TestProcessor(unittest.TestCase):
                 mitre_limit=aligner.mitre_limit,
                 correction_distance=aligner.correction_distance,
                 relevant_distance=1.0,
-                reference_candidates=["near", "far"],
+                reference_context=ReferenceContext(candidates=["near", "far"]),
             )
 
         assert seen_ids
