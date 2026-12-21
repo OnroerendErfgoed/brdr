@@ -20,22 +20,79 @@ message pointing at this command instead of a raw import error.
 
 ## Configuring a client
 
-The server speaks MCP over stdio. Point your client at the `brdr-mcp`
-console script. For Claude Desktop/Code (`.mcp.json` / the equivalent
-settings UI):
+The server speaks MCP over stdio: the client starts the `brdr-mcp` command
+and talks to it over stdin/stdout. It needs no arguments, environment
+variables or API keys. Pick one way to start it, then add it to your client.
+
+### Ways to start the server
+
+| Command | When |
+| --- | --- |
+| `brdr-mcp` | `brdr[mcp]` is installed and `brdr-mcp` is on `PATH`. |
+| `/path/to/venv/bin/python -m brdr.mcp_server.entry` (Windows: `C:\path\to\venv\Scripts\python.exe -m brdr.mcp_server.entry`) | `brdr[mcp]` is installed in a virtualenv that is not on `PATH`. The full path to `brdr-mcp` in that venv (`.../Scripts/brdr-mcp.exe` on Windows) works too. |
+| `uvx --from "brdr[mcp]" brdr-mcp` | No project venv: [uv](https://docs.astral.sh/uv/) installs the latest `brdr[mcp]` from PyPI in a cached, isolated environment. |
+| `pipx run --spec "brdr[mcp]" brdr-mcp` | Same, with [pipx](https://pipx.pypa.io/). |
+
+The `uvx`/`pipx run` options download `brdr` and its dependencies
+(geopandas, shapely, ...) the first time, which takes up to a minute; later
+starts use the cache. If your client gives up waiting on the first start,
+run the command once in a terminal first (stop it with Ctrl+C). Pin a version
+with `--from "brdr[mcp]==0.19.0"` (uvx) or `--spec "brdr[mcp]==0.19.0"`
+(pipx).
+
+### Claude Code
+
+Add the server from a terminal with
+[`claude mcp add`](https://docs.claude.com/en/docs/claude-code/mcp); everything
+after `--` is the command that starts the server:
+
+```bash
+# brdr[mcp] installed, brdr-mcp on PATH
+claude mcp add brdr -- brdr-mcp
+
+# without a project venv
+claude mcp add brdr -- uvx --from "brdr[mcp]" brdr-mcp
+```
+
+Add `--scope project` to store it in a `.mcp.json` file at the root of your
+project, so everyone who opens the project gets the server (Claude Code asks
+each user to approve it once):
 
 ```json
 {
   "mcpServers": {
     "brdr": {
-      "command": "brdr-mcp"
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["--from", "brdr[mcp]", "brdr-mcp"]
     }
   }
 }
 ```
 
-If `brdr-mcp` isn't on `PATH` (e.g. a dedicated virtualenv), point `command`
-at the full interpreter and use `args` instead:
+### Claude Desktop
+
+Open *Settings > Developer > Edit Config* to edit
+`claude_desktop_config.json` (macOS:
+`~/Library/Application Support/Claude/claude_desktop_config.json`, Windows:
+`%APPDATA%\Claude\claude_desktop_config.json`), add the server under
+`mcpServers` and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "brdr": {
+      "command": "uvx",
+      "args": ["--from", "brdr[mcp]", "brdr-mcp"]
+    }
+  }
+}
+```
+
+Claude Desktop does not always start with the `PATH` of your terminal: if
+`uvx` or `brdr-mcp` is not found, use its full path as `command` (find it
+with `which uvx` on macOS/Linux or `where uvx` on Windows). With a
+virtualenv instead of uvx:
 
 ```json
 {
@@ -47,6 +104,33 @@ at the full interpreter and use `args` instead:
   }
 }
 ```
+
+On Windows, write the path with forward slashes or doubled backslashes, e.g.
+`"C:/path/to/venv/Scripts/python.exe"`.
+
+### Other MCP clients
+
+Any client that supports stdio servers works. Most use the same
+`mcpServers` JSON shape as above; otherwise give the client these values:
+
+- transport: `stdio`
+- command: `brdr-mcp` (or `uvx` / `pipx` / the venv's `python`)
+- arguments: none for `brdr-mcp`; `--from brdr[mcp] brdr-mcp` for `uvx`;
+  `run --spec brdr[mcp] brdr-mcp` for `pipx`; `-m brdr.mcp_server.entry` for
+  `python`
+- environment variables: none
+
+The server logs to stderr; stdout carries only the MCP messages.
+
+### What was tested
+
+For this page (brdr 0.19.0, Windows, Python 3.12) every start command above
+was tested with a stdio MCP client script (initialize, `tools/list`, a
+`list_processors` call): `brdr-mcp` and `python -m brdr.mcp_server.entry`
+from a venv, `uvx --from "brdr[mcp]" brdr-mcp` and
+`pipx run --spec "brdr[mcp]" brdr-mcp` from PyPI. `claude mcp add --scope
+project` was checked to write the `.mcp.json` shown above. The Claude
+Desktop configuration and other clients are documented but were not tested.
 
 ## Tools
 
@@ -71,7 +155,13 @@ Both accept either:
   `grb-fiscal:2023`, `be-cadastral`, `nl-brk:perceel`, `osm:buildings`, ...
 
 Call `list_reference_sources` if you (or the model) are unsure which prefix
-to use.
+to use. Each source has an `availability_warning` (or `null`): it is set for
+`be-cadastral`, whose FOD Financiën service has been intermittently
+unavailable since 2026
+([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)). When that
+service cannot be reached, the tool call fails with an error that starts
+with "Reference data could not be loaded: the data source endpoint of the
+Belgian cadastral parcels (FOD Financiën) is unavailable".
 
 ### `crs`
 

@@ -271,10 +271,15 @@ class GRBSpecificDateParcelLoader(ExtentReferenceLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        log.warning(
+        message = (
             "Loader for GRB parcel-situation on specific date (experimental); "
             "Use it with care!!!"
         )
+        aligner_logger = getattr(aligner, "logger", None)
+        if aligner_logger is not None:
+            aligner_logger.feedback_warning(message)
+        else:
+            log.warning(message)
         try:
             date_obj = datetime.strptime(date, DATE_FORMAT).date()
             if date_obj.year >= datetime.now().year:

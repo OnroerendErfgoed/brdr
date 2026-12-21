@@ -694,6 +694,22 @@ Identical results unless stated (A/B tested).
   normalised to 2D too: before, only Z was dropped and M values passed
   through unchanged. Results for 2D input are unchanged
   ([#213](https://github.com/OnroerendErfgoed/brdr/issues/213)).
+- Load-time warnings (Z/M values dropped, geometries repaired, fixed
+  precision dropped, invalid GeoJSON geometries, the experimental GRB
+  specific-date loader) now go to the Aligner's feedback object when the
+  data is loaded with `Aligner.load_thematic_data` / `load_reference_data`
+  and the Aligner has one, like the Aligner's other messages (in brdrQ: the
+  Processing log); the Z/M warning still comes once per load. Without a
+  feedback object they go to the "BRDR" logger as before
+  ([#393](https://github.com/OnroerendErfgoed/brdr/issues/393)).
+- Exports (`AlignerResult` and `AlignerFeatureCollection` `to_gdf`,
+  `to_geojson*`, `to_parquet`, `to_gpkg`, and
+  `write_featurecollection_to_geojson` / `_geopackage`,
+  `get_geojsons_from_process_results`,
+  `get_geodataframe_from_process_results`) log one warning per export when
+  input geometries carry Z and/or M values, which they drop. This concerns
+  geometries that did not go through a loader, e.g. results built or changed
+  by hand ([#394](https://github.com/OnroerendErfgoed/brdr/issues/394)).
 - All JSON exports serialize attribute values with one set of rules
   ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)), see
   "Attribute values in JSON" in the export guide. Changes for existing output:
@@ -718,6 +734,21 @@ Identical results unless stated (A/B tested).
   values remain readable. Date-only values (`alignment_date`, `version_date`,
   `DATE_FORMAT`) are unchanged. New helper `brdr.utils.common.local_timestamp()`
   ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)).
+
+- `BeCadastralParcelLoader` (`be-cadastral` in the CLI/MCP) uses the new
+  FOD Financiën host `eservices.minfin.fgov.be` (the old `ccff02` host only
+  redirects there) and reports an unavailable service clearly
+  ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)): it first
+  checks that the service answers (connect timeout 10 s, no retries) and
+  raises the new `brdr.utils.http.ReferenceServiceUnavailableError` (a
+  `ConnectionError`) whose message says the reference data could not be
+  loaded because the data source endpoint is unavailable, and names the
+  endpoint. Before, users got a bare `requests` error (`ConnectionError`,
+  `ReadTimeout`, `HTTPError` or a `JSONDecodeError` "Expecting value") that
+  did not name the source, and an unreachable service took 60 s or more per
+  request (WFS: up to 4 attempts) before failing. ArcGIS error objects
+  returned with HTTP 200 now also raise this error instead of being read as
+  an empty page.
 
 ### Fixes
 
@@ -786,6 +817,40 @@ Identical results unless stated (A/B tested).
   result. Results that had a directed path are unchanged. On the 1.2 km
   benchmark line of #275 (dense 10 m parcel grid), DirectedNetwork at a
   relevant distance of 2 and 5 m now gives the same line as Network.
+- GRB false-positive analysis (`brdr.be.grb.analysis`,
+  `get_false_positive_grb_parcels_dataframe` with `conn_str`): the PostGIS
+  query no longer inserts the search geometry and SRID into the SQL text;
+  they are passed as query parameters. `tablename` (optionally
+  `schema.table`), `ref_id_name` and `geometry_name` must be plain SQL
+  identifiers (letters, digits, underscores) and raise a `ValueError`
+  otherwise, before any feature is processed. The signature is unchanged.
+  ([#401](https://github.com/OnroerendErfgoed/brdr/issues/401))
+
+### Performance
+
+- Network and DirectedNetwork processors: the path search for open lines no
+  longer explodes on long lines in a meshed reference network
+  ([#275](https://github.com/OnroerendErfgoed/brdr/issues/275)). Instead of a
+  depth-first search over at most 1001 simple paths, the candidate paths are
+  tried shortest-first (Yen's algorithm), where "short" means close to the
+  thematic line (edge length times distance to the line), only through the
+  graph nodes within a corridor around the line, and with a budget of
+  shortest-path searches, so a long line only tries its first few (closest)
+  candidates. The candidate with the smallest mean vertex distance still
+  wins. New `ProcessorConfig` fields: `network_max_paths` (default 50) and
+  `network_corridor_factor` (default 2.0, corridor =
+  `max(2.0 * relevant_distance, 2 m)`); set both to None for the search of
+  0.19. A 1.2 km line on a dense 10 m parcel grid at a relevant distance of
+  20 m now aligns in a few seconds (0.19: not finished after 10 minutes) and
+  without the "max paths tested" warning.
+- Results: closed lines (polygon rings) use a different search and are
+  unchanged. In an A/B run over the test suite, the offline examples and 404
+  open lines on the Leuven fixture, all results are identical except a tie
+  between two mirror-image detours of equal quality (one test input) and
+  three lines of 300-600 m, whose new result is shorter (fewer zigzags) with
+  a mean vertex distance at most 0.005 m larger.
+- The shortest-first search (also used by the Anchor processor) no longer
+  computes one path more than `max_paths` it then does not use.
 - GRB actualisation statistics [#395]: the rows of one feature can have
   different evaluation labels (each prediction is labelled on its own, e.g.
   `to_check_prediction_multi` and `to_check_prediction_multi_full`).
@@ -836,6 +901,13 @@ Identical results unless stated (A/B tested).
   The private `brdr.geometry_utils._json_default` is removed
   ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)).
 
+- The cadastral endpoint is one constant, `BE_CADASTRAL_BASE_URL` in
+  `brdr.be.constants` (with the derived `BE_CADASTRAL_ARCGIS_LAYER_URL` and
+  `BE_CADASTRAL_WFS_URL`); new `brdr.be.be.check_be_cadastral_service`.
+  `ReferenceSourceInfo` has a new `availability_warning` field, set for
+  `be-cadastral` and shown by `brdr sources` and MCP `list_reference_sources`
+  ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)).
+
 ### Docs and tooling
 
 - The test suite runs fully offline
@@ -849,28 +921,20 @@ Identical results unless stated (A/B tested).
 - CI (`python-package.yml`) also runs on pull requests to `development`.
 - Added `CLAUDE.md` with contributor/agent guidance (branching, commands,
   test and changelog conventions).
-### Performance
-
-- Network and DirectedNetwork processors: the path search for open lines no
-  longer explodes on long lines in a meshed reference network
-  ([#275](https://github.com/OnroerendErfgoed/brdr/issues/275)). Instead of a
-  depth-first search over at most 1001 simple paths, the candidate paths are
-  tried shortest-first (Yen's algorithm), where "short" means close to the
-  thematic line (edge length times distance to the line), only through the
-  graph nodes within a corridor around the line, and with a budget of
-  shortest-path searches, so a long line only tries its first few (closest)
-  candidates. The candidate with the smallest mean vertex distance still
-  wins. New `ProcessorConfig` fields: `network_max_paths` (default 50) and
-  `network_corridor_factor` (default 2.0, corridor =
-  `max(2.0 * relevant_distance, 2 m)`); set both to None for the search of
-  0.19. A 1.2 km line on a dense 10 m parcel grid at a relevant distance of
-  20 m now aligns in a few seconds (0.19: not finished after 10 minutes) and
-  without the "max paths tested" warning.
-- Results: closed lines (polygon rings) use a different search and are
-  unchanged. In an A/B run over the test suite, the offline examples and 404
-  open lines on the Leuven fixture, all results are identical except a tie
-  between two mirror-image detours of equal quality (one test input) and
-  three lines of 300-600 m, whose new result is shorter (fewer zigzags) with
-  a mean vertex distance at most 0.005 m larger.
-- The shortest-first search (also used by the Anchor processor) no longer
-  computes one path more than `max_paths` it then does not use.
+- The documentation site is published when a GitHub release is published,
+  built from that release's tag (brdr installed from the tag checkout),
+  instead of on every push to `main`, so the docs no longer run ahead of the
+  released version
+  ([#244](https://github.com/OnroerendErfgoed/brdr/issues/244)).
+  Pre-releases do not publish the docs; a manual run (`workflow_dispatch`)
+  rebuilds them for a given tag or the latest release. The release procedure
+  is documented in `CLAUDE.md`, including the remaining gap: a GitHub release
+  created before the PyPI upload.
+- Discoverability for people and AI agents searching for the problem brdr
+  solves ([#410](https://github.com/OnroerendErfgoed/brdr/issues/410)): a
+  problem-oriented package `description` and `keywords` in `pyproject.toml`,
+  a rewritten first README paragraph, an `llms.txt`
+  ([llmstxt.org](https://llmstxt.org)) at the root of the docs site, and
+  copy-paste MCP client configurations (Claude Code, Claude Desktop, other
+  stdio clients) plus `uvx`/`pipx run` options to run `brdr-mcp` without a
+  project virtualenv in the MCP server docs.

@@ -1,6 +1,9 @@
 project:
   type: website
-  resources: figures
+  resources:
+    - figures
+    # Served at the site root for LLMs/agents (https://llmstxt.org)
+    - llms.txt
 
 website:
   repo-url: https://github.com/OnroerendErfgoed/brdr
@@ -169,6 +172,7 @@ quartodoc:
       contents:
         - name: be.BeCadastralParcelLoader
         - name: be.BeAdministrativeBoundaryLoader
+        - name: be.check_be_cadastral_service
         - name: oe.loader.OnroerendErfgoedLoader
     - title: Netherlands
       package: brdr.nl
@@ -190,6 +194,8 @@ quartodoc:
         - name: ops.run_grb_actualisation
         - name: ops.AlignmentRun
         - name: ops.list_reference_sources
+        - name: ops.ReferenceSourceInfo
+        - name: utils.http.ReferenceServiceUnavailableError
         - name: config_schema.describe_processor_config
         - name: config_schema.describe_aligner_config
         - name: config_schema.generate_example_config_yaml

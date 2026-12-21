@@ -1,16 +1,65 @@
 name: Publish Quarto site to GitHub Pages
 
+# The documentation follows the released library, not a branch: it is built
+# from the tag of a published GitHub release, with brdr installed from that
+# same checkout, so the API reference and executed examples match the release.
+#
+# - Published releases trigger a build. Pre-releases are skipped, so they do
+#   not overwrite the docs of the latest stable release.
+# - workflow_dispatch rebuilds the docs by hand: for a given tag, or, without
+#   one, for the latest (non-pre-)release. Use it after promoting a
+#   pre-release to a full release (GitHub does not send a new "published"
+#   event then) or to republish after a failed run.
+#
+# Known gap: a GitHub release is not the PyPI release. If the release is
+# created before the package is uploaded to PyPI, the docs describe a version
+# that `pip install brdr` does not deliver yet.
+
 on:
-  push:
-    branches: [ main ]
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build the docs from (empty = latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write  # push the built site to the gh-pages branch
+
+concurrency:
+  group: publish-docs
+  cancel-in-progress: false
 
 jobs:
   build-deploy:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${EVENT_TAG:-$INPUT_TAG}"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          if [ -z "$tag" ]; then
+            echo "::error::No release tag given and no latest release found"
+            exit 1
+          fi
+          echo "Building docs for release tag: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout release tag
         uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
 
       - name: Setup Quarto
         uses: quarto-dev/quarto-actions/setup@v2
@@ -21,12 +70,23 @@ jobs:
           python-version: 3.12
           cache: pip
 
-      - run: |
+      - name: Install brdr from the release checkout
+        run: |
           python -m pip install --upgrade pip
           pip install griffe==1.15
           pip install notebook ipykernel quartodoc
           pip install ".[viz]"
           python -m ipykernel install --user
+
+      - name: Check installed brdr version against the tag
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          version=$(python -c "import brdr; print(brdr.__version__)")
+          echo "Installed brdr $version from tag $TAG"
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "::warning::brdr.__version__ ($version) differs from the release tag ($TAG)"
+          fi
 
       - name: Install quartodoc interlinks extension
         run: |
@@ -40,8 +100,9 @@ jobs:
         run: quarto render docs
 
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: docs/_site
           publish_branch: gh-pages  # branch for documentation deployment for github pages
+          full_commit_message: "Docs for brdr ${{ steps.tag.outputs.tag }}"

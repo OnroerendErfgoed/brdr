@@ -1,6 +1,7 @@
 """Feature collections: building, converting and writing them (GeoJSON, GeoPackage, GeoDataFrame)."""
 
 import json
+import logging
 import os.path
 
 import geopandas as gpd
@@ -30,8 +31,10 @@ from brdr.constants import SHAPE_INDEX_ATTRIBUTE
 from brdr.geometry_utils import from_crs
 from brdr.geometry_utils import get_shape_index
 from brdr.geometry_utils import _has_z_or_m
+from brdr.geometry_utils import _warns_zm_dropped
 from brdr.geometry_utils import normalize_geometry
 from brdr.logger import LOGGER
+from brdr.logger import report
 from brdr.typings import ProcessResult
 from brdr.utils.common import MissingIdError
 from brdr.utils.serialization import dump_json
@@ -42,6 +45,28 @@ from brdr.utils.serialization import to_json_compatible
 log = get_logger(__name__)
 
 
+def _process_result_geometries(process_results, *args, **kwargs):
+    """The geometries of process results (``{id: {distance: result}}``)."""
+    for results_dict in (process_results or {}).values():
+        for process_result in (results_dict or {}).values():
+            for value in (process_result or {}).values():
+                if isinstance(value, BaseGeometry):
+                    yield value
+
+
+def _featurecollection_geometries(output_path, featurecollection, *args, **kwargs):
+    """The (readable) geometries of a GeoJSON-like FeatureCollection."""
+    for feature in (featurecollection or {}).get("features") or []:
+        geometry = feature.get("geometry")
+        if geometry is None:
+            continue
+        try:
+            yield shape(geometry)
+        except Exception:
+            continue  # reported by the export itself
+
+
+@_warns_zm_dropped("GeoJSON export", _process_result_geometries)
 def get_geojsons_from_process_results(
     process_results: dict[str | int, dict[float, ProcessResult]],
     crs: CRS,
@@ -150,6 +175,7 @@ def _empty_geometry_like(geometry: BaseGeometry) -> BaseGeometry:
         return GeometryCollection()
 
 
+@_warns_zm_dropped("GeoDataFrame export", _process_result_geometries)
 def get_geodataframe_from_process_results(
     process_results: dict[str | int, dict[float, ProcessResult]],
     crs: CRS,
@@ -318,6 +344,7 @@ def _geojson_geometry_from_shapely(geom: BaseGeometry):
     return geometry
 
 
+@_warns_zm_dropped("GeoPackage export", _featurecollection_geometries)
 def write_featurecollection_to_geopackage(
     output_path, featurecollection, layer_name="resulting_layer"
 ):
@@ -409,6 +436,7 @@ def geojson_serializor(obj):
     return json_default(obj)
 
 
+@_warns_zm_dropped("GeoJSON file export", _featurecollection_geometries)
 def write_featurecollection_to_geojson(output_path, featurecollection):
     features = featurecollection.get("features", [])
     valid_features = []
@@ -562,7 +590,13 @@ def geojson_to_dicts(collection, id_property=None):
             # A missing (null) geometry becomes an empty polygon; anything
             # else that can't be read is reported.
             if f.get("geometry") is not None:
-                log.warning(f"Invalid geometry for feature {key!r}: {exc}")
+                report(
+                    log,
+                    logging.WARNING,
+                    "Invalid geometry for feature %r: %s",
+                    key,
+                    exc,
+                )
             geom = Polygon()
         if key in data_dict and not _same_geometry(data_dict[key], geom):
             raise ValueError(

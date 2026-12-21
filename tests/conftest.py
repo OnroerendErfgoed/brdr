@@ -8,6 +8,7 @@ import pyogrio
 import pytest
 import responses
 
+from brdr.be.constants import BE_CADASTRAL_WFS_URL
 from tests.testdata.responses import grb_responses
 from tests.testdata.responses import inventaris_responses
 
@@ -142,13 +143,22 @@ def mock_inventaris_responses(requests_mock):
 def mock_be_cadastral_responses(requests_mock):
     with open(f"{here}/testdata/be_cadastral.xml", "r") as f:
         body = f.read()
-    requests_mock.add(
+
+    def callback(request):
+        # The loader first probes the service with GetCapabilities (#372).
+        if "GETCAPABILITIES" in request.url.upper():
+            return 200, {"Content-Type": "application/xml"}, BE_CADASTRAL_CAPABILITIES
+        return 200, {"Content-Type": "application/xml"}, body
+
+    requests_mock.add_callback(
         requests_mock.GET,
-        multi_url_pattern(
-            "https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?"
-            # SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&TYPENAMES=CL%3ACadastral_parcel&SRSNAME=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F3812&BBOX=672847.835033453%2C671446.8842659479%2C672933.7305729307%2C671548.5887240643%2Chttp%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F3812"
-        ),
-        body=body,
-        status=200,
-        content_type="application/xml",
+        multi_url_pattern(BE_CADASTRAL_WFS_URL),
+        callback=callback,
     )
+
+
+BE_CADASTRAL_CAPABILITIES = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<wfs:WFS_Capabilities xmlns:wfs="http://www.opengis.net/wfs/2.0" '
+    'version="2.0.0"/>'
+)
