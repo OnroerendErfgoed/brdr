@@ -1,33 +1,19 @@
 import json
 import unittest
 
+import pytest
+
 from shapely import from_wkt
 
-from brdr.aligner import (
-    Aligner,
-    _get_metadata_observations_from_process_result,
-    _reverse_metadata_observations_to_brdr_observation,
-)
+from brdr.aligner import Aligner
 from brdr.configs import AlignerConfig
 from brdr.descriptor import AlignerDescriptor
 from brdr.evaluator import AlignerEvaluator
 from brdr.loader import DictLoader
-
-
-def test_metadata():
-    config = AlignerConfig(
-        log_metadata=True,
-        add_observations=True,
-    )
-    aligner = Aligner(crs="EPSG:31370", config=config)
-    aligner.load_thematic_data(
-        DictLoader({"theme_id_1": from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")})
-    )
-    aligner.load_reference_data(
-        DictLoader({"ref_id_1": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")})
-    )
-    aligner.process([1])
-    assert True  # TODO
+from brdr.metadata import (
+    get_metadata_observations_from_process_result as _get_metadata_observations_from_process_result,
+    reverse_metadata_observations_to_brdr_observation as _reverse_metadata_observations_to_brdr_observation,
+)
 
 
 class TestReverseMetadata(unittest.TestCase):
@@ -366,3 +352,39 @@ def test_reverse_metadata_accepts_offsetless_result_time():
     back = reverse_metadata_observations_to_brdr_observation(metadata)
     assert back["alignment_date"] == "2026-02-04T15:54:39"
     assert datetime.fromisoformat(back["alignment_date"]).tzinfo is None
+
+
+def test_deprecated_aligner_aliases_still_delegate_to_brdr_metadata():
+    """Remove together with the aliases in `brdr.aligner` (0.20.0)."""
+    from brdr import aligner as aligner_module
+
+    metadata = {
+        "actuation": {"result": "urn:result", "reference_geometries": []},
+        "observations": [
+            {
+                "observed_property": "brdr:area",
+                "result": {"value": 1.5, "type": "float"},
+                "has_feature_of_interest": "urn:result",
+            }
+        ],
+    }
+    with pytest.warns(DeprecationWarning, match="0.20.0"):
+        legacy = aligner_module._reverse_metadata_observations_to_brdr_observation(
+            metadata
+        )
+    assert legacy == _reverse_metadata_observations_to_brdr_observation(metadata)
+    assert legacy["area"] == 1.5
+
+    process_result = {
+        "observations": {"reference_features": {}, "full": True, "area": 2.0},
+        "metadata": {"actuation": {"result": "urn:result"}},
+    }
+    with pytest.warns(DeprecationWarning, match="0.20.0"):
+        legacy_obs = aligner_module._get_metadata_observations_from_process_result(
+            processResult=process_result, reference_lookup={}
+        )
+    new_obs = _get_metadata_observations_from_process_result(
+        processResult=process_result, reference_lookup={}
+    )
+    key = lambda obs: sorted((o["observed_property"], str(o["result"])) for o in obs)
+    assert key(legacy_obs) == key(new_obs)

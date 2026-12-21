@@ -1033,6 +1033,12 @@ Identical results unless stated (A/B tested).
   instead of only checking exit codes and types. JSON output is parsed instead of
   substring-matched, and the GRB-actualisation base result is shared in
   `tests/base_result_data.py`.
+- `tests/test_geometry_utils.py` cleaned up ([#429](https://github.com/OnroerendErfgoed/brdr/issues/429)):
+  the four GEOSException tests carried the same ~3.7k lines of pasted WKT and
+  checked only `is_valid`; they now patch the shapely operation to fail once on
+  small squares (independent of the GEOS version) and assert the area. Weak or
+  vertex-order-dependent assertions (buffers, partitions, longest linestring)
+  were replaced by shape-based ones; test-only change.
 - "How to write a good brdr test" guidelines in `CLAUDE.md`
   ([#433](https://github.com/OnroerendErfgoed/brdr/issues/433)), based on the
   test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):

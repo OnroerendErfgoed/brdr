@@ -5,13 +5,9 @@ import pathlib
 import warnings
 
 import pytest
-from shapely import box
 
 import brdr
-from brdr.configs import ProcessorConfig
-from brdr.loader import DictLoader
-from brdr.processor import DieussaertGeometryProcessor
-from brdr.utils.common import DEPRECATIONS
+from brdr.utils.common import DEPRECATIONS, _warn_deprecated
 
 BRDR_DIR = pathlib.Path(brdr.__file__).parent
 
@@ -35,7 +31,7 @@ def _warn_deprecated_keys():
 
 def test_every_deprecation_is_scheduled():
     keys = _warn_deprecated_keys()
-    assert keys, "no _warn_deprecated calls found"
+    # The schedule is legitimately empty once every deprecation is removed.
     unknown = [(f, k) for f, k in keys if k not in DEPRECATIONS]
     assert not unknown, f"add these to DEPRECATIONS: {unknown}"
     unused = set(DEPRECATIONS) - {k for _, k in keys}
@@ -52,24 +48,32 @@ def test_no_removal_is_overdue(old):
     )
 
 
-def test_warning_names_the_removal_version_and_points_at_the_caller():
-    from brdr.aligner import Aligner
-
-    aligner = Aligner(crs="EPSG:31370")
-    aligner.load_thematic_data(DictLoader({"t": box(0, 0, 10, 10)}))
-    aligner.load_reference_data(DictLoader({"r": box(0, 0, 10, 10)}))
-    processor = DieussaertGeometryProcessor(ProcessorConfig())
+def test_warning_names_the_removal_version_and_points_at_the_caller(monkeypatch):
+    # A temporary entry, so this keeps working when DEPRECATIONS is empty.
+    monkeypatch.setitem(DEPRECATIONS, "old_api()", ("1.2.3", "4.5.6"))
+    # The deprecated function lives in another "file": a wrong stacklevel
+    # would then point at it instead of at this test.
+    namespace = {"_warn_deprecated": _warn_deprecated}
+    exec(
+        compile(
+            "def old_api():\n    _warn_deprecated('old_api()', 'new_api()')\n",
+            "fake_library_module.py",
+            "exec",
+        ),
+        namespace,
+    )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        processor.process(
-            correction_distance=0.01,
-            reference_data=aligner.reference_data,
-            input_geometry=box(0, 0, 10, 10),
-            mitre_limit=5,
-            relevant_distance=1,
-            reference_candidates=["r"],
-        )
+        namespace["old_api"]()
     (warning,) = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-    assert "since brdr 0.19.0" in str(warning.message)
-    assert "removed in brdr 0.20.0" in str(warning.message)
+    assert str(warning.message) == (
+        "old_api() is deprecated since brdr 1.2.3 and will be removed in brdr "
+        "4.5.6; use new_api() instead."
+    )
     assert pathlib.Path(warning.filename).name == "test_deprecations.py"
+
+
+def test_unscheduled_deprecation_raises(monkeypatch):
+    monkeypatch.delitem(DEPRECATIONS, "not-scheduled()", raising=False)
+    with pytest.raises(KeyError):
+        _warn_deprecated("not-scheduled()", "x")
