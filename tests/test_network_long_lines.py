@@ -126,6 +126,7 @@ def test_path_search_options_defaults():
         "weight": "closeness",
         "max_spur_searches": _MAX_SPUR_SEARCHES,
         "max_dfs_steps": _MAX_DFS_STEPS,
+        "path_scoring": "distance",
     }
 
 

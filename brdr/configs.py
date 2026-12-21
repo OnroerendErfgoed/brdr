@@ -89,6 +89,15 @@ class ProcessorConfig:
         within ``network_corridor_factor * relevant_distance`` (at least 2 m)
         of a line (Anchor: of the straight segment between two anchors) are
         used in its path search. None uses the whole graph (as in brdr 0.19).
+    network_path_scoring : str, default "distance"
+        Network, DirectedNetwork and Anchor processors: how the candidate
+        paths are compared with the line; the candidate with the lowest score
+        is the result. "distance" (the criterion of brdr 0.19): mean distance
+        of the vertices of both lines to the other line. "hausdorff": largest
+        deviation. "frechet": discrete Frechet distance (also respects the
+        order along the line). "turning_angle": mean heading difference in
+        degrees along the line, independent of the position. Only geometry is
+        used. Own strategies: `brdr.path_scoring.register_path_scorer`.
     partial_snapping : bool, default False
         Whether to allow snapping of individual segments rather than the
         entire geometry.
@@ -124,6 +133,7 @@ class ProcessorConfig:
     network_directed_connector_penalty_factor: float = 10.0
     network_max_paths: Optional[int] = 50
     network_corridor_factor: Optional[float] = 2.0
+    network_path_scoring: str = "distance"
     partial_snapping: bool = False
     partial_snap_strategy: SnapStrategy = SnapStrategy.PREFER_VERTICES
     partial_snap_max_segment_length: int = 2
