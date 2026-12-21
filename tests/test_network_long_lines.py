@@ -6,7 +6,7 @@ import random
 import time
 
 import pytest
-from shapely import LineString, MultiLineString, Polygon
+from shapely import LineString, MultiLineString, Polygon, from_wkt
 
 from brdr import graph_utils
 from brdr.aligner import Aligner
@@ -335,3 +335,34 @@ def test_directed_network_without_path_returns_the_original(monkeypatch):
     assert result["line"][3]["result"].equals(line)
     remarks = result["line"][3]["properties"][REMARK_FIELD_NAME]
     assert ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED in remarks
+
+
+def test_network_without_path_returns_the_original_line():
+    """Issue #419: undirected graph, no path found: original line + remark.
+
+    At a relevant distance of exactly 2.0 the reference corner (-0.2, 12.2) lies
+    on the buffer boundary of the line end; there was no path and the result
+    was empty (INVALID_EMPTY_RETURNED).
+    """
+    reference = {
+        "R1": from_wkt("POLYGON ((-0.2 0.2, 9.6 0.2, 11.8 12.2, -0.2 12.2, -0.2 0.2))"),
+        "R2": from_wkt(
+            "POLYGON ((-0.2 12.2, 11.8 12.2, 8.8 20.2, -0.2 20.2, -0.2 12.2))"
+        ),
+    }
+    line = from_wkt("LINESTRING (9.2 0, 0 0, 0 10.2)")
+    for rd in (1.5, 2.0, 2.5):
+        aligner = Aligner(
+            crs="EPSG:31370", processor=NetworkGeometryProcessor(ProcessorConfig())
+        )
+        aligner.load_thematic_data(DictLoader({"L": line}))
+        aligner.load_reference_data(DictLoader(reference))
+        r = aligner.process(relevant_distances=[rd]).results["L"][rd]
+        assert not r["result"].is_empty
+        remarks = r["properties"][REMARK_FIELD_NAME]
+        assert ProcessRemark.INVALID_EMPTY_RETURNED not in remarks
+        if rd == 2.0:
+            assert r["result"].equals(line)
+            assert ProcessRemark.NO_NETWORK_PATH_ORIGINAL_RETURNED in remarks
+        else:
+            assert ProcessRemark.NO_NETWORK_PATH_ORIGINAL_RETURNED not in remarks
