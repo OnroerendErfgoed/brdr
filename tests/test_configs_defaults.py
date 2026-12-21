@@ -46,6 +46,8 @@ EXPECTED_PROCESSOR_DEFAULTS = {
     # Path search of the Network processors (#275), new in 0.20.0.
     "network_max_paths": 50,
     "network_corridor_factor": 2.0,
+    # Path scoring of the Network processors (#335), new in 0.20.0.
+    "network_path_scoring": "distance",
     "partial_snapping": False,
     "partial_snap_strategy": SnapStrategy.PREFER_VERTICES,
     "partial_snap_max_segment_length": 2,
