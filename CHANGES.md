@@ -948,3 +948,7 @@ Identical results unless stated (A/B tested).
   copy-paste MCP client configurations (Claude Code, Claude Desktop, other
   stdio clients) plus `uvx`/`pipx run` options to run `brdr-mcp` without a
   project virtualenv in the MCP server docs.
+- Test date time bomb removed ([#423](https://github.com/OnroerendErfgoed/brdr/issues/423)):
+  `test_get_geoms_affected_by_grb_change` used `date.today() - 1000 days` against
+  recorded mock data and would have failed from 2027-01-11. It now uses fixed dates
+  relative to the mock and "not affected" cases that really intersect the mock.
