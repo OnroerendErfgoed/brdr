@@ -29,6 +29,7 @@ from shapely.ops import nearest_points, split
 
 from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.logger import get_logger
+from brdr.path_scoring import get_path_scorer
 from brdr.enums import SnapStrategy
 from brdr.graph_backend import (
     DEFAULT_BACKEND,
@@ -1475,6 +1476,7 @@ def find_best_path_in_network(
     weight="length",
     max_spur_searches=None,
     max_dfs_steps=None,
+    path_scoring=None,
 ):
     """
     The path through ``graph`` between the network nodes at the start and the
@@ -1505,7 +1507,12 @@ def find_best_path_in_network(
       needs a shortest-path search per node of each path to prove there is no
       other one, which dominates on long lines with few alternative routes.
       ``max_spur_searches`` does not apply to these paths: all are compared.
+    * ``path_scoring``: how the candidate paths are compared with
+      ``geom_to_process``: the name of a strategy of `brdr.path_scoring` (or a
+      scorer function ``scorer(candidate, original)``, lower is better).
+      None is ``"distance"``: the total vertex distance, as in brdr 0.19.
     """
+    scorer = get_path_scorer(path_scoring)
     search_state = _prepare_network_path_search(
         geom_to_process,
         graph,
@@ -1570,7 +1577,7 @@ def find_best_path_in_network(
                 continue
             try:
                 line = LineString(path)
-                dist = total_vertex_distance(line, geom_to_process)
+                dist = scorer(line, geom_to_process)
                 if dist < min_dist:
                     min_dist = dist
                     best_line = line

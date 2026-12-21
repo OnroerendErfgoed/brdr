@@ -81,6 +81,7 @@ def _path_search_options(
         "weight": weight,
         "max_spur_searches": max_spur_searches,
         "max_dfs_steps": _MAX_DFS_STEPS,
+        "path_scoring": config.network_path_scoring,
     }
 
 
