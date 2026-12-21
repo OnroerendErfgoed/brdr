@@ -7,6 +7,7 @@ from shapely.geometry import LineString
 from shapely.geometry import MultiLineString
 from shapely.geometry import Polygon
 from shapely import from_wkt
+from shapely.ops import unary_union
 
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
@@ -23,6 +24,8 @@ from brdr.processor import NetworkGeometryProcessor
 from brdr.processor import TopologyProcessor
 from brdr.topo_utils import _dissolve_topo
 from brdr.topo_utils import _generate_topo
+from brdr.topo_utils import _resolve_crossing_arcs
+from brdr.topo_utils import _resolve_node
 
 
 class TestTopology(unittest.TestCase):
@@ -479,10 +482,6 @@ def test_topology_three_neighbours_share_junction_without_gaps_or_overlaps():
             assert geoms[key].intersection(geoms[other]).area == pytest.approx(0.0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#420: the ends of arcs that meet at a node are not aligned together",
-)
 def test_dissolve_topo_overshooting_shared_arc_gives_valid_polygons():
     # The original #204 TODO: manipulate the TopoJSON so that the shared arc
     # protrudes beyond both of its nodes.
@@ -520,9 +519,6 @@ def test_dissolve_topo_overshooting_shared_arc_gives_valid_polygons():
                 "RA": "POLYGON ((0.6 -0.7, 11 -0.7, 10.3 9.3, 0.6 9.3, 0.6 -0.7))",
                 "RB": "POLYGON ((11 -0.7, 20.6 -0.7, 20.6 9.3, 10.3 9.3, 11 -0.7))",
             },
-            marks=pytest.mark.xfail(
-                strict=True, reason="#420: arc ends at a node do not meet"
-            ),
             id="inconsistent-junction-node",
         ),
         pytest.param(
@@ -534,9 +530,6 @@ def test_dissolve_topo_overshooting_shared_arc_gives_valid_polygons():
                 "RA": "POLYGON ((0.4 -0.4, 10.4 -0.4, 10.2 9.6, 0.4 9.6, 0.4 -0.4))",
                 "RB": "POLYGON ((10.4 -0.4, 20.4 -0.4, 20.4 9.6, 10.2 9.6, 10.4 -0.4))",
             },
-            marks=pytest.mark.xfail(
-                strict=True, reason="#421: arcs share a reference segment (spike)"
-            ),
             id="arcs-share-reference-segment",
         ),
     ],
@@ -561,3 +554,172 @@ def test_topology_junction_far_from_reference_junction_gives_valid_polygons(
         assert geom.is_valid
     assert geom_a.intersection(geom_b).area == pytest.approx(0.0)
     assert geom_a.union(geom_b).area == pytest.approx(200.0)
+
+
+def _align_topology(thematic, reference, relevant_distance):
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(
+        DictLoader({key: from_wkt(wkt) for key, wkt in thematic.items()})
+    )
+    aligner.load_reference_data(
+        DictLoader({key: from_wkt(wkt) for key, wkt in reference.items()})
+    )
+    results = aligner.process(relevant_distances=[relevant_distance]).results
+    return {key: res[relevant_distance]["result"] for key, res in results.items()}
+
+
+def _assert_gapless_polygons(geoms, expected_area):
+    for key, geom in geoms.items():
+        assert geom.geom_type == "Polygon", key
+        assert geom.is_valid, key
+    keys = sorted(geoms)
+    for i, key in enumerate(keys):
+        for other in keys[i + 1 :]:
+            assert geoms[key].intersection(geoms[other]).area < 1e-6, (key, other)
+    union = unary_union(list(geoms.values()))
+    assert union.area == pytest.approx(expected_area, abs=1e-6)
+    assert union.geom_type == "Polygon"  # no gap between the neighbours
+
+
+_GRID_2X2_420 = (
+    {
+        "p00": "POLYGON ((0 0, 8.3 0, 8.6 9.5, 0 11.3, 0 0))",
+        "p01": "POLYGON ((0 11.3, 8.6 9.5, 9 20, 0 20, 0 11.3))",
+        "p10": "POLYGON ((8.3 0, 20 0, 20 11.3, 8.6 9.5, 8.3 0))",
+        "p11": "POLYGON ((8.6 9.5, 20 11.3, 20 20, 9 20, 8.6 9.5))",
+    },
+    {
+        "r00": "POLYGON ((0.4 0.6, 12.4 0.6, 9.9 11.1, 0.4 10.8, 0.4 0.6))",
+        "r01": "POLYGON ((0.4 10.8, 9.9 11.1, 10.9 20.6, 0.4 20.6, 0.4 10.8))",
+        "r10": "POLYGON ((12.4 0.6, 20.4 0.6, 20.4 11.3, 9.9 11.1, 12.4 0.6))",
+        "r11": "POLYGON ((9.9 11.1, 20.4 11.3, 20.4 20.6, 10.9 20.6, 9.9 11.1))",
+    },
+)
+_GRID_2X2_421 = (
+    {
+        "p00": "POLYGON ((0 0, 11 0, 11 11.5, 0 10.2, 0 0))",
+        "p01": "POLYGON ((0 10.2, 11 11.5, 9.1 20, 0 20, 0 10.2))",
+        "p10": "POLYGON ((11 0, 20 0, 20 11.9, 11 11.5, 11 0))",
+        "p11": "POLYGON ((11 11.5, 20 11.9, 20 20, 9.1 20, 11 11.5))",
+    },
+    {
+        "r00": "POLYGON ((0.1 0.4, 11.8 0.4, 9.2 9.9, 0.1 11.4, 0.1 0.4))",
+        "r01": "POLYGON ((0.1 11.4, 9.2 9.9, 11 20.4, 0.1 20.4, 0.1 11.4))",
+        "r10": "POLYGON ((11.8 0.4, 20.1 0.4, 20.1 10.7, 9.2 9.9, 11.8 0.4))",
+        "r11": "POLYGON ((9.2 9.9, 20.1 10.7, 20.1 20.4, 11 20.4, 9.2 9.9))",
+    },
+)
+
+
+def test_topology_2x2_grid_has_no_gap_between_neighbours():
+    # #420: the nodes of the four features were moved to different positions
+    # (a 9 m2 gap, a GeometryCollection and a MultiPolygon).
+    thematic, reference = _GRID_2X2_420
+    geoms = _align_topology(thematic, reference, 2.0)
+    expected = unary_union([from_wkt(wkt) for wkt in thematic.values()]).area
+    _assert_gapless_polygons(geoms, expected)
+
+
+def test_topology_2x2_grid_node_on_reference_line_has_no_overlap():
+    # #421: the 4-way node moved onto a reference edge; aligned arcs crossed
+    # each other (p00 and p11 overlapped by 64 m2).
+    thematic, reference = _GRID_2X2_421
+    geoms = _align_topology(thematic, reference, 2.0)
+    expected = unary_union([from_wkt(wkt) for wkt in thematic.values()]).area
+    _assert_gapless_polygons(geoms, expected)
+
+
+def test_topology_arcs_meeting_at_a_node_end_at_the_same_point():
+    # #420: one position per node, whatever the arcs did.
+    thematic, reference = _GRID_2X2_420
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(
+        DictLoader({key: from_wkt(wkt) for key, wkt in thematic.items()})
+    )
+    aligner.load_reference_data(
+        DictLoader({key: from_wkt(wkt) for key, wkt in reference.items()})
+    )
+    aligner.process(relevant_distances=[2.0])
+    processor = aligner.processor
+    resolved = next(iter(processor._resolved_cache.values()))
+    nodes = resolved["node_positions"]
+    aligned = 0
+    for arc_id, arc in processor.thematic_geometries_to_process.items():
+        line = resolved["arcs"][arc_id]["result"]
+        if line is None:  # arc that kept its original geometry
+            continue
+        aligned += 1
+        assert tuple(line.coords[0]) == nodes[tuple(arc.coords[0])]
+        assert tuple(line.coords[-1]) == nodes[tuple(arc.coords[-1])]
+    assert aligned > 0
+
+
+def test_resolve_node_prefers_reference_vertex_then_boundary_then_itself():
+    aligner = Aligner(crs="EPSG:31370")
+    aligner.load_reference_data(DictLoader({"R": Polygon([(0, 0), (10, 0), (10, 10)])}))
+    reference = aligner.reference_data
+    # vertex within the relevant distance wins over the nearest boundary point
+    assert _resolve_node((10.3, 0.4), reference, 1.0) == (10.0, 0.0)
+    # no vertex in reach: nearest point on the boundary
+    assert _resolve_node((5.0, -0.6), reference, 1.0) == (5.0, 0.0)
+    # nothing in reach: the node itself
+    assert _resolve_node((50.0, 50.0), reference, 1.0) == (50.0, 50.0)
+
+
+def test_resolve_crossing_arcs_keeps_original_of_crossing_arc():
+    # Two original arcs that do not cross; the aligned version of the second
+    # crosses the first: the arc that moved furthest returns to its original.
+    originals = {
+        0: LineString([(0, 0), (10, 0)]),
+        1: LineString([(5, 1), (5, 3)]),
+    }
+    results = {
+        0: {"result": LineString([(0, 0), (10, 0)])},
+        1: {"result": LineString([(5, 1), (5, -2)])},
+    }
+    out = _resolve_crossing_arcs(results, originals, {})
+    assert out[0]["result"] is not None
+    assert out[1]["result"] is None
+    # No crossing: everything stays aligned
+    results[1] = {"result": LineString([(5, 1), (5, 2)])}
+    out = _resolve_crossing_arcs(results, originals, {})
+    assert all(value["result"] is not None for value in out.values())
+
+
+@pytest.mark.parametrize("relevant_distance", [1.0, 3.0])
+def test_topology_jittered_grid_gives_polygons_without_overlap(relevant_distance):
+    # A 3x3 grid jittered by up to 2 m (thematic and reference), the setup of
+    # the #204 harness.
+    import random
+
+    def jittered_grid(rng):
+        nodes = {
+            (i, j): (i * 10 + rng.uniform(-2, 2), j * 10 + rng.uniform(-2, 2))
+            for i in range(4)
+            for j in range(4)
+        }
+        return {
+            f"p{i}{j}": Polygon(
+                [nodes[i, j], nodes[i + 1, j], nodes[i + 1, j + 1], nodes[i, j + 1]]
+            )
+            for i in range(3)
+            for j in range(3)
+        }
+
+    for seed in range(5):
+        thematic = jittered_grid(random.Random(seed))
+        reference = jittered_grid(random.Random(seed + 1000))
+        aligner = Aligner(
+            crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig())
+        )
+        aligner.load_thematic_data(DictLoader(thematic))
+        aligner.load_reference_data(DictLoader(reference))
+        results = aligner.process(relevant_distances=[relevant_distance]).results
+        geoms = {k: r[relevant_distance]["result"] for k, r in results.items()}
+        for key, geom in geoms.items():
+            assert geom.geom_type == "Polygon", (seed, key)
+            assert geom.is_valid, (seed, key)
+        keys = sorted(geoms)
+        for i, key in enumerate(keys):
+            for other in keys[i + 1 :]:
+                assert geoms[key].intersection(geoms[other]).area < 1e-6, (seed, key)

@@ -847,6 +847,19 @@ Identical results unless stated (A/B tested).
   identifiers (letters, digits, underscores) and raise a `ValueError`
   otherwise, before any feature is processed. The signature is unchanged.
   ([#401](https://github.com/OnroerendErfgoed/brdr/issues/401))
+- `TopologyProcessor`: arcs that meet at a node now end at the same point, and
+  aligned arcs no longer produce spikes, `GeometryCollection` results, gaps or
+  overlaps between neighbours
+  ([#420](https://github.com/OnroerendErfgoed/brdr/issues/420),
+  [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)). Every
+  topology node gets one aligned position (the nearest reference vertex within
+  `relevant_distance`, else the nearest point on a reference boundary, else the
+  node itself) and the ends of all arcs are set to it. Zero-width spikes and
+  zero-area slivers are removed from polygon results. All arcs are now aligned
+  once per set of parameters; a feature that is still invalid or overlaps a
+  neighbour gets the arc that moved furthest back to its original geometry
+  (remark `TOPOLOGY_ARC_ORIGINAL_RETURNED`). On random jittered 3x3 grids (200
+  runs) the runs with a non-Polygon result, gap or overlap went from 182 to 0.
 
 ### Performance
 
