@@ -285,6 +285,8 @@ def test_long_line_on_dense_network(backend):
         NetworkGeometryProcessor, line, reference, rd, network_graph_backend=backend
     )
     assert warnings == 0
+    # generous wall-clock bound (a few seconds in practice; the depth-first
+    # search did not finish in 15 minutes): only in the slow lane, so no flakiness
     assert seconds < 60
     assert result.hausdorff_distance(line) <= rd
     # follows the line: the mean vertex distance is a fraction of rd

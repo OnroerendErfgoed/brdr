@@ -157,7 +157,12 @@ def test_threaded_predict_stress_with_fixed_precision_reference(
     max_workers, reuse_equal_results, caplog
 ):
     """Before the fix this crashed the process (or logged `empty geometry
-    returned`) in most runs."""
+    returned`) in most runs (regression #407).
+
+    Kept as a stress test on purpose: it is slow (about a minute per case, most
+    of the full-suite time), so it is only run in the slow lane. Dropping a
+    parametrization would be an option if the suite time becomes a problem.
+    """
     thematic, reference = _parcels(14, seed=1)
     with caplog.at_level(logging.ERROR):
         serial = _predict(thematic, reference, -1, reuse_equal_results)
