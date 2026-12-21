@@ -786,6 +786,14 @@ Identical results unless stated (A/B tested).
   result. Results that had a directed path are unchanged. On the 1.2 km
   benchmark line of #275 (dense 10 m parcel grid), DirectedNetwork at a
   relevant distance of 2 and 5 m now gives the same line as Network.
+- GRB false-positive analysis (`brdr.be.grb.analysis`,
+  `get_false_positive_grb_parcels_dataframe` with `conn_str`): the PostGIS
+  query no longer inserts the search geometry and SRID into the SQL text;
+  they are passed as query parameters. `tablename` (optionally
+  `schema.table`), `ref_id_name` and `geometry_name` must be plain SQL
+  identifiers (letters, digits, underscores) and raise a `ValueError`
+  otherwise, before any feature is processed. The signature is unchanged.
+  ([#401](https://github.com/OnroerendErfgoed/brdr/issues/401))
 
 ### Structure and API
 
