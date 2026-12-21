@@ -851,6 +851,16 @@ Identical results unless stated (A/B tested).
   a mean vertex distance at most 0.005 m larger.
 - The shortest-first search (also used by the Anchor processor) no longer
   computes one path more than `max_paths` it then does not use.
+- GRB actualisation statistics [#395]: the rows of one feature can have
+  different evaluation labels (each prediction is labelled on its own, e.g.
+  `to_check_prediction_multi` and `to_check_prediction_multi_full`).
+  `summarize_grb_actualisation()['input_evaluations']` now counts such a
+  feature under the label of its best row (highest `brdr_prediction_score`,
+  first row on a tie) instead of its first row. A feature whose processing
+  fails was already kept in the output of
+  `update_featurecollection_to_actual_grb` (original geometry, label
+  `to_check_no_prediction`) and counted in `input_count`; this is now
+  documented and covered by tests.
 
 ### Structure and API
 

@@ -17,6 +17,7 @@ from brdr.constants import (
     METADATA_FIELD_NAME,
     EVALUATION_FIELD_NAME,
     ID_THEME_FIELD_NAME,
+    PREDICTION_SCORE,
 )
 from brdr.enums import FullReferenceStrategy, AlignerResultType, Evaluation
 from brdr.loader import GeoJsonLoader
@@ -108,8 +109,11 @@ def update_featurecollection_to_actual_grb(
         updated alignment observations. Every input feature is included:
         features not affected by a GRB change are labelled
         `Evaluation.NOT_EVALUATED`, affected features without a change
-        `Evaluation.NO_CHANGE`. Use `summarize_grb_actualisation` to get
-        counts of the result.
+        `Evaluation.NO_CHANGE`. An affected feature whose processing failed
+        (no process result) keeps its original geometry and is labelled
+        `Evaluation.TO_CHECK_NO_PREDICTION`. An evaluated feature can have
+        several rows (one per prediction) with different labels. Use
+        `summarize_grb_actualisation` to get counts of the result.
 
     Notes
     -----
@@ -214,7 +218,9 @@ def update_featurecollection_to_actual_grb(
         else:
             affected_and_not_changed.append(k)
 
-    # EXECUTE evaluation
+    # EXECUTE evaluation. It returns a row for every thematic feature: one
+    # without a process result keeps its original geometry and is labelled
+    # TO_CHECK_NO_PREDICTION (see Evaluator.update_evaluation_with_original).
     aligner_result = aligner.evaluate(
         relevant_distances=relevant_distances,
         thematic_ids=affected_and_changeable,
@@ -244,6 +250,14 @@ def _evaluation_label(value: Any) -> str:
     return value.value if hasattr(value, "value") else str(value)
 
 
+def _prediction_score(properties: Dict[str, Any]) -> float:
+    """The prediction score of a result row; -inf if missing or invalid."""
+    try:
+        return float(properties.get(PREDICTION_SCORE))
+    except (TypeError, ValueError):
+        return float("-inf")
+
+
 def summarize_grb_actualisation(
     featurecollections: Dict[str, Any],
 ) -> Dict[str, Any]:
@@ -253,9 +267,19 @@ def summarize_grb_actualisation(
     Every input feature is present in that result: features not affected by
     a GRB change are labelled `Evaluation.NOT_EVALUATED`, affected features
     whose alignment does not change are labelled `Evaluation.NO_CHANGE`, and
-    the other affected features carry the label of their evaluation. A
-    feature can have several rows (one per prediction), so the per-input
-    counts use the thematic id (`ID_THEME_FIELD_NAME`) of each row.
+    the other affected features carry the label of their evaluation; an
+    affected feature whose processing failed keeps its original geometry and
+    is labelled `Evaluation.TO_CHECK_NO_PREDICTION`. A feature can have
+    several rows (one per prediction), so the per-input counts use the
+    thematic id (`ID_THEME_FIELD_NAME`) of each row.
+
+    The rows of one feature can have different labels: each prediction is
+    labelled on its own, e.g. `to_check_prediction_multi` for one candidate
+    and `to_check_prediction_multi_full` for a candidate made of full
+    reference features. A feature is then counted once, under the label of
+    its best row: the row with the highest prediction score
+    (`brdr_prediction_score`), the first of those rows on a tie. Rows
+    without a label are ignored for the per-input label.
 
     Parameters
     ----------
@@ -278,7 +302,7 @@ def summarize_grb_actualisation(
         - `affected_evaluated`: affected input features that were evaluated
           (all other labels).
         - `input_evaluations`: count of input features per `Evaluation`
-          label (the label of a feature's first row).
+          label (the label of a feature's best row, see above).
 
     Examples
     --------
@@ -288,7 +312,8 @@ def summarize_grb_actualisation(
     """
     features = (featurecollections.get("result") or {}).get("features") or []
     evaluations: Dict[str, int] = {}
-    input_labels: Dict[Any, str] = {}
+    # Per input feature: (prediction score, label) of its best labelled row.
+    input_labels: Dict[Any, Optional[tuple]] = {}
     for index, feature in enumerate(features):
         properties = feature.get("properties") or {}
         value = properties.get(EVALUATION_FIELD_NAME)
@@ -296,12 +321,19 @@ def summarize_grb_actualisation(
         if label is not None:
             evaluations[label] = evaluations.get(label, 0) + 1
         theme_id = properties.get(ID_THEME_FIELD_NAME, ("row", index))
-        if theme_id not in input_labels or input_labels[theme_id] is None:
-            input_labels[theme_id] = label
+        best = input_labels.get(theme_id)
+        if label is None:
+            input_labels.setdefault(theme_id, None)
+            continue
+        score = _prediction_score(properties)
+        # Strictly higher: on a tie the first row wins.
+        if best is None or score > best[0]:
+            input_labels[theme_id] = (score, label)
 
     input_evaluations: Dict[str, int] = {}
-    for label in input_labels.values():
-        if label is not None:
+    for best in input_labels.values():
+        if best is not None:
+            label = best[1]
             input_evaluations[label] = input_evaluations.get(label, 0) + 1
     not_affected = input_evaluations.get(Evaluation.NOT_EVALUATED.value, 0)
     affected_unchanged = input_evaluations.get(Evaluation.NO_CHANGE.value, 0)
