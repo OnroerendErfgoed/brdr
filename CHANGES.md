@@ -755,6 +755,22 @@ Identical results unless stated (A/B tested).
   are unchanged. In a synthetic test with 40 single parcels (relevant
   distance 2 m), Topology and Network results now match for 40 of 40 (before:
   0 of 40).
+- Threaded `process()` / `predict()` no longer crash (access violation) or
+  silently return wrong results ("error: empty geometry returned",
+  `TopologyException`, "Scale factor must be non-zero") when the input
+  geometries have a fixed precision model, e.g. from `shapely.set_precision`
+  ([#407](https://github.com/OnroerendErfgoed/brdr/issues/407)). Such a
+  geometry belongs to its own GEOS geometry factory, as does every geometry
+  GEOS derives from it, and GEOS counts the geometries of a factory with a
+  counter that is not thread-safe: the worker threads, which share the
+  reference geometries, deleted the factory while it was still in use. The
+  loaders (and the `processing_area` of `process()`) now convert geometries
+  with a fixed precision model to floating precision with the same
+  coordinates (new helper `brdr.geometry_utils.drop_fixed_precision`; one
+  INFO message per load). Results for such input can differ slightly from
+  serial results of 0.19 (GEOS no longer rounds overlay results to the
+  grid), but threaded and serial results are now identical. Input with
+  floating precision (GeoJSON, WFS, GeoPackage, ...) is unchanged.
 - DirectedNetwork processor: an open line no longer gets an empty result
   when the reference has a gap along it
   ([#404](https://github.com/OnroerendErfgoed/brdr/issues/404)). In directed

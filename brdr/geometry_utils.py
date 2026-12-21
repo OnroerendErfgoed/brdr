@@ -421,7 +421,67 @@ def normalize_geometries(
         array[i] = normalize_geometry(
             array[i], feature_id=feature_ids[i], context=context
         )
-    return array.tolist()
+    return drop_fixed_precision(array, context=context).tolist()
+
+
+def drop_fixed_precision(geometries, *, context: str = "geometry processing"):
+    """
+    The geometries with a fixed precision model as floating-precision copies.
+
+    A geometry with a fixed precision model (e.g. from
+    ``shapely.set_precision``) belongs to its own GEOS geometry factory, and
+    so does every geometry GEOS derives from it. GEOS counts the geometries
+    of a factory with a counter that is not thread-safe: creating and
+    deleting such geometries in several threads at once (as the worker
+    threads of `Aligner.process` do with the shared reference geometries)
+    corrupts the counter, which deletes the factory while it is still in use
+    (crashes, or ``TopologyException`` from overlays). See issue #407.
+
+    The copies have the same coordinates and use the default (floating
+    precision) factory, which is never deleted. Geometries without a fixed
+    precision model are returned as is.
+
+    Parameters
+    ----------
+    geometries : BaseGeometry or array_like of BaseGeometry
+        One geometry, or an array of geometries (missing ones allowed).
+    context : str, optional
+        Description of the operation, used in the log message.
+
+    Returns
+    -------
+    BaseGeometry or numpy.ndarray
+        Same shape as the input.
+    """
+    if geometries is None:
+        return None
+    if isinstance(geometries, BaseGeometry):
+        if not shapely.get_precision(geometries) > 0:
+            return geometries
+        return drop_fixed_precision(
+            np.array([geometries], dtype=object), context=context
+        )[0]
+    originals = np.asarray(geometries, dtype=object)
+    # nan (missing geometry) > 0 is False
+    fixed = np.flatnonzero(shapely.get_precision(originals) > 0)
+    if fixed.size == 0:
+        return originals
+    # WKB keeps the coordinates exactly; the reader uses the default factory
+    copies = shapely.from_wkb(shapely.to_wkb(originals[fixed]))
+    array = originals.copy()
+    array[fixed] = copies
+    for original, copy_ in zip(originals[fixed], copies):
+        # same coordinates: same validity (the check is skipped when cached)
+        _remember_validity(copy_, is_valid_cached(original))
+    LOGGER.info(
+        "%d of %d geometries had a fixed precision model during %s; brdr uses "
+        "them with floating precision (same coordinates), as GEOS cannot "
+        "share fixed-precision geometries between threads.",
+        fixed.size,
+        len(array),
+        context,
+    )
+    return array
 
 
 def buffer_neg_pos(geometry, buffer_value, mitre_limit=5):

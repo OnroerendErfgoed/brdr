@@ -36,6 +36,7 @@ from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import buffer_pos
 from brdr.geometry_utils import ensure_valid
+from brdr.geometry_utils import drop_fixed_precision
 from brdr.geometry_utils import ensure_valid_output
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
@@ -498,7 +499,10 @@ class Aligner:
 
         processing_area_valid = None
         if processing_area is not None:
-            processing_area_valid = ensure_valid(processing_area)
+            # shared by the worker threads: see `drop_fixed_precision`
+            processing_area_valid = ensure_valid(
+                drop_fixed_precision(processing_area, context="processing")
+            )
             if processing_area_valid is None or processing_area_valid.is_empty:
                 processing_area_valid = None
 
