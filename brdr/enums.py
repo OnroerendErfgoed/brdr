@@ -13,7 +13,10 @@ class OpenDomainStrategy(str, Enum):
     Attributes
     ----------
     EXCLUDE : str
-        Exclude open-domain parts from the resulting geometry.
+        Exclude open-domain parts from the resulting geometry. A geometry
+        (or part of it) outside all reference polygons is dropped, so the result
+        can be empty; the Network processor reports it with
+        `ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE`.
     AS_IS : str
         Keep open-domain parts unchanged.
     SNAP_INNER_SIDE : str
@@ -153,6 +156,10 @@ class ProcessRemark(str, Enum):
     TOPOLOGY_ARC_ORIGINAL_RETURNED : str
         Topology: at least one arc of the feature had no usable aligned line
         (empty or not a line); the original arc is kept for it.
+    OD_EXCLUDED_OUTSIDE_REFERENCE : str
+        `OpenDomainStrategy.EXCLUDE`: (a part of) the geometry lies outside
+        the reference polygons and is excluded. When nothing is left, the
+        result is an empty geometry.
     """
 
     RESULT_UNCHANGED = "resulting geometry equal to original geometry"
@@ -171,6 +178,9 @@ class ProcessRemark(str, Enum):
     )
     TOPOLOGY_ARC_ORIGINAL_RETURNED = (
         "topology: an arc could not be aligned: original arc kept"
+    )
+    OD_EXCLUDED_OUTSIDE_REFERENCE = (
+        "open domain excluded: geometry outside the reference polygons is dropped"
     )
 
 
