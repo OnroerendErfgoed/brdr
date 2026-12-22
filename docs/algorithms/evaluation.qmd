@@ -229,7 +229,7 @@ the metadata holds no observations and no equality can be found.
 The comparison in step 6, for the stored description of the **1.1 m** result
 (thematic data = that result):
 
-| candidate | `full_base` | `full_actual` | `equal_reference_features` | `od_alike` | `diff_area` | `diff_percentage` | label | score |
+| candidate | `brdr_full_base` | `brdr_full_actual` | `equal_reference_features` | `od_alike` | `brdr_diff_area` | `brdr_diff_percentage` | label | score |
 |---|---|---|---|---|---|---|---|---|
 | `0.0` | False | False | True | True | 0 | 0 | `EQUALITY_BY_ID` | 100 |
 | `2.5` | False | True | False | True | 15.75 | 24.1 | `TO_CHECK_PREDICTION_MULTI_FULL` | 37.5 |
@@ -239,7 +239,7 @@ feature `r1`, partially covered, in both: `EQUALITY_BY_ID`. At `2.5` the
 reference feature is covered completely instead of partially (the `full` flags
 differ), so the features are not "equal" and neither are both full: no equality,
 a full candidate, count `2`: `TO_CHECK_PREDICTION_MULTI_FULL`. The
-`diff_area`/`diff_percentage` fields show how far apart the overlaps are, but
+`brdr_diff_area`/`brdr_diff_percentage` fields show how far apart the overlaps are, but
 they do not decide anything.
 
 ## Edge cases and remarks
