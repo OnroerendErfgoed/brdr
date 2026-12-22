@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -43,10 +78,10 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -153,6 +188,10 @@ window.Quarto = {
 <span class="menu-text">How-to</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./cli.html"> 
 <span class="menu-text">CLI</span></a>
   </li>  
@@ -211,6 +250,8 @@ window.Quarto = {
   <li><a href="#snap_strategy" id="toc-snap_strategy" class="nav-link" data-scroll-target="#snap_strategy"><code>snap_strategy</code></a></li>
   <li><a href="#od_strategy-open-domain" id="toc-od_strategy-open-domain" class="nav-link" data-scroll-target="#od_strategy-open-domain"><code>od_strategy</code> (Open Domain)</a></li>
   <li><a href="#processing_area" id="toc-processing_area" class="nav-link" data-scroll-target="#processing_area"><code>processing_area</code></a></li>
+  <li><a href="#network-path-search-parameters" id="toc-network-path-search-parameters" class="nav-link" data-scroll-target="#network-path-search-parameters">Network path search parameters</a></li>
+  <li><a href="#network-path-scoring" id="toc-network-path-scoring" class="nav-link" data-scroll-target="#network-path-scoring">Network path scoring</a></li>
   <li><a href="#directed-network-parameters" id="toc-directed-network-parameters" class="nav-link" data-scroll-target="#directed-network-parameters">Directed network parameters</a></li>
   <li><a href="#tuning-workflow" id="toc-tuning-workflow" class="nav-link" data-scroll-target="#tuning-workflow">Tuning workflow</a></li>
   <li><a href="#performance-notes" id="toc-performance-notes" class="nav-link" data-scroll-target="#performance-notes">Performance notes</a></li>
@@ -293,7 +334,7 @@ window.Quarto = {
 <li>Practical note: when the reference dataset has only lines/points and no polygonal coverage, open-domain strategy effects are intentionally limited.</li>
 <li>Choose explicitly based on business semantics:
 <ul>
-<li><code>EXCLUDE</code>: leave the open domain out of the result</li>
+<li><code>EXCLUDE</code>: leave the open domain out of the result. Everything outside the reference polygons is dropped, so a point outside all of them gives an empty geometry. The Network processor (points, lines) reports this with the remark <code>OD_EXCLUDED_OUTSIDE_REFERENCE</code> in <code>brdr_remark</code> (#442); use another <code>od_strategy</code> for points that should still move to a border</li>
 <li><code>AS_IS</code>: keep the open-domain part unchanged</li>
 <li><code>SNAP_INNER_SIDE</code>, <code>SNAP_ALL_SIDE</code>: align the open-domain part to the reference boundaries (inner side only, or all sides)</li>
 <li><code>SNAP_PREFER_VERTICES</code>, <code>SNAP_PREFER_ENDS_AND_ANGLES</code>, <code>SNAP_NO_PREFERENCE</code>, <code>SNAP_ONLY_VERTICES</code>: snap the open-domain part with the matching snap strategy</li>
@@ -314,6 +355,106 @@ window.Quarto = {
 <li>lines: reconnected at the area boundary (ends moved together within <code>correction_distance</code>, otherwise a short connector along the boundary); parts of a line within half the relevant distance of the area boundary (an area drawn along the border the line follows) are processed too</li>
 </ul></li>
 </ul>
+</section>
+<section id="network-path-search-parameters" class="level2">
+<h2 class="anchored" data-anchor-id="network-path-search-parameters">Network path search parameters</h2>
+<p>The Network and DirectedNetwork processors look for the path through the reference network that is closest to an open line; the Anchor processor does the same for each piece of a line between two anchors (the anchors are matched to reference <em>vertices</em>, see the <a href="./processor-selection.html">Processor Guide</a>; the Network processors have no such requirement). On long lines in a meshed network the number of possible paths is huge, so the search is limited by two fields that these three processors share:</p>
+<ul>
+<li><code>network_max_paths</code> (default <code>50</code>): at most this many candidate paths are compared with the line. When there are no more paths than that, all are compared. Otherwise the Network processors start with the path that follows the line most closely, and on long lines stop earlier, after a fixed budget of shortest-path searches; the Anchor processor starts with the shortest path, without budget.</li>
+<li><code>network_corridor_factor</code> (default <code>2.0</code>): only network nodes within <code>network_corridor_factor * relevant_distance</code> (at least 2 m) of the line (Anchor: of the straight segment between two anchors) are used.</li>
+</ul>
+<p>Set both to <code>None</code> for the unrestricted depth-first search of brdr 0.19 (can be very slow on long lines). Polygon rings are not affected. The other processors do not use these fields.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>field</th>
+<th>Network</th>
+<th>DirectedNetwork</th>
+<th>Anchor</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>network_max_paths</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td><code>network_corridor_factor</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td>candidate order</td>
+<td>closest to the line first</td>
+<td>closest to the line first</td>
+<td>shortest first</td>
+</tr>
+<tr class="even">
+<td>spur-search budget on long lines</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="network-path-scoring" class="level2">
+<h2 class="anchored" data-anchor-id="network-path-scoring">Network path scoring</h2>
+<p>The search above produces candidate paths; <code>network_path_scoring</code> decides which candidate wins. It is a name, and the candidate with the <strong>lowest</strong> score is the result. Only geometry is used, never attributes of the reference data.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><code>network_path_scoring</code></th>
+<th>score</th>
+<th>use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>"distance"</code> (default)</td>
+<td>mean distance of the vertices of both lines to the other line (the criterion of brdr 0.19)</td>
+<td>almost always</td>
+</tr>
+<tr class="even">
+<td><code>"hausdorff"</code></td>
+<td>largest deviation between candidate and line</td>
+<td>no part of the result may stray far from the line</td>
+</tr>
+<tr class="odd">
+<td><code>"frechet"</code></td>
+<td>discrete Frechet distance: as Hausdorff, but also respects the order along the line</td>
+<td>the candidates can double back or run parallel</td>
+</tr>
+<tr class="even">
+<td><code>"turning_angle"</code></td>
+<td>mean heading difference (degrees) along the line, independent of position</td>
+<td>the result must have the <em>form</em> of the line, e.g.&nbsp;a smooth road instead of a jagged outline</td>
+</tr>
+</tbody>
+</table>
+<p><code>"turning_angle"</code> ignores where a candidate lies, so combine it with a distance when candidates can be far from the line:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.path_scoring <span class="im">import</span> combine_scorers, register_path_scorer</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>register_path_scorer(</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="st">"distance_and_form"</span>,</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    combine_scorers({<span class="st">"distance"</span>: <span class="fl">1.0</span>, <span class="st">"turning_angle"</span>: <span class="fl">0.05</span>}),  <span class="co"># m + 0.05 * degrees</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>config <span class="op">=</span> ProcessorConfig(network_path_scoring<span class="op">=</span><span class="st">"distance_and_form"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Own strategies are functions <code>scorer(candidate, original) -&gt; float</code> (two <code>LineString</code> objects, lower is better) registered with <code>register_path_scorer</code>. A scorer only chooses between the candidates of the search (at most <code>network_max_paths</code>, generated by closeness to the line), so it cannot find a path that the search does not produce. The Network, DirectedNetwork and Anchor processors use it; polygon rings are not affected.</p>
 </section>
 <section id="directed-network-parameters" class="level2">
 <h2 class="anchored" data-anchor-id="directed-network-parameters">Directed network parameters</h2>
@@ -429,12 +570,12 @@ window.Quarto = {
 <tr class="even">
 <td><code>angle_threshold_degrees</code></td>
 <td><code>120.0</code></td>
-<td>Angle threshold used by <code>SnapStrategy.PREFER_ENDS_AND_ANGLES</code>. Vertices with an interior angle smaller than or equal to this threshold are considered angle-priority vertices.</td>
+<td>Angle threshold used by <code>SnapStrategy.PREFER_ENDS_AND_ANGLES</code>, and by the Anchor processor for its sharp-angle anchors. Vertices with an interior angle smaller than or equal to this threshold are considered angle-priority vertices (or sharp-angle anchors).</td>
 </tr>
 <tr class="odd">
 <td><code>max_anchor_distance</code></td>
 <td><code>100.0</code></td>
-<td>Maximum spacing (meters) for periodic anchor points on long, mostly straight thematic lines in AnchorGeometryProcessor.</td>
+<td>Maximum spacing (meters) for periodic anchor points on long, mostly straight thematic lines in AnchorGeometryProcessor. Anchors are matched to reference vertices within the relevant distance, so they only take effect where the reference has vertices.</td>
 </tr>
 <tr class="even">
 <td><code>network_use_directed_graph</code></td>
@@ -472,21 +613,36 @@ window.Quarto = {
 <td>Multiplier applied to connector edge lengths in directed mode.</td>
 </tr>
 <tr class="odd">
+<td><code>network_max_paths</code></td>
+<td><code>50</code></td>
+<td>Network, DirectedNetwork and Anchor processors: maximum number of candidate paths compared with a line (all of them when there are no more); Network: closest-first, long lines stop earlier (search budget); Anchor: shortest-first. None: depth-first search of brdr 0.19.</td>
+</tr>
+<tr class="even">
+<td><code>network_corridor_factor</code></td>
+<td><code>2.0</code></td>
+<td>Network, DirectedNetwork and Anchor processors: only nodes within this factor times the relevant distance (at least 2 m) of a line (Anchor: of the segment between two anchors) are used in its path search. None: whole graph.</td>
+</tr>
+<tr class="odd">
+<td><code>network_path_scoring</code></td>
+<td><code>'distance'</code></td>
+<td>Network, DirectedNetwork and Anchor processors: how candidate paths are compared with the line (lowest score wins): <code>'distance'</code> (mean vertex distance, as in brdr 0.19), <code>'hausdorff'</code>, <code>'frechet'</code>, <code>'turning_angle'</code>, or a name registered with <code>brdr.path_scoring.register_path_scorer</code>.</td>
+</tr>
+<tr class="even">
 <td><code>partial_snapping</code></td>
 <td><code>False</code></td>
 <td>Whether to allow snapping of individual segments rather than the entire geometry.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>partial_snap_strategy</code></td>
 <td><code>'PREFER_VERTICES'</code></td>
 <td>The strategy used specifically for partial snapping operations. When snapping of partial geometries (geom_x) is executed, This strategy will be applied.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>partial_snap_max_segment_length</code></td>
 <td><code>2</code></td>
 <td>The maximum segment length allowed during partial snapping. When real snapping of vertices is used, the input geometry will be split up by default in parts of max X meter</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>area_limit</code></td>
 <td><code>None</code></td>
 <td>Maximum area (m²) of a thematic geometry. A larger geometry is not processed: a warning is logged and its result is None (in <code>evaluate</code> it gets <code>Evaluation.TO_CHECK_NO_PREDICTION</code>).</td>

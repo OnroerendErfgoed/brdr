@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -43,10 +43,10 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -122,6 +122,10 @@ ul.task-list li input[type="checkbox"] {
   <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./cli.html"> 
@@ -253,6 +257,8 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>Short answer: no, processing is 2D.</li>
 <li>Long answer: alignment is computed on X/Y coordinates. Any Z or M values are not used by the core alignment logic.</li>
+<li>Z and M values are dropped when geometries are loaded: output geometries are always 2D. When input geometries have Z and/or M values, <code>brdr</code> logs one warning per load (not one per feature).</li>
+<li>Keeping Z or M values on the aligned output is not supported: aligned vertices move or are new, so there is no reliable Z/M value for them.</li>
 </ul>
 </section>
 <section id="is-topology-preserved-between-thematic-input-features" class="level2">
@@ -337,6 +343,10 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>processor intermediate output was unusable (e.g.&nbsp;invalid/empty/type mismatch path); <code>brdr</code> returned empty geometry.</li>
 </ul></li>
+<li><code>OD_EXCLUDED_OUTSIDE_REFERENCE</code>:
+<ul>
+<li><code>od_strategy=EXCLUDE</code> (Network processor): (a part of) the geometry lies outside the reference polygons and was dropped; the result is empty when nothing is left.</li>
+</ul></li>
 <li><code>CHANGED_AMOUNT_GEOMETRIES</code>:
 <ul>
 <li>the resulting (multi)geometry has a different number of parts than the original.</li>
@@ -348,6 +358,22 @@ ul.task-list li input[type="checkbox"] {
 <li><code>NOT_EVALUATED_ORIGINAL_RETURNED</code>:
 <ul>
 <li>the feature was not evaluated (e.g.&nbsp;not in <code>thematic_ids</code>, or no prediction); the original geometry is returned.</li>
+</ul></li>
+<li><code>NO_DIRECTED_PATH_ORIGINAL_RETURNED</code>:
+<ul>
+<li>DirectedNetwork processor: no directed path through the network between the start and end of a line, not even along the line itself; the original line is returned.</li>
+</ul></li>
+<li><code>NO_NETWORK_PATH_ORIGINAL_RETURNED</code>:
+<ul>
+<li>Network processor (undirected graph): no path through the network between the start and end of a line; the original line is returned.</li>
+</ul></li>
+<li><code>TOPOLOGY_ARC_ORIGINAL_RETURNED</code>:
+<ul>
+<li>Topology processor: an arc (a part of the boundary, possibly shared with neighbours) had no usable aligned line (empty, or not a line); the original arc is kept for it. Check the result: the kept arc may no longer meet the aligned arcs next to it.</li>
+</ul></li>
+<li><code>TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY</code>:
+<ul>
+<li>Topology processor: an arc was aligned, but is returned to its original geometry because it crossed another aligned arc or caused an invalid or overlapping feature. The alignment of the arc did not fail; that part of the border is simply not aligned.</li>
 </ul></li>
 </ul>
 <p>A feature whose processing fails (e.g.&nbsp;larger than <code>ProcessorConfig.area_limit</code>) gets a warning and no result (<code>None</code>) in <code>process</code>, and <code>Evaluation.TO_CHECK_NO_PREDICTION</code> with the original geometry in <code>evaluate</code>.</p>

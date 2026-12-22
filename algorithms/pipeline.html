@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>The alignment pipeline – BRDR - Aligning borders</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script src="../site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="../site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+
+</head>
+
+<body class="nav-sidebar docked nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../static/logo.svg" alt="" class="navbar-logo light-content">
+    <img src="../static/logo.svg" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">BRDR - Aligning borders</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../index.html"> <i class="bi bi-house-fill" role="img">
+</i> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../processor-selection.html"> 
+<span class="menu-text">Processor Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../parameter-cookbook.html"> 
+<span class="menu-text">Parameter Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../export-guide.html"> 
+<span class="menu-text">Export Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../examples.html"> 
+<span class="menu-text">Examples</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../qa.html"> 
+<span class="menu-text">Q &amp; A</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../algorithms/pipeline.html">The alignment pipeline</a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How the algorithms work</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/pipeline.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">The alignment pipeline</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/dieussaert.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dieussaert processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/snap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Snap processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/network.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Network processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/anchor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Anchor processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/topology.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Topology processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/aligner-processor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Aligner processor (the dispatcher)</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/prediction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Prediction: how stable stretches are found</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/evaluation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Evaluation: how candidates get a verdict</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/postprocessing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Post-processing (common to all processors)</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#purpose-and-when-to-read-this" id="toc-purpose-and-when-to-read-this" class="nav-link active" data-scroll-target="#purpose-and-when-to-read-this">Purpose and when to read this</a></li>
+  <li><a href="#inputs-and-parameters-that-matter" id="toc-inputs-and-parameters-that-matter" class="nav-link" data-scroll-target="#inputs-and-parameters-that-matter">Inputs and parameters that matter</a></li>
+  <li><a href="#step-by-step" id="toc-step-by-step" class="nav-link" data-scroll-target="#step-by-step">Step by step</a></li>
+  <li><a href="#flow-diagram" id="toc-flow-diagram" class="nav-link" data-scroll-target="#flow-diagram">Flow diagram</a></li>
+  <li><a href="#worked-example" id="toc-worked-example" class="nav-link" data-scroll-target="#worked-example">Worked example</a></li>
+  <li><a href="#edge-cases-and-remarks" id="toc-edge-cases-and-remarks" class="nav-link" data-scroll-target="#edge-cases-and-remarks">Edge cases and remarks</a></li>
+  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  <li><a href="#where-in-the-code" id="toc-where-in-the-code" class="nav-link" data-scroll-target="#where-in-the-code">Where in the code</a></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/pipeline.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">The alignment pipeline</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="purpose-and-when-to-read-this" class="level2">
+<h2 class="anchored" data-anchor-id="purpose-and-when-to-read-this">Purpose and when to read this</h2>
+<p>What happens between <code>aligner.process(...)</code> and the <code>AlignerResult</code> you get back: which step does what, where a processor plugs in, and which steps are the same for every processor. Read it to understand (or debug) a result. To <em>choose</em> a processor see the <a href="../processor-selection.html">Processor Guide</a>.</p>
+</section>
+<section id="inputs-and-parameters-that-matter" class="level2">
+<h2 class="anchored" data-anchor-id="inputs-and-parameters-that-matter">Inputs and parameters that matter</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Input</th>
+<th>Where</th>
+<th>Effect on the pipeline</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>relevant_distances</code></td>
+<td><code>Aligner.process(...)</code></td>
+<td>One result per distance; sorted, without duplicates, each a finite number ≥ 0 (<code>_validate_relevant_distances</code>)</td>
+</tr>
+<tr class="even">
+<td><code>processor</code></td>
+<td><code>Aligner(processor=...)</code></td>
+<td>The algorithm that moves the border (default <code>AlignerGeometryProcessor</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>ProcessorConfig</code></td>
+<td>the processor</td>
+<td>Thresholds and strategies of the processor (<code>od_strategy</code>, <code>threshold_*</code>, …)</td>
+</tr>
+<tr class="even">
+<td><code>correction_distance</code> (0.01), <code>mitre_limit</code> (10)</td>
+<td><code>AlignerConfig</code></td>
+<td>Technical tolerances for cleaning slivers and for buffering</td>
+</tr>
+<tr class="odd">
+<td><code>reuse_equal_results</code> (True)</td>
+<td><code>AlignerConfig</code></td>
+<td>Compute consecutive distances with the same outcome once</td>
+</tr>
+<tr class="even">
+<td><code>max_workers</code></td>
+<td><code>AlignerConfig</code> / <code>process(max_workers=)</code></td>
+<td>Threads over (feature, distance) pairs; <code>-1</code> = serial</td>
+</tr>
+<tr class="odd">
+<td><code>processing_area</code></td>
+<td><code>Aligner.process(...)</code></td>
+<td>Only the part inside the area is aligned; the rest is kept</td>
+</tr>
+</tbody>
+</table>
+<p>All geometries are in a projected CRS in metres; brdr does not reproject.</p>
+</section>
+<section id="step-by-step" class="level2">
+<h2 class="anchored" data-anchor-id="step-by-step">Step by step</h2>
+<p><code>Aligner.process</code> turns every (thematic feature, relevant distance) pair into one <code>ProcessResult</code>:</p>
+<ol type="1">
+<li><strong>Validate.</strong> <code>_validate_relevant_distances</code> sorts and de-duplicates the distances and rejects missing, negative or non-finite values; unknown <code>thematic_ids</code> raise a <code>ValueError</code>. A <code>processing_area</code> is made valid first (<code>ensure_valid</code>).</li>
+<li><strong>Preselect references</strong> (only for more than one distance and without a <code>processing_area</code>). <code>BaseProcessor.build_reference_context</code> finds the reference features near the thematic geometry once, for the <em>largest</em> distance, so that every smaller distance reuses them.</li>
+<li><strong>Plan distance groups.</strong> With <code>reuse_equal_results</code>, <code>BaseProcessor.plan_distance_groups</code> asks the processor which consecutive distances are guaranteed to give the same result. Only the Dieussaert processor (and the default processor, for polygons) plans groups; for the others every distance is its own group (see <a href="../algorithms/dieussaert.html">Dieussaert</a>).</li>
+<li><strong>Run the tasks</strong> over a thread pool (<code>ThreadPoolExecutor</code>). The first distance of every group is processed by <code>BaseProcessor.process</code>; the other distances of the group are derived from that raw result with <code>BaseProcessor.derive_process_result</code>.</li>
+<li><strong><code>BaseProcessor.process</code></strong> is the same for all processors: it calls <code>_validate_input</code> (e.g.&nbsp;Dieussaert only accepts polygons), applies the <code>processing_area</code> (<code>_process_with_processing_area</code>: process the area plus a context band, clip back, keep the rest) and then calls the processor’s <code>_process_core</code>.</li>
+<li><strong><code>_process_core</code></strong> is where the processors differ: it builds a <em>pre-result</em>, the raw aligned geometry.</li>
+<li><strong>Post-processing.</strong> <code>BaseProcessor._postprocess_preresult</code> cleans the pre-result and fills the difference fields. Dieussaert, Network, Anchor and Snap call it themselves; <code>AlignerGeometryProcessor</code> and <code>TopologyProcessor</code> delegate to processors that do.</li>
+<li><strong>Finish in the Aligner.</strong> Every geometry in the result goes through <code>ensure_valid_output</code>, then <code>descriptor.describe</code> adds observations (<code>add_observations</code>) and metadata (<code>log_metadata</code>).</li>
+<li><strong>Collect.</strong> The results are returned as an <code>AlignerResult</code>: <code>results[thematic_id][relevant_distance]</code> is a <code>ProcessResult</code> with <code>result</code>, <code>result_diff</code>, <code>result_diff_plus</code>, <code>result_diff_min</code>, <code>result_relevant_intersection</code>, <code>result_relevant_diff</code> and <code>properties</code> (including the <code>brdr_remark</code> list), <code>metadata</code> and <code>observations</code>.</li>
+</ol>
+<p><code>Aligner.predict</code> and <code>Aligner.evaluate</code> do not align differently: they call <code>process</code> for a series of distances and then analyse the results (see below).</p>
+</section>
+<section id="flow-diagram" class="level2">
+<h2 class="anchored" data-anchor-id="flow-diagram">Flow diagram</h2>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    A["Aligner.process()"] --&gt; V["_validate_relevant_distances()"]
+    V --&gt; P{"more than 1 distance,&lt;br/&gt;no processing_area?"}
+    P -- yes --&gt; CTX["BaseProcessor.build_reference_context()"]
+    CTX --&gt; PLAN["BaseProcessor.plan_distance_groups()&lt;br/&gt;(if reuse_equal_results)"]
+    P -- no --&gt; T
+    PLAN --&gt; T["tasks per (feature, distance)&lt;br/&gt;ThreadPoolExecutor"]
+    T --&gt; F{"first distance of its group?"}
+    F -- yes --&gt; PROC["BaseProcessor.process()"]
+    F -- no --&gt; DER["BaseProcessor.derive_process_result()"]
+    PROC --&gt; VAL["_validate_input()"]
+    VAL --&gt; AREA{"processing_area?"}
+    AREA -- yes --&gt; SCOPE["_process_with_processing_area()"]
+    AREA -- no --&gt; CORE
+    SCOPE --&gt; CORE["_process_core()&lt;br/&gt;processor-specific pre-result"]
+    CORE --&gt; POST["_postprocess_preresult()"]
+    POST --&gt; OUT["ensure_valid_output()"]
+    DER --&gt; OUT
+    OUT --&gt; DESC["descriptor.describe()"]
+    DESC --&gt; RES["AlignerResult"]
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>Where each processor plugs in: only at <code>_process_core</code> (and, for the Dieussaert processor, at the two group hooks <code>plan_distance_groups</code> and <code>derive_process_result</code>).</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Processor</th>
+<th><code>_process_core</code> builds the pre-result by…</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>DieussaertGeometryProcessor</code></td>
+<td>overlaying polygons: keep or drop each reference polygon (see <a href="../algorithms/dieussaert.html">Dieussaert</a>)</td>
+</tr>
+<tr class="even">
+<td><code>NetworkGeometryProcessor</code>, <code>AnchorGeometryProcessor</code></td>
+<td>routing over a graph of the reference lines</td>
+</tr>
+<tr class="odd">
+<td><code>SnapGeometryProcessor</code></td>
+<td>moving vertices to nearby reference vertices/edges</td>
+</tr>
+<tr class="even">
+<td><code>TopologyProcessor</code></td>
+<td>aligning shared arcs once with Network</td>
+</tr>
+<tr class="odd">
+<td><code>AlignerGeometryProcessor</code></td>
+<td>choosing: Dieussaert for polygons, Network otherwise (below)</td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../processor-selection.html">Processor Guide</a> describes the processors that have no page of their own yet.</p>
+<p><code>AlignerGeometryProcessor._process_core</code> is a dispatcher: a <code>GeometryCollection</code> raises, a polygon with relevant distance 0 returns the input unchanged (<code>RESULT_UNCHANGED</code>; this shortcut is for polygons only), any other polygon goes to Dieussaert, and a line or point, with any relevant distance including 0, goes to Network. A polygon also goes to Network when Dieussaert raised a <code>BrdrReferenceTypeError</code> (a reference that is no polygon) or another <code>ValueError</code> (remark <code>DIEUSSAERT_FALLBACK_NETWORK</code>). Any other <code>BrdrConfigError</code> is raised.</p>
+</section>
+<section id="worked-example" class="level2">
+<h2 class="anchored" data-anchor-id="worked-example">Worked example</h2>
+<p>The same small scene is used on all algorithm pages: two reference parcels A and B (20 × 20 m, side by side) and one thematic polygon that was drawn about 0.5 m off to the south-west of A, 0.8 m into B and 1.2 m into the open domain north of the parcels (no reference there). The default <code>AlignerGeometryProcessor</code> with default settings is run for the distances 0.0, 0.1, …, 3.0 m.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="_figures/pipeline_example.png" class="img-fluid figure-img"></p>
+<figcaption>Results for four relevant distances (top) and the difference between input and result for all 31 distances (bottom). The dashed line is the input, the green outline the result.</figcaption>
+</figure>
+</div>
+<ul>
+<li><strong>rd = 0:</strong> for this polygon <code>AlignerGeometryProcessor._process_core</code> returns the input itself with the remark <code>RESULT_UNCHANGED</code>. A line or point does not get this shortcut.</li>
+<li><strong>rd = 0.5 m:</strong> the 0.8 m strip in B and the 1.2 m open-domain strip are wider than the relevant distance, so they are kept; the south-west offset is aligned to parcel A (result area 440.4 m²).</li>
+<li><strong>rd = 1 m:</strong> the strip in B is narrower than the relevant distance and dropped; the open-domain strip is kept (424.4 m²).</li>
+<li><strong>rd = 2 m:</strong> both strips are dropped: the result is parcel A (400.0 m²).</li>
+</ul>
+<p><code>Aligner.get_difference_metrics_for_thematic_data</code> measures, per distance, the symmetric difference in m² between input and result (<code>DiffMetric.SYMMETRICAL_AREA_CHANGE</code>). It is flat where the result does not change; <code>Aligner.predict</code> finds those flat stretches (<code>determine_stability</code>) and gives each a <code>brdr_prediction_score</code>. In this example the stretch from 1.3 m on, where the result is parcel A, gets the highest score (67.5). <code>Aligner.evaluate</code> then compares these predictions with the observation stored with the thematic feature to pick the result to use. See <a href="../prediction-and-evaluation.html">Predict &amp; Evaluate</a> for how to use them.</p>
+<p>Reproduce the numbers and the figure: <code>python docs/algorithms/_figures/make_figures.py pipeline</code>.</p>
+</section>
+<section id="edge-cases-and-remarks" class="level2">
+<h2 class="anchored" data-anchor-id="edge-cases-and-remarks">Edge cases and remarks</h2>
+<p><code>properties["brdr_remark"]</code> lists <code>ProcessRemark</code> values for what happened:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Remark</th>
+<th>Set by</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>RESULT_UNCHANGED</code></td>
+<td><code>_postprocess_preresult</code> (result equals input within <code>correction_distance</code>), or <code>AlignerGeometryProcessor</code> for a polygon at distance 0, or a feature outside the <code>processing_area</code></td>
+</tr>
+<tr class="even">
+<td><code>INPUT_CIRCLE</code></td>
+<td><code>_postprocess_preresult</code>: the polygon is circle-like (<code>get_shape_index</code> above <code>threshold_circle_ratio</code>, 0.98); the input is kept</td>
+</tr>
+<tr class="odd">
+<td><code>INVALID_EMPTY_RETURNED</code></td>
+<td><code>_postprocess_preresult</code>: pre-result empty or of another geometry type, or the cleaning removed everything; the result is an empty geometry</td>
+</tr>
+<tr class="even">
+<td><code>CHANGED_AMOUNT_GEOMETRIES</code></td>
+<td><code>AlignerResult.get_results</code>, when the result has another number of parts than the input; added when the results are read, not by a processor</td>
+</tr>
+<tr class="odd">
+<td><code>NO_NETWORK_PATH_ORIGINAL_RETURNED</code>, <code>NO_DIRECTED_PATH_ORIGINAL_RETURNED</code>, <code>TOPOLOGY_ARC_ORIGINAL_RETURNED</code>, <code>TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY</code></td>
+<td>Network, DirectedNetwork and Topology processors</td>
+</tr>
+<tr class="even">
+<td><code>DIEUSSAERT_FALLBACK_NETWORK</code></td>
+<td><code>AlignerGeometryProcessor</code>: Dieussaert raised a <code>ValueError</code> (not a <code>BrdrConfigError</code>) and Network gave the result</td>
+</tr>
+<tr class="odd">
+<td><code>MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED</code>, <code>NOT_EVALUATED_ORIGINAL_RETURNED</code></td>
+<td><code>evaluate</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Errors are per result.</strong> A <code>ValueError</code> for one (feature, distance) is logged as a warning and that result is <code>None</code> (<code>process_failed</code>). A <code>BrdrConfigError</code> (e.g.&nbsp;Dieussaert with line references) stops the whole run. An input larger than <code>area_limit</code> is such a <code>ValueError</code>.</li>
+<li><strong>Derived results.</strong> A result derived with <code>derive_process_result</code> is not recomputed: only <code>result_relevant_intersection</code> and <code>result_relevant_diff</code> are calculated for its own distance.</li>
+</ul>
+</section>
+<section id="limitations" class="level2">
+<h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
+<ul>
+<li>The pipeline works on one thematic feature at a time (the Topology processor is the exception: it first builds the topology of the whole thematic layer).</li>
+<li>Results of different distances are independent. Nothing in <code>process</code> guarantees that a larger distance gives a “larger” change.</li>
+<li>Distance groups are only planned for polygons; <code>predict</code>/<code>evaluate</code> on lines or points process every distance.</li>
+</ul>
+</section>
+<section id="where-in-the-code" class="level2">
+<h2 class="anchored" data-anchor-id="where-in-the-code">Where in the code</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Aligner.process</code> and its inner functions <code>preselect</code>, <code>process_geom_for_rd</code>, <code>run_tasks</code></td>
+<td><code>brdr/aligner.py</code></td>
+</tr>
+<tr class="even">
+<td><code>BaseProcessor.process</code>, <code>build_reference_context</code>, <code>plan_distance_groups</code>, <code>derive_process_result</code>, <code>_process_with_processing_area</code>, <code>_postprocess_preresult</code></td>
+<td><code>brdr/processor/base.py</code></td>
+</tr>
+<tr class="odd">
+<td><code>AlignerGeometryProcessor._process_core</code></td>
+<td><code>brdr/processor/aligner_geometry.py</code></td>
+</tr>
+<tr class="even">
+<td><code>ensure_valid_output</code></td>
+<td><code>brdr/geometry_utils.py</code></td>
+</tr>
+<tr class="odd">
+<td><code>descriptor.describe</code></td>
+<td><code>brdr/descriptor.py</code> (<code>AlignerDescriptor</code>)</td>
+</tr>
+<tr class="even">
+<td><code>determine_stability</code>, <code>get_geometry_difference_metrics_from_processresults</code></td>
+<td><code>brdr/utils/metrics.py</code></td>
+</tr>
+<tr class="odd">
+<td><code>AlignerResult</code></td>
+<td><code>brdr/result.py</code></td>
+</tr>
+</tbody>
+</table>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+
+
+
+
+<footer class="footer"><div class="nav-footer"><div class="nav-footer-center"><div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/pipeline.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div></div></footer></body></html>

@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -78,10 +78,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -159,6 +159,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">How-to</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./cli.html"> 
 <span class="menu-text">CLI</span></a>
   </li>  
@@ -210,7 +214,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#mcp-server" id="toc-mcp-server" class="nav-link active" data-scroll-target="#mcp-server">MCP Server</a>
   <ul class="collapse">
   <li><a href="#installation" id="toc-installation" class="nav-link" data-scroll-target="#installation">Installation</a></li>
-  <li><a href="#configuring-a-client" id="toc-configuring-a-client" class="nav-link" data-scroll-target="#configuring-a-client">Configuring a client</a></li>
+  <li><a href="#configuring-a-client" id="toc-configuring-a-client" class="nav-link" data-scroll-target="#configuring-a-client">Configuring a client</a>
+  <ul class="collapse">
+  <li><a href="#ways-to-start-the-server" id="toc-ways-to-start-the-server" class="nav-link" data-scroll-target="#ways-to-start-the-server">Ways to start the server</a></li>
+  <li><a href="#claude-code" id="toc-claude-code" class="nav-link" data-scroll-target="#claude-code">Claude Code</a></li>
+  <li><a href="#claude-desktop" id="toc-claude-desktop" class="nav-link" data-scroll-target="#claude-desktop">Claude Desktop</a></li>
+  <li><a href="#other-mcp-clients" id="toc-other-mcp-clients" class="nav-link" data-scroll-target="#other-mcp-clients">Other MCP clients</a></li>
+  <li><a href="#what-was-tested" id="toc-what-was-tested" class="nav-link" data-scroll-target="#what-was-tested">What was tested</a></li>
+  </ul></li>
   <li><a href="#tools" id="toc-tools" class="nav-link" data-scroll-target="#tools">Tools</a>
   <ul class="collapse">
   <li><a href="#thematic-reference" id="toc-thematic-reference" class="nav-link" data-scroll-target="#thematic-reference"><code>thematic</code> / <code>reference</code></a></li>
@@ -234,6 +245,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="mcp-server" class="level1">
 <h1>MCP Server</h1>
 <p><code>brdr</code> ships an optional <a href="https://modelcontextprotocol.io">MCP</a> (Model Context Protocol) server, so an LLM client – Claude Desktop, Claude Code, or any other MCP client – can align, predict and evaluate geometries directly, without you writing Python or shelling out to the <a href="./cli.html">CLI</a>. Every tool is a thin wrapper around <code>brdr.ops</code> – the exact same operations layer the CLI is built on, so behavior matches between the two exactly.</p>
+<blockquote class="blockquote">
+<p>Using Claude Code? The <a href="./claude-code.html">brdr plugin</a> bundles this server (started with <code>uvx</code>) with the brdr skills; see also the <a href="./team-howto.html">team how-to</a>.</p>
+</blockquote>
 <section id="installation" class="level2">
 <h2 class="anchored" data-anchor-id="installation">Installation</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install brdr<span class="pp">[</span><span class="ss">mcp</span><span class="pp">]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -241,23 +255,93 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="configuring-a-client" class="level2">
 <h2 class="anchored" data-anchor-id="configuring-a-client">Configuring a client</h2>
-<p>The server speaks MCP over stdio. Point your client at the <code>brdr-mcp</code> console script. For Claude Desktop/Code (<code>.mcp.json</code> / the equivalent settings UI):</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"mcpServers"</span><span class="fu">:</span> <span class="fu">{</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"brdr"</span><span class="fu">:</span> <span class="fu">{</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"command"</span><span class="fu">:</span> <span class="st">"brdr-mcp"</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>If <code>brdr-mcp</code> isn’t on <code>PATH</code> (e.g.&nbsp;a dedicated virtualenv), point <code>command</code> at the full interpreter and use <code>args</code> instead:</p>
+<p>The server speaks MCP over stdio: the client starts the <code>brdr-mcp</code> command and talks to it over stdin/stdout. It needs no arguments, environment variables or API keys. Pick one way to start it, then add it to your client.</p>
+<section id="ways-to-start-the-server" class="level3">
+<h3 class="anchored" data-anchor-id="ways-to-start-the-server">Ways to start the server</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Command</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>brdr-mcp</code></td>
+<td><code>brdr[mcp]</code> is installed and <code>brdr-mcp</code> is on <code>PATH</code>.</td>
+</tr>
+<tr class="even">
+<td><code>/path/to/venv/bin/python -m brdr.mcp_server.entry</code> (Windows: <code>C:\path\to\venv\Scripts\python.exe -m brdr.mcp_server.entry</code>)</td>
+<td><code>brdr[mcp]</code> is installed in a virtualenv that is not on <code>PATH</code>. The full path to <code>brdr-mcp</code> in that venv (<code>.../Scripts/brdr-mcp.exe</code> on Windows) works too.</td>
+</tr>
+<tr class="odd">
+<td><code>uvx --from "brdr[mcp]" brdr-mcp</code></td>
+<td>No project venv: <a href="https://docs.astral.sh/uv/">uv</a> installs the latest <code>brdr[mcp]</code> from PyPI in a cached, isolated environment.</td>
+</tr>
+<tr class="even">
+<td><code>pipx run --spec "brdr[mcp]" brdr-mcp</code></td>
+<td>Same, with <a href="https://pipx.pypa.io/">pipx</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>uvx</code>/<code>pipx run</code> options download <code>brdr</code> and its dependencies (geopandas, shapely, …) the first time, which takes up to a minute; later starts use the cache. If your client gives up waiting on the first start, run the command once in a terminal first (stop it with Ctrl+C). Pin a version with <code>--from "brdr[mcp]==0.20.0"</code> (uvx) or <code>--spec "brdr[mcp]==0.20.0"</code> (pipx).</p>
+</section>
+<section id="claude-code" class="level3">
+<h3 class="anchored" data-anchor-id="claude-code">Claude Code</h3>
+<p>Add the server from a terminal with <a href="https://docs.claude.com/en/docs/claude-code/mcp"><code>claude mcp add</code></a>; everything after <code>--</code> is the command that starts the server:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># brdr[mcp] installed, brdr-mcp on PATH</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">claude</span> mcp add brdr <span class="at">--</span> brdr-mcp</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># without a project venv</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">claude</span> mcp add brdr <span class="at">--</span> uvx <span class="at">--from</span> <span class="st">"brdr[mcp]"</span> brdr-mcp</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Add <code>--scope project</code> to store it in a <code>.mcp.json</code> file at the root of your project, so everyone who opens the project gets the server (Claude Code asks each user to approve it once):</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"mcpServers"</span><span class="fu">:</span> <span class="fu">{</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"brdr"</span><span class="fu">:</span> <span class="fu">{</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"command"</span><span class="fu">:</span> <span class="st">"/path/to/venv/bin/python"</span><span class="fu">,</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"args"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"-m"</span><span class="ot">,</span> <span class="st">"brdr.mcp_server.entry"</span><span class="ot">]</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"type"</span><span class="fu">:</span> <span class="st">"stdio"</span><span class="fu">,</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"command"</span><span class="fu">:</span> <span class="st">"uvx"</span><span class="fu">,</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"args"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"--from"</span><span class="ot">,</span> <span class="st">"brdr[mcp]"</span><span class="ot">,</span> <span class="st">"brdr-mcp"</span><span class="ot">]</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="claude-desktop" class="level3">
+<h3 class="anchored" data-anchor-id="claude-desktop">Claude Desktop</h3>
+<p>Open <em>Settings &gt; Developer &gt; Edit Config</em> to edit <code>claude_desktop_config.json</code> (macOS: <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>, Windows: <code>%APPDATA%\Claude\claude_desktop_config.json</code>), add the server under <code>mcpServers</code> and restart Claude Desktop:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"mcpServers"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"brdr"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"command"</span><span class="fu">:</span> <span class="st">"uvx"</span><span class="fu">,</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"args"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"--from"</span><span class="ot">,</span> <span class="st">"brdr[mcp]"</span><span class="ot">,</span> <span class="st">"brdr-mcp"</span><span class="ot">]</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Claude Desktop does not always start with the <code>PATH</code> of your terminal: if <code>uvx</code> or <code>brdr-mcp</code> is not found, use its full path as <code>command</code> (find it with <code>which uvx</code> on macOS/Linux or <code>where uvx</code> on Windows). With a virtualenv instead of uvx:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"mcpServers"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"brdr"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"command"</span><span class="fu">:</span> <span class="st">"/path/to/venv/bin/python"</span><span class="fu">,</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"args"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"-m"</span><span class="ot">,</span> <span class="st">"brdr.mcp_server.entry"</span><span class="ot">]</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>On Windows, write the path with forward slashes or doubled backslashes, e.g. <code>"C:/path/to/venv/Scripts/python.exe"</code>.</p>
+</section>
+<section id="other-mcp-clients" class="level3">
+<h3 class="anchored" data-anchor-id="other-mcp-clients">Other MCP clients</h3>
+<p>Any client that supports stdio servers works. Most use the same <code>mcpServers</code> JSON shape as above; otherwise give the client these values:</p>
+<ul>
+<li>transport: <code>stdio</code></li>
+<li>command: <code>brdr-mcp</code> (or <code>uvx</code> / <code>pipx</code> / the venv’s <code>python</code>)</li>
+<li>arguments: none for <code>brdr-mcp</code>; <code>--from brdr[mcp] brdr-mcp</code> for <code>uvx</code>; <code>run --spec brdr[mcp] brdr-mcp</code> for <code>pipx</code>; <code>-m brdr.mcp_server.entry</code> for <code>python</code></li>
+<li>environment variables: none</li>
+</ul>
+<p>The server logs to stderr; stdout carries only the MCP messages.</p>
+</section>
+<section id="what-was-tested" class="level3">
+<h3 class="anchored" data-anchor-id="what-was-tested">What was tested</h3>
+<p>For this page (last tested with brdr 0.19.0, Windows, Python 3.12) every start command above was tested with a stdio MCP client script (initialize, <code>tools/list</code>, a <code>list_processors</code> call): <code>brdr-mcp</code> and <code>python -m brdr.mcp_server.entry</code> from a venv, <code>uvx --from "brdr[mcp]" brdr-mcp</code> and <code>pipx run --spec "brdr[mcp]" brdr-mcp</code> from PyPI. <code>claude mcp add --scope project</code> was checked to write the <code>.mcp.json</code> shown above. The Claude Desktop configuration and other clients are documented but were not tested.</p>
+</section>
 </section>
 <section id="tools" class="level2">
 <h2 class="anchored" data-anchor-id="tools">Tools</h2>
@@ -319,7 +403,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>an inline GeoJSON <code>FeatureCollection</code> object – the common case, since a model calling this server usually already holds the geometry in context;</li>
 <li>a string spec, same as the CLI’s <code>--reference</code> (see <code>brdr sources</code> / <a href="./cli.html#brdr-sources">the CLI docs</a>): <code>geojson:&lt;path_or_url&gt;</code>, <code>grb:ADP</code>, <code>grb-fiscal:2023</code>, <code>be-cadastral</code>, <code>nl-brk:perceel</code>, <code>osm:buildings</code>, …</li>
 </ul>
-<p>Call <code>list_reference_sources</code> if you (or the model) are unsure which prefix to use.</p>
+<p>Call <code>list_reference_sources</code> if you (or the model) are unsure which prefix to use. Each source has an <code>availability_warning</code> (or <code>null</code>): it is set for <code>be-cadastral</code>, whose FOD Financiën service has been intermittently unavailable since 2026 (<a href="https://github.com/OnroerendErfgoed/brdr/issues/372">#372</a>). When that service cannot be reached, the tool call fails with an error that starts with “Reference data could not be loaded: the data source endpoint of the Belgian cadastral parcels (FOD Financiën) is unavailable”.</p>
 </section>
 <section id="crs" class="level3">
 <h3 class="anchored" data-anchor-id="crs"><code>crs</code></h3>
@@ -328,13 +412,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="config-overrides" class="level3">
 <h3 class="anchored" data-anchor-id="config-overrides">Config overrides</h3>
 <p><code>align_geometry</code>/<code>predict_alignment</code>/<code>evaluate_alignment</code> accept optional <code>processor_config</code>/<code>aligner_config</code> objects – the same fields as the CLI’s <code>--config</code> YAML file (see the <a href="./parameter-cookbook.html">Parameter Guide</a>), passed inline instead of as a file:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"thematic"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"..."</span><span class="fu">:</span> <span class="st">"..."</span> <span class="fu">},</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"reference"</span><span class="fu">:</span> <span class="st">"grb:ADP"</span><span class="fu">,</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"relevant_distances"</span><span class="fu">:</span> <span class="ot">[</span><span class="dv">1</span><span class="ot">,</span> <span class="dv">2</span><span class="ot">]</span><span class="fu">,</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"crs"</span><span class="fu">:</span> <span class="st">"EPSG:3812"</span><span class="fu">,</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"processor_config"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"od_strategy"</span><span class="fu">:</span> <span class="st">"EXCLUDE"</span> <span class="fu">}</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"thematic"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"..."</span><span class="fu">:</span> <span class="st">"..."</span> <span class="fu">},</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"reference"</span><span class="fu">:</span> <span class="st">"grb:ADP"</span><span class="fu">,</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"relevant_distances"</span><span class="fu">:</span> <span class="ot">[</span><span class="dv">1</span><span class="ot">,</span> <span class="dv">2</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"crs"</span><span class="fu">:</span> <span class="st">"EPSG:3812"</span><span class="fu">,</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"processor_config"</span><span class="fu">:</span> <span class="fu">{</span> <span class="dt">"od_strategy"</span><span class="fu">:</span> <span class="st">"EXCLUDE"</span> <span class="fu">}</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Call <code>describe_config</code> to get every available field, its type, default and description without reading the source. An unknown field (e.g.&nbsp;a typo) is reported as an error.</p>
 </section>
 <section id="output-options" class="level3">
@@ -363,7 +447,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     "result_diff_min": { "...": "..." }
   }
 }</code></pre>
-<p>By default only <code>result</code>/<code>result_diff_plus</code>/<code>result_diff_min</code> are included (pass <code>include</code> with a list of keys – also <code>result_diff</code>, <code>result_relevant_intersection</code>, <code>result_relevant_diff</code> – to get more), and each <code>FeatureCollection</code> is capped at <code>max_features</code> features (default 200) since MCP messages aren’t meant to carry huge payloads; a truncated response is flagged under <code>geojson._truncated</code>. The <code>actualize_grb</code> summary has <code>feature_count</code> and a count per <code>Evaluation</code> label.</p>
+<p>By default only <code>result</code>/<code>result_diff_plus</code>/<code>result_diff_min</code> are included (pass <code>include</code> with a list of keys – also <code>result_diff</code>, <code>result_relevant_intersection</code>, <code>result_relevant_diff</code> – to get more), and each <code>FeatureCollection</code> is capped at <code>max_features</code> features (default 200) since MCP messages aren’t meant to carry huge payloads; a truncated response is flagged under <code>geojson._truncated</code>. The <code>actualize_grb</code> summary has <code>feature_count</code> and a count per <code>Evaluation</code> label (per result row), plus counts per input feature: <code>input_count</code>, <code>not_affected</code> (no GRB change in the area), <code>affected_unchanged</code>, <code>affected_evaluated</code> and <code>input_evaluations</code> (see <code>brdr.be.grb.grb.summarize_grb_actualisation</code>).</p>
 </section>
 </section>
 <section id="errors" class="level2">

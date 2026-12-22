@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Topology processor – BRDR - Aligning borders</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script src="../site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="../site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+
+</head>
+
+<body class="nav-sidebar docked nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../static/logo.svg" alt="" class="navbar-logo light-content">
+    <img src="../static/logo.svg" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">BRDR - Aligning borders</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../index.html"> <i class="bi bi-house-fill" role="img">
+</i> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../processor-selection.html"> 
+<span class="menu-text">Processor Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../parameter-cookbook.html"> 
+<span class="menu-text">Parameter Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../export-guide.html"> 
+<span class="menu-text">Export Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../examples.html"> 
+<span class="menu-text">Examples</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../qa.html"> 
+<span class="menu-text">Q &amp; A</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../algorithms/topology.html">Topology processor</a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How the algorithms work</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/pipeline.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The alignment pipeline</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/dieussaert.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dieussaert processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/snap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Snap processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/network.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Network processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/anchor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Anchor processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/topology.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Topology processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/aligner-processor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Aligner processor (the dispatcher)</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/prediction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Prediction: how stable stretches are found</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/evaluation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Evaluation: how candidates get a verdict</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/postprocessing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Post-processing (common to all processors)</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#purpose-and-when-to-use" id="toc-purpose-and-when-to-use" class="nav-link active" data-scroll-target="#purpose-and-when-to-use">Purpose and when to use</a></li>
+  <li><a href="#inputs-and-parameters-that-matter" id="toc-inputs-and-parameters-that-matter" class="nav-link" data-scroll-target="#inputs-and-parameters-that-matter">Inputs and parameters that matter</a></li>
+  <li><a href="#step-by-step" id="toc-step-by-step" class="nav-link" data-scroll-target="#step-by-step">Step by step</a>
+  <ul class="collapse">
+  <li><a href="#junction-handling-439" id="toc-junction-handling-439" class="nav-link" data-scroll-target="#junction-handling-439">Junction handling (#439)</a></li>
+  </ul></li>
+  <li><a href="#flow-diagram" id="toc-flow-diagram" class="nav-link" data-scroll-target="#flow-diagram">Flow diagram</a></li>
+  <li><a href="#worked-example" id="toc-worked-example" class="nav-link" data-scroll-target="#worked-example">Worked example</a></li>
+  <li><a href="#edge-cases-and-remarks" id="toc-edge-cases-and-remarks" class="nav-link" data-scroll-target="#edge-cases-and-remarks">Edge cases and remarks</a></li>
+  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  <li><a href="#where-in-the-code" id="toc-where-in-the-code" class="nav-link" data-scroll-target="#where-in-the-code">Where in the code</a></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/topology.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Topology processor</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="purpose-and-when-to-use" class="level2">
+<h2 class="anchored" data-anchor-id="purpose-and-when-to-use">Purpose and when to use</h2>
+<p><code>TopologyProcessor</code> (<code>ProcessorID.TOPOLOGY</code>, <code>2024:topology2024a</code>) aligns a whole thematic <strong>layer</strong> as a coverage: every border that two neighbours share is aligned <strong>once</strong>, and the features are rebuilt from the aligned borders, so neighbours keep fitting: no new gaps, no new overlaps along shared borders. The alignment itself is done by the <a href="../algorithms/network.html">Network processor</a>; the Topology processor adds the bookkeeping around it. The <a href="../processor-selection.html">Processor Guide</a> compares it with the other processors; it is the slowest one and marked experimental there.</p>
+<p>Use it when the thematic layer is itself a partition (plots, zones, plans) and the result must stay a partition. For independent features use the default processor.</p>
+</section>
+<section id="inputs-and-parameters-that-matter" class="level2">
+<h2 class="anchored" data-anchor-id="inputs-and-parameters-that-matter">Inputs and parameters that matter</h2>
+<p>The processor needs the <strong>complete thematic layer</strong> (<code>thematic_data</code>, passed by the Aligner): the topology is built from all features, not from the one being processed. All configuration is that of the Network processor, because the arcs are aligned by a delegate (<code>_delegate(NetworkGeometryProcessor)</code>): <code>snap_strategy</code>, <code>network_max_paths</code>, <code>network_corridor_factor</code>, <code>network_path_scoring</code>, <code>od_strategy</code>, … (see the <a href="../algorithms/network.html">Network page</a>). The <code>relevant_distance</code> is also the reach with which nodes are moved (<code>_resolve_node</code>).</p>
+</section>
+<section id="step-by-step" class="level2">
+<h2 class="anchored" data-anchor-id="step-by-step">Step by step</h2>
+<p><code>TopologyProcessor._process_core</code> for the feature <code>id_thematic</code>:</p>
+<ol type="1">
+<li><strong>Topology cache</strong> (<code>_build_topo_cache</code>, once per thematic layer, under <code>_TOPO_BUILD_LOCK</code>). <code>_generate_topo</code> runs <code>topojson.Topology</code> over all features (<code>prequantize=False</code>, so the coordinates stay exact). Every border that is shared by features, and every remaining stretch of a boundary, is an <strong>arc</strong>: <code>thematic_geometries_to_process</code> maps an arc id to its <code>LineString</code>; <code>id_to_arcs</code> (<code>_topojson_id_to_arcs</code>) says which arcs (a reversed arc is <code>~i</code>) form each feature. A node is the first or last point of an arc.</li>
+<li><strong>Which feature?</strong> The <code>thematic_id</code> argument, else the feature whose WKB equals the input (<code>wkb_to_ids</code>): <code>ValueError</code> when several share a geometry, <code>KeyError</code> when there is none.</li>
+<li><strong>Resolve all arcs</strong> (<code>_resolve_arcs</code>; cached per relevant distance, correction distance, mitre limit, reference layer and config, so the work is done on the first feature of each distance):
+<ol type="1">
+<li><strong>Align every arc on its own</strong> with <code>NetworkGeometryProcessor.process</code>.</li>
+<li><strong>One position per node</strong> (<code>_resolve_node</code>, #420): the nearest reference <strong>vertex</strong> within <em>rd</em>; else the nearest point on a reference <strong>border</strong> within <em>rd</em>; else the node itself. It does not depend on which arcs meet there, so they cannot dangle or overshoot. The first and last coordinate of every aligned arc is set to it (<code>_snap_arc_ends</code>).</li>
+<li><strong>Crossing arcs</strong> (<code>_resolve_crossing_arcs</code>, #421): two aligned arcs may only meet at their ends. When they cross somewhere else (<code>_arcs_cross</code>), the one that moved furthest from its original (Hausdorff distance) goes back to its <strong>original</strong> arc (ends at the node positions), and the check is repeated until no crossing is left.</li>
+<li><strong>Rebuild and repair</strong> (<code>_resolve_overlaps</code>): every feature is rebuilt (<code>_dissolve_feature</code>); <code>_find_topology_problem</code> looks for a result that is not a valid polygon or that overlaps a neighbour. Then the arc of the involved features that moved furthest (preferably one within <em>rd</em> of the problem area) is also returned to its original, the affected features are rebuilt, and so on, at most once per arc.</li>
+</ol></li>
+<li><strong>Answer.</strong> The prepared result of the feature when the input geometry is exactly the stored one; otherwise (e.g.&nbsp;a clipped geometry) <code>_dissolve_feature</code> rebuilds it from the resolved arcs.</li>
+<li><strong>Dissolve</strong> (<code>_dissolve_topo</code>): a small TopoJSON with only this feature and its arcs (<code>_single_feature_topo</code>); every arc is replaced by its aligned line (the longest line of a <code>MultiLineString</code>), by the original arc when there is no usable line (then the feature gets <code>ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED</code>) or when the arc was reverted to keep the topology valid (then <code>ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY</code>); <code>to_geojson</code> and <code>geojson_geometry_to_shapely</code> give the geometry; <code>_remove_spikes</code> makes a result valid again and drops zero-area slivers (arcs along the same reference line give spikes). <code>result_diff</code>, <code>result_diff_plus</code> and <code>result_diff_min</code> are computed against the input; <code>result_relevant_intersection</code> and <code>result_relevant_diff</code> are empty.</li>
+</ol>
+<section id="junction-handling-439" class="level3">
+<h3 class="anchored" data-anchor-id="junction-handling-439">Junction handling (#439)</h3>
+<p>Aligning every arc separately gave gaps and overlaps at the nodes where three or more features meet. Three mechanisms fix that, all in <code>brdr/topo_utils.py</code>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Problem</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Arcs that meet at a node end at different places (gap, or an overshoot)</td>
+<td>one position per node (<code>_resolve_node</code>), applied to both arc ends (#420)</td>
+</tr>
+<tr class="even">
+<td>Two aligned arcs cross each other (bow-tie, overlap)</td>
+<td><code>_resolve_crossing_arcs</code>: the arc that moved furthest returns to its original (#421)</td>
+</tr>
+<tr class="odd">
+<td>Zero-width spikes where arcs run along the same reference line; a still invalid or overlapping result</td>
+<td><code>_remove_spikes</code>; <code>_resolve_overlaps</code> with <code>_find_topology_problem</code> (#421)</td>
+</tr>
+</tbody>
+</table>
+<p>The same decision is taken once per arc for all features, so all neighbours see the same border.</p>
+</section>
+</section>
+<section id="flow-diagram" class="level2">
+<h2 class="anchored" data-anchor-id="flow-diagram">Flow diagram</h2>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    P["BaseProcessor.process()"] --&gt; C["_process_core()&lt;br/&gt;check_area_limit()"]
+    C --&gt; B["_build_topo_cache()&lt;br/&gt;_generate_topo()&lt;br/&gt;_topojson_id_to_arcs()"]
+    B --&gt; I["thematic_id or wkb_to_ids"]
+    I --&gt; R["_resolve_arcs()&lt;br/&gt;(cached per distance and config)"]
+    R --&gt; A1["NetworkGeometryProcessor.process()&lt;br/&gt;for every arc"]
+    A1 --&gt; A2["_resolve_node()&lt;br/&gt;one position per node"]
+    A2 --&gt; A3["_resolve_crossing_arcs()&lt;br/&gt;_arcs_cross()"]
+    A3 --&gt; A4["_resolve_overlaps()&lt;br/&gt;_dissolve_feature()&lt;br/&gt;_find_topology_problem()"]
+    A4 --&gt; OKQ{"input equals&lt;br/&gt;the stored geometry?"}
+    OKQ -- "yes" --&gt; RES["prepared result"]
+    OKQ -- "no" --&gt; D["_dissolve_feature()"]
+    D --&gt; DT["_dissolve_topo()&lt;br/&gt;_single_feature_topo()&lt;br/&gt;_snap_arc_ends()&lt;br/&gt;_remove_spikes()"]
+    DT --&gt; RES
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>The repair loop of <code>_resolve_overlaps</code>:</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    S["_dissolve_feature() for every feature"] --&gt; F["_find_topology_problem()"]
+    F --&gt; Q{"problem?"}
+    Q -- "no" --&gt; E["done"]
+    Q -- "yes" --&gt; C["candidate arcs of the involved features&lt;br/&gt;that still have an aligned result"]
+    C --&gt; N{"any?"}
+    N -- "no" --&gt; E
+    N -- "yes" --&gt; M["prefer arcs within relevant_distance of the problem&lt;br/&gt;take the one with the largest hausdorff_distance"]
+    M --&gt; RV["arc = original (result None)&lt;br/&gt;rebuild the features that use it"]
+    RV --&gt; F
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+</section>
+<section id="worked-example" class="level2">
+<h2 class="anchored" data-anchor-id="worked-example">Worked example</h2>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="_figures/topology_grid.png" class="img-fluid figure-img"></p>
+<figcaption>A 2 × 2 grid of parcels (four-way junction at (8.6, 9.5)); the reference parcels (dashed) are shifted and have their junction elsewhere; rd = 2 m. (1) The 8 arcs. (2) Each parcel aligned on its own with the Network processor. (3) <code>TopologyProcessor</code>.</figcaption>
+</figure>
+</div>
+<p>The scene is the 2 × 2 grid of the regression test for #420 in <code>tests/test_topology.py</code> (the one about the gap between neighbours).</p>
+<ol type="1">
+<li><code>_generate_topo</code> finds 8 arcs and 5 nodes. The parcel <code>p00</code> is built from arcs <code>-3, -4, 0</code> (3 and 4 reversed), <code>p01</code> from <code>1, -6, 2</code>, and so on. Arc 5 is the border between the two upper parcels, 7 the one between the two right parcels.</li>
+<li><strong>Each parcel with the Network processor alone</strong> gives four valid polygons that together have an area of 410.12 m², where the input has 400.00 m²: they overlap by 10.12 m² (red in the figure), at the junction.</li>
+<li><code>_resolve_node</code> for the five nodes: three move to a reference vertex within 2 m, e.g.&nbsp;(0, 11.3) → (0.4, 10.8); two move to the nearest point on a reference border: (8.3, 0) → (8.3, 0.6) and the four-way junction (8.6, 9.5) → (8.55, 11.06), because the nearest reference vertex, (9.9, 11.1), is 2.06 m away, just outside <em>rd</em>.</li>
+<li>All 8 arcs are aligned and their ends set to the node positions. Arc 5 then crosses another aligned arc, so <code>_resolve_crossing_arcs</code> returns <strong>arc 5 to its original geometry</strong> (dotted in (3)); the other 7 arcs stay aligned. The features that use arc 5 (<code>p01</code>, <code>p11</code>) get the remark <code>TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY</code> (arc 5 itself was aligned, so this is not <code>TOPOLOGY_ARC_ORIGINAL_RETURNED</code>).</li>
+<li><code>_find_topology_problem</code> finds nothing more. The four results are valid polygons, overlap by 0.0 m², and their union is one polygon of 400.00 m², as large as the input (no gap).</li>
+</ol>
+</section>
+<section id="edge-cases-and-remarks" class="level2">
+<h2 class="anchored" data-anchor-id="edge-cases-and-remarks">Edge cases and remarks</h2>
+<ul>
+<li><code>ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED</code>: an arc of the feature could not be aligned (no usable aligned line), so it kept its original geometry.</li>
+<li><code>ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY</code>: an arc of the feature was aligned, but returned to its original geometry because it crossed another aligned arc (<code>_resolve_crossing_arcs</code>) or was returned by the repair loop (<code>_resolve_overlaps</code>). The alignment of the arc did not fail; the topology of the neighbours would not have been valid with it.</li>
+</ul>
+<p>In both cases that part of the border is not aligned. - <code>thematic_id</code> is passed by the Aligner; without it two features with the same geometry raise a <code>ValueError</code>. - The caches are rebuilt when the thematic layer changes (<code>_build_topo_cache</code> compares <code>thematic_data</code>) or when the config or reference layer changes (<code>config_fingerprint</code> is part of the key of <code>_resolved_cache</code>). - With a <code>processing_area</code> the input is a clipped geometry, so the prepared result is not used and <code>_dissolve_feature</code> rebuilds it (<code>test_topology.py</code>). - The repair loop returns one arc per iteration and runs at most <code>len(arcs) + 1</code> times, so it always ends. - Lines in the thematic layer give arcs as well; <code>_remove_spikes</code> only repairs polygons.</p>
+</section>
+<section id="limitations" class="level2">
+<h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
+<ul>
+<li>A reverted arc is <strong>not aligned</strong>: the coverage stays consistent, the border stays where it was drawn (arc 5 in the example).</li>
+<li>The cost is that of the Network processor for <strong>every arc of the layer</strong> on the first feature of each relevant distance, plus one rebuild per feature: the slowest processor. With <code>Aligner.process</code> over many distances the arcs are aligned for each distance.</li>
+<li>Arcs are the shared borders <code>topojson</code> finds; two borders that merely lie close to each other are two separate arcs, aligned independently.</li>
+<li>The positions of the nodes depend on the reference only (vertex, border, itself), never on the thematic neighbours.</li>
+</ul>
+</section>
+<section id="where-in-the-code" class="level2">
+<h2 class="anchored" data-anchor-id="where-in-the-code">Where in the code</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Code (<code>brdr/processor/topology.py</code> unless noted)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Entry, feature id</td>
+<td><code>TopologyProcessor._process_core</code>, <code>thematic_id</code>, <code>wkb_to_ids</code></td>
+</tr>
+<tr class="even">
+<td>Cache</td>
+<td><code>_build_topo_cache</code>, <code>_TOPO_BUILD_LOCK</code>, <code>_generate_topo</code>, <code>_topojson_id_to_arcs</code> (<code>brdr/topo_utils.py</code>)</td>
+</tr>
+<tr class="odd">
+<td>Arcs</td>
+<td><code>_resolve_arcs</code>, <code>NetworkGeometryProcessor.process</code> (<code>brdr/processor/network.py</code>), <code>config_fingerprint</code> (<code>brdr/utils/common.py</code>)</td>
+</tr>
+<tr class="even">
+<td>Node positions</td>
+<td><code>_resolve_node</code>, <code>_snap_arc_ends</code>, <code>_node_key</code> (<code>topo_utils.py</code>)</td>
+</tr>
+<tr class="odd">
+<td>Crossings</td>
+<td><code>_resolve_crossing_arcs</code>, <code>_arcs_cross</code>, <code>_aligned_line</code>, <code>_original_line</code> (<code>topo_utils.py</code>)</td>
+</tr>
+<tr class="even">
+<td>Repair</td>
+<td><code>_resolve_overlaps</code>, <code>_find_topology_problem</code> (<code>topo_utils.py</code>), <code>_dissolve_feature</code></td>
+</tr>
+<tr class="odd">
+<td>Dissolve</td>
+<td><code>_dissolve_topo</code>, <code>_single_feature_topo</code>, <code>_remove_spikes</code>, <code>longest_linestring_from_multilinestring</code> (<code>brdr/graph_utils.py</code>)</td>
+</tr>
+<tr class="even">
+<td>Remarks</td>
+<td><code>ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED</code>, <code>ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY</code> (<code>brdr/enums.py</code>)</td>
+</tr>
+<tr class="odd">
+<td>Tests</td>
+<td><code>tests/test_topology.py</code> (the 2 × 2 grid, node-position and crossing-arc tests are the regressions of #420 and #421)</td>
+</tr>
+</tbody>
+</table>
+<p>Reproduce the figure and numbers: <code>python docs/algorithms/_figures/make_network_anchor_topology_figures.py</code> (needs <code>matplotlib</code>).</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+
+
+
+
+<footer class="footer"><div class="nav-footer"><div class="nav-footer-center"><div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/topology.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div></div></footer></body></html>

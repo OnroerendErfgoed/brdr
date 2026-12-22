@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -78,10 +78,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -159,6 +159,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">How-to</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./cli.html"> 
 <span class="menu-text">CLI</span></a>
   </li>  
@@ -216,7 +220,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#alignerfeaturecollection" id="toc-alignerfeaturecollection" class="nav-link" data-scroll-target="#alignerfeaturecollection"><code>AlignerFeatureCollection</code></a></li>
   </ul></li>
   <li><a href="#profiles" id="toc-profiles" class="nav-link" data-scroll-target="#profiles">Profiles</a></li>
-  <li><a href="#deprecated-methods" id="toc-deprecated-methods" class="nav-link" data-scroll-target="#deprecated-methods">Deprecated methods</a></li>
+  <li><a href="#attribute-values-in-json" id="toc-attribute-values-in-json" class="nav-link" data-scroll-target="#attribute-values-in-json">Attribute values in JSON</a></li>
+  <li><a href="#removed-methods-brdr-0.20.0" id="toc-removed-methods-brdr-0.20.0" class="nav-link" data-scroll-target="#removed-methods-brdr-0.20.0">Removed methods (brdr 0.20.0)</a></li>
   </ul></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/export-guide.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
@@ -284,9 +289,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>analysis</code>: currently the same as <code>full</code></li>
 </ul>
 </section>
-<section id="deprecated-methods" class="level2">
-<h2 class="anchored" data-anchor-id="deprecated-methods">Deprecated methods</h2>
-<p>These older methods still work, but emit a <code>DeprecationWarning</code> and will be removed in a future release:</p>
+<section id="attribute-values-in-json" class="level2">
+<h2 class="anchored" data-anchor-id="attribute-values-in-json">Attribute values in JSON</h2>
+<p>All JSON exports (GeoJSON files and dicts, JSON columns in tabular exports, CLI output) convert attribute values with the same rules (<code>brdr.utils.serialization</code>):</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 50%">
@@ -294,7 +299,58 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </colgroup>
 <thead>
 <tr class="header">
-<th>Deprecated</th>
+<th>Value</th>
+<th>Written as</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>date</code>, <code>datetime</code>, <code>time</code>, <code>pandas.Timestamp</code>, <code>numpy.datetime64</code></td>
+<td>ISO 8601 string, as received: a naive value stays naive, an aware value keeps its UTC offset</td>
+</tr>
+<tr class="even">
+<td>numpy scalars (<code>numpy.int64</code>, <code>numpy.bool_</code>, …)</td>
+<td>the matching Python value</td>
+</tr>
+<tr class="odd">
+<td><code>Decimal</code></td>
+<td>number (<code>float</code>)</td>
+</tr>
+<tr class="even">
+<td><code>UUID</code></td>
+<td>string</td>
+</tr>
+<tr class="odd">
+<td><code>Enum</code></td>
+<td>its <code>.value</code></td>
+</tr>
+<tr class="even">
+<td><code>set</code> / <code>frozenset</code></td>
+<td>sorted list</td>
+</tr>
+<tr class="odd">
+<td>NaN, infinity, <code>NaT</code>, <code>pandas.NA</code></td>
+<td><code>null</code> (the output is strict JSON)</td>
+</tr>
+<tr class="even">
+<td>any other type</td>
+<td><code>str(value)</code>, with one warning per attribute name and type</td>
+</tr>
+</tbody>
+</table>
+<p>brdr does not convert or assume a timezone for attribute values: they are your data. brdr is Qt-agnostic: callers such as the QGIS plugin <a href="https://github.com/OnroerendErfgoed/brdrQ">brdrQ</a> convert Qt types (<code>QDate</code>, <code>QDateTime</code>, <code>QVariant</code>, …) to Python types (e.g.&nbsp;with <code>QDate.toPyDate()</code>) before passing data to brdr; otherwise they are written as <code>str(value)</code>.</p>
+</section>
+<section id="removed-methods-brdr-0.20.0" class="level2">
+<h2 class="anchored" data-anchor-id="removed-methods-brdr-0.20.0">Removed methods (brdr 0.20.0)</h2>
+<p>These older methods were deprecated and are removed in brdr 0.20.0; they raise an <code>AttributeError</code>. Migrate to:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Removed</th>
 <th>Use instead</th>
 </tr>
 </thead>
@@ -325,7 +381,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-<p>Note: in brdr 0.17.4, <code>to_geojson(profile="full")</code> returned a dict with one FeatureCollection per result geometry (like <code>get_results_as_geojson</code>). Since 0.18.0 it returns a single FeatureCollection; use <code>geometry=</code> to select one.</p>
+<p>Note: in brdr 0.17.4, <code>to_geojson(profile="full")</code> returned a dict with one FeatureCollection per result geometry (like the removed <code>get_results_as_geojson</code>). Since 0.18.0 it returns a single FeatureCollection; use <code>geometry=</code> to select one.</p>
 
 
 </section>

@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>evaluation – BRDR - Aligning borders</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script src="../site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="../site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+
+</head>
+
+<body class="nav-sidebar docked nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../static/logo.svg" alt="" class="navbar-logo light-content">
+    <img src="../static/logo.svg" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">BRDR - Aligning borders</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../index.html"> <i class="bi bi-house-fill" role="img">
+</i> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../processor-selection.html"> 
+<span class="menu-text">Processor Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../parameter-cookbook.html"> 
+<span class="menu-text">Parameter Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../export-guide.html"> 
+<span class="menu-text">Export Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../examples.html"> 
+<span class="menu-text">Examples</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../qa.html"> 
+<span class="menu-text">Q &amp; A</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../algorithms/evaluation.html">Evaluation: how candidates get a verdict</a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How the algorithms work</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/pipeline.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The alignment pipeline</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/dieussaert.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dieussaert processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/snap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Snap processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/network.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Network processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/anchor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Anchor processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/topology.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Topology processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/aligner-processor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Aligner processor (the dispatcher)</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/prediction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Prediction: how stable stretches are found</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/evaluation.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Evaluation: how candidates get a verdict</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/postprocessing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Post-processing (common to all processors)</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#evaluation-how-candidates-get-a-verdict" id="toc-evaluation-how-candidates-get-a-verdict" class="nav-link active" data-scroll-target="#evaluation-how-candidates-get-a-verdict">Evaluation: how candidates get a verdict</a>
+  <ul class="collapse">
+  <li><a href="#purpose-and-when-to-use" id="toc-purpose-and-when-to-use" class="nav-link" data-scroll-target="#purpose-and-when-to-use">Purpose and when to use</a></li>
+  <li><a href="#inputs-and-parameters-that-matter" id="toc-inputs-and-parameters-that-matter" class="nav-link" data-scroll-target="#inputs-and-parameters-that-matter">Inputs and parameters that matter</a></li>
+  <li><a href="#step-by-step" id="toc-step-by-step" class="nav-link" data-scroll-target="#step-by-step">Step by step</a></li>
+  <li><a href="#flow-diagram" id="toc-flow-diagram" class="nav-link" data-scroll-target="#flow-diagram">Flow diagram</a></li>
+  <li><a href="#diffmetric" id="toc-diffmetric" class="nav-link" data-scroll-target="#diffmetric">DiffMetric</a></li>
+  <li><a href="#worked-example" id="toc-worked-example" class="nav-link" data-scroll-target="#worked-example">Worked example</a></li>
+  <li><a href="#edge-cases-and-remarks" id="toc-edge-cases-and-remarks" class="nav-link" data-scroll-target="#edge-cases-and-remarks">Edge cases and remarks</a></li>
+  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  <li><a href="#where-in-the-code" id="toc-where-in-the-code" class="nav-link" data-scroll-target="#where-in-the-code">Where in the code</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/evaluation.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"></header>
+
+
+
+
+<section id="evaluation-how-candidates-get-a-verdict" class="level1">
+<h1>Evaluation: how candidates get a verdict</h1>
+<p>Background page: what <code>Aligner.evaluate(...)</code> does with the candidates of <a href="../algorithms/prediction.html">prediction</a>, step by step. For <em>how to use</em> it and how to read the labels, see <a href="../prediction-and-evaluation.html">Predict &amp; Evaluate</a>. The names in <code>code font</code> are the functions and constants the step runs in, so the page can be checked against the code (a test checks that they still exist).</p>
+<section id="purpose-and-when-to-use" class="level2">
+<h2 class="anchored" data-anchor-id="purpose-and-when-to-use">Purpose and when to use</h2>
+<p><code>predict</code> returns candidates and leaves the choice to a person. <code>evaluate</code> makes the choice, or says that a person must: every feature ends up with one or more rows, each with an <code>Evaluation</code> label and a score. Two questions are answered:</p>
+<ol type="1">
+<li><strong>Is there a stored description of an earlier alignment of this feature, and does a candidate reproduce it?</strong> Then the earlier result still holds (<code>EQUALITY_*</code>): typical for re-checking data against a newer version of the reference (e.g.&nbsp;a new GRB).</li>
+<li><strong>If not: is there exactly one candidate (<code>PREDICTION_UNIQUE*</code>), or must a person choose (<code>TO_CHECK_*</code>)?</strong></li>
+</ol>
+</section>
+<section id="inputs-and-parameters-that-matter" class="level2">
+<h2 class="anchored" data-anchor-id="inputs-and-parameters-that-matter">Inputs and parameters that matter</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Input</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>relevant_distances</code></td>
+<td>Must contain <code>0</code> (<code>ValueError</code> otherwise). Default <code>0.0</code>-<code>3.0</code> in steps of <code>0.1</code>.</td>
+</tr>
+<tr class="even">
+<td><code>thematic_ids</code></td>
+<td>The features to evaluate. Every other feature is returned unchanged with <code>NOT_EVALUATED</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>metadata_field</code></td>
+<td>Property of the thematic feature that holds the stored description (default <code>brdr_metadata</code>): a brdr observation, brdr metadata, or either as a JSON string (see <a href="../metadata-guide.html#reading-it-back">Observations &amp; Metadata</a>).</td>
+</tr>
+<tr class="even">
+<td><code>full_reference_strategy</code></td>
+<td><code>NO_FULL_REFERENCE</code> (default), <code>PREFER_FULL_REFERENCE</code>, <code>ONLY_FULL_REFERENCE</code>: what to do with candidates that are <em>full</em> (see below).</td>
+</tr>
+<tr class="odd">
+<td><code>max_predictions</code></td>
+<td>Keep at most this many candidates (<code>-1</code>: all).</td>
+</tr>
+<tr class="even">
+<td><code>multi_to_best_prediction</code></td>
+<td>With <code>max_predictions=1</code> and several candidates: <code>True</code> returns the best-scoring one, <code>False</code> returns the original (<code>TO_CHECK_ORIGINAL</code>).</td>
+</tr>
+<tr class="odd">
+<td><code>Aligner.diff_metric</code></td>
+<td>There is no <code>diff_metric</code> argument: <code>evaluate</code> calls <code>predict</code> with the aligner’s metric (see <a href="#diffmetric">DiffMetric</a>).</td>
+</tr>
+</tbody>
+</table>
+<p>The evaluator can be replaced (<code>Aligner(evaluator=...)</code>, base class <code>BaseEvaluator</code>). <code>ConservativeAlignerEvaluator</code> is described under <em>Edge cases</em>.</p>
+<p><strong>Full.</strong> The <em>observation</em> of a geometry lists the reference features it touches (<code>reference_features</code>, per feature the overlap and <code>full</code>), the part outside the reference (<code>reference_od</code>, the open domain) and an overall <code>full</code>. It is built by <code>Aligner.compare_to_reference</code>.</p>
+<ul>
+<li>Polygon on a polygon reference: a reference feature is <code>full</code> when the geometry covers more than 99.99 % of it; the geometry is <code>full</code> when every reference feature it touches is. The open domain plays no part: a polygon that covers a parcel completely and also extends outside the reference is <code>full</code>, and so is a polygon that touches no reference feature at all. A full result consists of whole reference features.</li>
+<li>Lines and points: the share is measured against the thematic geometry, and the geometry is <code>full</code> only when nothing lies outside the reference and at least one reference feature is touched.</li>
+</ul>
+</section>
+<section id="step-by-step" class="level2">
+<h2 class="anchored" data-anchor-id="step-by-step">Step by step</h2>
+<ol type="1">
+<li><strong>Prepare the input.</strong> <code>_resolve_thematic_ids</code> (no ids: all features), <code>_resolve_relevant_distances</code>, <code>_validate_evaluation_inputs</code> (unknown ids and a missing <code>0</code> raise <code>ValueError</code>).</li>
+<li><strong>Predict.</strong> <code>_prepare_process_results</code> calls <code>aligner.predict(...)</code> with <code>diff_metric=aligner.diff_metric</code>, and keeps the whole result and the <code>AlignerResultType.PREDICTIONS</code> subset. When <code>thematic_ids</code> was given and a feature has no result at <code>rd = 0</code>, <code>aligner.process([0])</code> fills it in.</li>
+<li><strong>Visit every feature</strong> of the thematic data (<code>_evaluate_theme</code>). A feature that is not selected is returned at <code>rd = 0</code> as the original with <code>NOT_EVALUATED</code> (<code>update_evaluation_with_original</code>).</li>
+<li><strong>No candidates</strong> (<code>_evaluate_selected_theme</code>): the original at <code>rd = 0</code> with <code>TO_CHECK_NO_PREDICTION</code>.</li>
+<li><strong>Read the stored description</strong> of the feature: <code>get_brdr_observation_from_properties</code> (it comes from <code>descriptor.get_base_observation</code>). When it is absent or not a brdr observation, nothing can be equal and every candidate is judged on step 7 only.</li>
+<li><strong>Compare each candidate</strong> (in order of distance) with it: <code>_score_prediction_candidate</code> first calls <code>get_observation_comparison_properties</code>:
+<ul>
+<li><p><code>od_alike</code>: the open domain (the part outside the reference) is the same in size: both absent, or both present and within 1 % of the stored one (equal to <code>0</code> when the stored one is <code>0</code>);</p></li>
+<li><p><code>equal_reference_features</code>: the candidate touches exactly the same reference feature ids as the stored description, each with the same <code>full</code> flag. It also records the largest difference in overlap (<code>brdr_diff_area</code>, <code>brdr_diff_percentage</code>), <strong>for information only</strong>;</p></li>
+<li><p>the label, first rule that applies:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>rule</th>
+<th>label</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>equal features, <code>od_alike</code>, stored and candidate both full</td>
+<td><code>EQUALITY_BY_ID_AND_FULL_REFERENCE</code></td>
+</tr>
+<tr class="even">
+<td>equal features, <code>od_alike</code>, same <code>full</code> flag (not full)</td>
+<td><code>EQUALITY_BY_ID</code></td>
+</tr>
+<tr class="odd">
+<td>stored and candidate both full, <code>od_alike</code> (features differ)</td>
+<td><code>EQUALITY_BY_FULL_REFERENCE</code></td>
+</tr>
+<tr class="even">
+<td>otherwise</td>
+<td><code>TO_CHECK_NO_PREDICTION</code> (here: “no equality found”)</td>
+</tr>
+</tbody>
+</table></li>
+</ul></li>
+<li><strong>Score the candidate</strong> (<code>_score_prediction_candidate</code>, continued):
+<ul>
+<li><code>ONLY_FULL_REFERENCE</code> and the candidate is not full: <strong>ignored</strong>;</li>
+<li>no equality and <code>brdr_prediction_count == 1</code>: <code>PREDICTION_UNIQUE</code>; no equality and count <code>&gt; 1</code>: <code>TO_CHECK_PREDICTION_MULTI</code>;</li>
+<li>an equality label: the score becomes <code>100</code>, the candidates collected so far are <strong>dropped</strong> and this one is kept (the “observation match”); go to the next candidate;</li>
+<li>a full candidate: with <code>PREFER_</code>/<code>ONLY_FULL_REFERENCE</code> it becomes <code>TO_CHECK_PREDICTION_FULL</code> and its score <code>+ 50</code> (maximum <code>100</code>); with <code>NO_FULL_REFERENCE</code> it becomes <code>TO_CHECK_PREDICTION_MULTI_FULL</code>.</li>
+</ul></li>
+<li><strong>Settle without a match</strong> (<code>_handle_no_observation_match</code>; skipped when a candidate matched):
+<ul>
+<li>exactly one candidate left: <code>PREDICTION_UNIQUE_AND_FULL_REFERENCE</code> when it is full, else <code>PREDICTION_UNIQUE</code>: the count of candidates <em>left</em>, after step 7, decides, not the count from <code>predict</code>;</li>
+<li>several left, <code>max_predictions == 1</code> and not <code>multi_to_best_prediction</code>: the original at <code>rd = 0</code> with <code>TO_CHECK_ORIGINAL</code>, score <code>-1</code> and the remark <code>ProcessRemark.MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED</code>; stop for this feature.</li>
+</ul></li>
+<li><strong>Select.</strong> Candidates are sorted by score (highest first, ties in order of distance) and cut to <code>max_predictions</code> when that is <code>&gt; 0</code>. If none are left (all ignored): the original with <code>TO_CHECK_NO_PREDICTION</code>.</li>
+<li><strong>Export.</strong> <code>AlignerResult.get_results(result_type=AlignerResultType.EVALUATED_PREDICTIONS)</code> returns the rows that carry <code>brdr_evaluation</code>.</li>
+</ol>
+</section>
+<section id="flow-diagram" class="level2">
+<h2 class="anchored" data-anchor-id="flow-diagram">Flow diagram</h2>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    A["Aligner.evaluate / AlignerEvaluator.evaluate"] --&gt; B["_resolve_thematic_ids&lt;br/&gt;_resolve_relevant_distances&lt;br/&gt;_validate_evaluation_inputs"]
+    B --&gt; C["_prepare_process_results&lt;br/&gt;aligner.predict, keep PREDICTIONS"]
+    C --&gt; D["_evaluate_theme&lt;br/&gt;(every feature)"]
+    D --&gt; E{"selected in&lt;br/&gt;thematic_ids?"}
+    E --&gt;|"no"| F["update_evaluation_with_original&lt;br/&gt;NOT_EVALUATED"]
+    E --&gt;|"yes"| G{"candidates&lt;br/&gt;from predict?"}
+    G --&gt;|"none"| H["update_evaluation_with_original&lt;br/&gt;TO_CHECK_NO_PREDICTION"]
+    G --&gt;|"some"| I["get_brdr_observation_from_properties&lt;br/&gt;(stored description)"]
+    I --&gt; J["_score_prediction_candidate&lt;br/&gt;for each candidate"]
+    J --&gt; K{"an equality label?"}
+    K --&gt;|"yes"| L["score 100, keep only this one&lt;br/&gt;(observation match)"]
+    K --&gt;|"no"| M["unique / multi / full labels,&lt;br/&gt;score + 50 for full"]
+    L --&gt; N["sort by score"]
+    M --&gt; O["_handle_no_observation_match"]
+    O --&gt;|"several left, max=1,&lt;br/&gt;multi_to_best_prediction False"| P["TO_CHECK_ORIGINAL&lt;br/&gt;(original at rd 0)"]
+    O --&gt;|"otherwise"| N
+    N --&gt; Q["cut to max_predictions"]
+    Q --&gt; R["AlignerResult&lt;br/&gt;get_results(EVALUATED_PREDICTIONS)"]
+    F --&gt; R
+    H --&gt; R
+    P --&gt; R
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>The label decision for one candidate, in <code>get_observation_comparison_properties</code> and <code>_score_prediction_candidate</code>:</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    A["candidate + stored description"] --&gt; B{"is_brdr_observation(stored)?&lt;br/&gt;candidate result non-empty?"}
+    B --&gt;|"no"| Z["no equality"]
+    B --&gt;|"yes"| C["od_alike&lt;br/&gt;(open domain within 1 %)"]
+    C --&gt; D["equal_reference_features&lt;br/&gt;(same ids, same full flags)"]
+    D --&gt; E{"equal + od_alike&lt;br/&gt;+ both full?"}
+    E --&gt;|"yes"| E1["EQUALITY_BY_ID_AND_FULL_REFERENCE"]
+    E --&gt;|"no"| F{"equal + od_alike&lt;br/&gt;+ same full flag?"}
+    F --&gt;|"yes"| F1["EQUALITY_BY_ID"]
+    F --&gt;|"no"| G{"both full + od_alike?"}
+    G --&gt;|"yes"| G1["EQUALITY_BY_FULL_REFERENCE"]
+    G --&gt;|"no"| Z
+    Z --&gt; H{"predict count"}
+    H --&gt;|"1"| H1["PREDICTION_UNIQUE"]
+    H --&gt;|"more"| H2["TO_CHECK_PREDICTION_MULTI"]
+    H1 --&gt; I{"full candidate?"}
+    H2 --&gt; I
+    I --&gt;|"yes, strategy PREFER/ONLY"| I1["TO_CHECK_PREDICTION_FULL&lt;br/&gt;score + 50, max 100"]
+    I --&gt;|"yes, NO_FULL_REFERENCE"| I2["TO_CHECK_PREDICTION_MULTI_FULL"]
+    I --&gt;|"no"| I3["label unchanged"]
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<p>(The last step of <code>_handle_no_observation_match</code> can still turn the label into <code>PREDICTION_UNIQUE</code> or <code>PREDICTION_UNIQUE_AND_FULL_REFERENCE</code>, see step 8.)</p>
+</section>
+<section id="diffmetric" class="level2">
+<h2 class="anchored" data-anchor-id="diffmetric">DiffMetric</h2>
+<p><code>DiffMetric</code> (in <code>brdr.enums</code>) says <em>what is measured per distance</em> for <a href="../algorithms/prediction.html">prediction</a>: the stretches where this number stays flat become candidates. <code>resolve_diff_metric</code> first adapts the metric to the geometry:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Geometry</th>
+<th>Metric used</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>polygon</td>
+<td>the given metric (default <code>SYMMETRICAL_AREA_CHANGE</code>); <code>LINE_CHANGE_BETWEEN_DISTANCES</code> falls back to <code>SYMMETRICAL_AREA_CHANGE</code></td>
+</tr>
+<tr class="even">
+<td>line</td>
+<td>the given metric when it is a length metric (<code>LENGTH_CHANGE</code>, <code>LENGTH_PERCENTAGE_CHANGE</code>, <code>LENGTH_ADDED_AND_REMOVED</code>, <code>LENGTH_REMOVED</code>) or <code>LINE_CHANGE_BETWEEN_DISTANCES</code>; any other (area) metric is replaced by <code>LINE_CHANGE_BETWEEN_DISTANCES</code></td>
+</tr>
+<tr class="odd">
+<td>point</td>
+<td>always <code>TOTAL_DISTANCE</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>get_geometry_difference_metrics_from_processresult</code> computes the value of one result (original <code>o</code>, result <code>r</code>, <code>result_diff</code> = symmetrical difference, <code>result_diff_min</code> = removed, <code>result_diff_plus</code> = added); it is <code>0</code> for an empty result or <code>result_diff</code>, and always <code>round(abs(value), 1)</code>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th><code>DiffMetric</code></th>
+<th>Value</th>
+<th>Example (1.1 m / 2.5 m)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>SYMMETRICAL_AREA_CHANGE</code></td>
+<td><code>area(result_diff)</code></td>
+<td>12.2 / 28.0</td>
+</tr>
+<tr class="even">
+<td><code>SYMMETRICAL_AREA_PERCENTAGE_CHANGE</code></td>
+<td>the same, in % of <code>area(o)</code></td>
+<td>16.9 / 38.6</td>
+</tr>
+<tr class="odd">
+<td><code>AREA_CHANGE</code></td>
+<td><code>area(r) - area(o)</code></td>
+<td>7.2 / 8.5</td>
+</tr>
+<tr class="even">
+<td><code>AREA_PERCENTAGE_CHANGE</code></td>
+<td>the same, in % of <code>area(o)</code></td>
+<td>10.0 / 11.7</td>
+</tr>
+<tr class="odd">
+<td><code>LENGTH_CHANGE</code></td>
+<td><code>length(r) - length(o)</code></td>
+<td>1.7 / 0.9</td>
+</tr>
+<tr class="even">
+<td><code>LENGTH_PERCENTAGE_CHANGE</code></td>
+<td>the same, in % of <code>length(o)</code></td>
+<td>4.9 / 2.7</td>
+</tr>
+<tr class="odd">
+<td><code>LENGTH_REMOVED</code></td>
+<td><code>length(result_diff_min)</code></td>
+<td>21.6 / 21.6</td>
+</tr>
+<tr class="even">
+<td><code>LENGTH_ADDED_AND_REMOVED</code></td>
+<td><code>length(result_diff_plus) + length(result_diff_min)</code></td>
+<td>32.7 / 55.5</td>
+</tr>
+<tr class="odd">
+<td><code>REFERENCE_USAGE</code></td>
+<td>area of the result (buffered 0.01 m) inside the 0.01 m buffer of the union of the whole reference layer</td>
+<td>65.6 / 81.4</td>
+</tr>
+<tr class="even">
+<td><code>TOTAL_DISTANCE</code></td>
+<td><code>total_vertex_distance(o, r, bidirectional=False)</code></td>
+<td>0.6 / 0.6</td>
+</tr>
+<tr class="odd">
+<td><code>LINE_CHANGE_BETWEEN_DISTANCES</code></td>
+<td>not a comparison with the original: <code>line_change_series</code> compares results with each other (see <a href="../algorithms/prediction.html">prediction</a>)</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table>
+<p>The examples are for the worked example below (polygons; the length metrics are for the polygon boundary, which makes little sense and is shown only to show the formulas). <code>AREA_CHANGE</code> and <code>LENGTH_CHANGE</code> are <strong>net</strong> changes (<code>abs</code> of the difference): growth in one place cancels shrinkage in another. The symmetrical metrics do not.</p>
+</section>
+<section id="worked-example" class="level2">
+<h2 class="anchored" data-anchor-id="worked-example">Worked example</h2>
+<p>The same thematic and reference polygon and sweep as in <a href="../algorithms/prediction.html#worked-example">prediction</a>: three candidates, at <code>0.0</code> (original, score 22.5), <code>1.1</code> (32.5) and <code>2.5</code> (37.5). The candidate at <code>2.5</code> is the only <em>full</em> one: it consists of the whole reference polygon. Script and assertions: <a href="https://github.com/OnroerendErfgoed/brdr/blob/development/docs/algorithms/_figures/make_prediction_evaluation_figures.py"><code>make_prediction_evaluation_figures.py</code></a>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="_figures/evaluation_scenarios.png" class="img-fluid figure-img" alt="Horizontal bars with the score of each returned row and its Evaluation label, for six evaluate settings."></p>
+<figcaption>The rows <code>evaluate</code> returns for six settings (green: can be automated).</figcaption>
+</figure>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>Rows returned</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>default, no stored description</td>
+<td><code>0.0</code> <code>TO_CHECK_PREDICTION_MULTI</code> 22.5, <code>1.1</code> <code>TO_CHECK_PREDICTION_MULTI</code> 32.5, <code>2.5</code> <code>TO_CHECK_PREDICTION_MULTI_FULL</code> 37.5</td>
+<td>no equality, count <code>3</code>; only <code>2.5</code> is full and nothing prefers it (step 7)</td>
+</tr>
+<tr class="even">
+<td><code>max_predictions=1</code></td>
+<td><code>2.5</code> <code>TO_CHECK_PREDICTION_MULTI_FULL</code> 37.5</td>
+<td>cut to the best score (step 9); <code>brdr_prediction_count</code> stays <code>3</code></td>
+</tr>
+<tr class="odd">
+<td><code>max_predictions=1</code>, <code>multi_to_best_prediction=False</code></td>
+<td><code>0.0</code> <code>TO_CHECK_ORIGINAL</code> -1</td>
+<td>several left and no choice allowed (step 8)</td>
+</tr>
+<tr class="even">
+<td><code>PREFER_FULL_REFERENCE</code></td>
+<td>as default, but <code>2.5</code> is <code>TO_CHECK_PREDICTION_FULL</code> 87.5</td>
+<td><code>37.5 + 50</code> (step 7)</td>
+</tr>
+<tr class="odd">
+<td><code>ONLY_FULL_REFERENCE</code></td>
+<td><code>2.5</code> <code>PREDICTION_UNIQUE_AND_FULL_REFERENCE</code> 87.5</td>
+<td><code>0.0</code> and <code>1.1</code> are ignored; one left, and full (steps 7-8)</td>
+</tr>
+<tr class="even">
+<td>stored description of the <code>2.5</code> result, thematic data = that result</td>
+<td><code>0.0</code> <code>EQUALITY_BY_ID_AND_FULL_REFERENCE</code> 100, count 1</td>
+<td>the only candidate is the input itself, which has the same reference features, both full</td>
+</tr>
+</tbody>
+</table>
+<p>Stored descriptions are made with <code>AlignerConfig(add_observations=True, log_metadata=True)</code> (see <a href="../metadata-guide.html">Observations &amp; Metadata</a>); without <code>add_observations</code> the metadata holds no observations and no equality can be found.</p>
+<p>The comparison in step 6, for the stored description of the <strong>1.1 m</strong> result (thematic data = that result):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>candidate</th>
+<th><code>brdr_full_base</code></th>
+<th><code>brdr_full_actual</code></th>
+<th><code>equal_reference_features</code></th>
+<th><code>od_alike</code></th>
+<th><code>brdr_diff_area</code></th>
+<th><code>brdr_diff_percentage</code></th>
+<th>label</th>
+<th>score</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>0.0</code></td>
+<td>False</td>
+<td>False</td>
+<td>True</td>
+<td>True</td>
+<td>0</td>
+<td>0</td>
+<td><code>EQUALITY_BY_ID</code></td>
+<td>100</td>
+</tr>
+<tr class="even">
+<td><code>2.5</code></td>
+<td>False</td>
+<td>True</td>
+<td>False</td>
+<td>True</td>
+<td>15.75</td>
+<td>24.1</td>
+<td><code>TO_CHECK_PREDICTION_MULTI_FULL</code></td>
+<td>37.5</td>
+</tr>
+</tbody>
+</table>
+<p>At <code>0.0</code> the candidate is the thematic geometry itself: the same reference feature <code>r1</code>, partially covered, in both: <code>EQUALITY_BY_ID</code>. At <code>2.5</code> the reference feature is covered completely instead of partially (the <code>full</code> flags differ), so the features are not “equal” and neither are both full: no equality, a full candidate, count <code>2</code>: <code>TO_CHECK_PREDICTION_MULTI_FULL</code>. The <code>brdr_diff_area</code>/<code>brdr_diff_percentage</code> fields show how far apart the overlaps are, but they do not decide anything.</p>
+</section>
+<section id="edge-cases-and-remarks" class="level2">
+<h2 class="anchored" data-anchor-id="edge-cases-and-remarks">Edge cases and remarks</h2>
+<ul>
+<li><strong>Remarks.</strong> <code>NOT_EVALUATED_ORIGINAL_RETURNED</code> is added to the original that <code>update_evaluation_with_original</code> returns (for <code>NOT_EVALUATED</code> and <code>TO_CHECK_NO_PREDICTION</code>); <code>MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED</code> is added for <code>TO_CHECK_ORIGINAL</code> (step 8). <code>RESULT_UNCHANGED</code> comes from the processing of the candidate (the one at <code>0.0</code>). All three are <code>ProcessRemark</code>s.</li>
+<li><strong>Score <code>-1</code></strong> marks the original that is returned in place of a candidate.</li>
+<li><strong>An equality match and the order of the candidates.</strong> Candidates are scored in order of distance and a match drops the candidates scored <em>before</em> it. Later candidates (larger distances) are still scored and, with <code>max_predictions=-1</code>, returned next to the match. Use <code>max_predictions=1</code> to get the match only.</li>
+<li><strong><code>NO_CHANGE</code></strong> is not set by <code>evaluate</code>. It is added afterwards by <code>update_featurecollection_to_actual_grb</code> for features near a GRB change whose alignment did not change.</li>
+<li><strong><code>_prediction_score_available</code></strong> returns <code>NOT_EVALUATED</code> when a candidate has lost its <code>brdr_prediction_score</code>; as the candidates and the results come from the same <code>predict</code> call, this is a safeguard.</li>
+<li><strong><code>ConservativeAlignerEvaluator</code></strong> (<code>ambiguity_delta=5</code>, <code>force_single_prediction=True</code>) runs the default evaluation and then, when the best and second-best score (of rows with a score <code>&gt;= 0</code>) differ by less than <code>5</code>, returns the original with <code>TO_CHECK_ORIGINAL</code>; otherwise it keeps only the best row (<code>brdr_prediction_count = 1</code>).</li>
+</ul>
+</section>
+<section id="limitations" class="level2">
+<h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
+<ul>
+<li>Equality compares <em>which</em> reference features are touched and whether they are full, and the open domain (1 %, a fixed threshold). It does not compare the overlap itself: a candidate that overlaps the same feature by 40 % instead of 80 % is still “equal by id”.</li>
+<li>Without a usable stored description, no candidate is ever <code>EQUALITY_*</code>: the best possible verdict is <code>PREDICTION_UNIQUE*</code>.</li>
+<li><code>brdr_prediction_count</code> counts the candidates of <code>predict</code>; it is not updated when candidates are dropped or cut.</li>
+<li>The score of a candidate is the plateau length from <code>predict</code> (<code>+ 50</code> for full candidates when preferred), or <code>100</code> for an equality: scores of different features, or of different sweeps, are not comparable.</li>
+</ul>
+</section>
+<section id="where-in-the-code" class="level2">
+<h2 class="anchored" data-anchor-id="where-in-the-code">Where in the code</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td><code>brdr.evaluator.AlignerEvaluator.evaluate</code>, <code>_resolve_thematic_ids</code>, <code>_resolve_relevant_distances</code>, <code>_validate_evaluation_inputs</code></td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td><code>brdr.evaluator.AlignerEvaluator._prepare_process_results</code>, <code>brdr.aligner.Aligner.predict</code></td>
+</tr>
+<tr class="odd">
+<td>3-4, 9</td>
+<td><code>brdr.evaluator.AlignerEvaluator._evaluate_theme</code>, <code>_evaluate_selected_theme</code>, <code>update_evaluation_with_original</code></td>
+</tr>
+<tr class="even">
+<td>5</td>
+<td><code>brdr.evaluator.AlignerEvaluator.get_brdr_observation_from_properties</code></td>
+</tr>
+<tr class="odd">
+<td>6</td>
+<td><code>brdr.evaluator.AlignerEvaluator.get_observation_comparison_properties</code>, <code>get_observation_properties</code>, <code>brdr.aligner.Aligner.compare_to_reference</code></td>
+</tr>
+<tr class="even">
+<td>7</td>
+<td><code>brdr.evaluator.AlignerEvaluator._score_prediction_candidate</code></td>
+</tr>
+<tr class="odd">
+<td>8</td>
+<td><code>brdr.evaluator.AlignerEvaluator._handle_no_observation_match</code></td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td><code>brdr.result.AlignerResult.get_results</code></td>
+</tr>
+<tr class="odd">
+<td>DiffMetric</td>
+<td><code>brdr.enums.DiffMetric</code>, <code>brdr.utils.metrics.resolve_diff_metric</code>, <code>get_geometry_difference_metrics_from_processresult</code></td>
+</tr>
+<tr class="even">
+<td>enums</td>
+<td><code>brdr.enums.Evaluation</code>, <code>FullReferenceStrategy</code>, <code>ProcessRemark</code></td>
+</tr>
+<tr class="odd">
+<td>other</td>
+<td><code>brdr.evaluator.ConservativeAlignerEvaluator</code>, <code>brdr.be.grb.grb.update_featurecollection_to_actual_grb</code></td>
+</tr>
+<tr class="even">
+<td>tests</td>
+<td><code>tests/test_evaluate.py</code></td>
+</tr>
+</tbody>
+</table>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+
+
+
+
+<footer class="footer"><div class="nav-footer"><div class="nav-footer-center"><div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/evaluation.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div></div></footer></body></html>

@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -78,10 +78,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -157,6 +157,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link active" href="./cli.html" aria-current="page"> 
@@ -387,7 +391,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>geojson:&lt;path_or_url&gt;</code> — a local GeoJSON file or an http(s) URL, used as-is as reference data (the prefix is optional for URLs).</li>
 <li><code>grb:&lt;TYPE&gt;</code> — a live Flemish GRB collection (e.g.&nbsp;<code>grb:ADP</code> for administrative parcels, <code>grb:GBG</code> for buildings).</li>
 <li><code>grb-fiscal:&lt;year&gt;</code> — live Flemish fiscal/historic cadastral parcels (Adpf) for a given year, e.g.&nbsp;<code>grb-fiscal:2023</code>.</li>
-<li><code>be-cadastral</code> — live Belgian cadastral parcels (bare prefix).</li>
+<li><code>be-cadastral</code> — live Belgian cadastral parcels (bare prefix). <strong>Availability warning:</strong> the FOD Financiën service behind this source moved in 2026 and has been intermittently unavailable since (<a href="https://github.com/OnroerendErfgoed/brdr/issues/372">#372</a>). When it cannot be reached, the command stops with <code>Error: Reference data could not be loaded: the data source endpoint of the Belgian cadastral parcels (FOD Financiën) is unavailable (&lt;url&gt;): ...</code> after at most about 10 seconds. <code>brdr sources</code> prints this warning too.</li>
 <li><code>nl-brk:&lt;TYPE&gt;</code> — a live Dutch BRK (kadastrale kaart) collection, e.g. <code>nl-brk:perceel</code>.</li>
 <li><code>osm:&lt;preset&gt;</code> — live OpenStreetMap features via a built-in preset: <code>buildings</code>, <code>landuse</code> or <code>streets</code>.</li>
 </ul>

@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -78,10 +78,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -162,6 +162,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span class="menu-text">How-to</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./cli.html"> 
 <span class="menu-text">CLI</span></a>
   </li>  
@@ -239,6 +243,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h1>Processor Guide</h1>
 <p>A <em>processor</em> is the algorithm that moves a thematic geometry onto the reference borders for one relevant distance. All processors share the same input (thematic data, reference data, relevant distance, <code>ProcessorConfig</code>) and the same output (a <code>ProcessResult</code> with the aligned geometry, the differences and, through the descriptor, observations and metadata). They differ in <em>how</em> they decide where the new border goes.</p>
 <p>This guide explains what each processor does, when it is the better choice, how fast it is and what can go wrong.</p>
+<p>For what happens step by step inside the processors, with flow diagrams and worked examples, see <a href="./algorithms/index.html">How the algorithms work</a>.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.aligner <span class="im">import</span> Aligner</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.configs <span class="im">import</span> ProcessorConfig</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> brdr.processor <span class="im">import</span> NetworkGeometryProcessor</span>
@@ -280,8 +285,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>DirectedNetworkGeometryProcessor</code></td>
 </tr>
 <tr class="even">
-<td>Long lines (routes, trails, roads) that must follow the reference network but keep their own course and turns</td>
-<td><code>AnchorGeometryProcessor</code> (or <code>DirectedAnchorGeometryProcessor</code>)</td>
+<td>Long lines (routes, trails, roads) that must follow a reference network with enough vertices (not only at the junctions) but keep their own course and turns</td>
+<td><code>AnchorGeometryProcessor</code> (or <code>DirectedAnchorGeometryProcessor</code>); on vertex-poor centrelines use <code>NetworkGeometryProcessor</code></td>
 </tr>
 <tr class="odd">
 <td>Every thematic vertex pulled onto the nearest reference vertex or edge, predictably</td>
@@ -372,14 +377,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>SnapGeometryProcessor</code></td>
 <td>polygon, line, point</td>
 <td>polygon or line</td>
-<td>Pull (densified) vertices to nearby reference vertices/edges</td>
-<td>★★★ (~2–4×, grows with border length)</td>
+<td>Pull vertices to nearby reference vertices/edges (extra points are added around reference vertices)</td>
+<td>★★★ (~2–4×, grows with the number of reference vertices near the border)</td>
 </tr>
 <tr class="even">
 <td><code>AnchorGeometryProcessor</code></td>
 <td>line, point (polygons → Network)</td>
 <td>polygon or line</td>
-<td>Match anchor points, route between them over the reference network</td>
+<td>Match anchor points to reference vertices, route between them over the reference network</td>
 <td>★★★ for lines (~2–3×)</td>
 </tr>
 <tr class="odd">
@@ -404,7 +409,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="alignergeometryprocessor-default">AlignerGeometryProcessor (default)</h2>
 <p><strong>How it works.</strong> A dispatcher, not an algorithm of its own:</p>
 <ul>
-<li>relevant distance 0 → the input is returned unchanged;</li>
+<li>polygon or multipolygon with relevant distance 0 → the input is returned unchanged (remark <code>RESULT_UNCHANGED</code>); a line or point is not special-cased and goes to <code>NetworkGeometryProcessor</code> like any other distance;</li>
 <li>polygon or multipolygon → <code>DieussaertGeometryProcessor</code>; if that fails (for example because the reference contains no polygons) it falls back to <code>NetworkGeometryProcessor</code>;</li>
 <li>line or point → <code>NetworkGeometryProcessor</code>;</li>
 <li><code>GeometryCollection</code> → error.</li>
@@ -475,16 +480,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="snapgeometryprocessor" class="level2">
 <h2 class="anchored" data-anchor-id="snapgeometryprocessor">SnapGeometryProcessor</h2>
-<p><strong>How it works.</strong> A <em>vertex-based</em> algorithm. The thematic borders are first densified (segments of at most <code>snap_max_segment_length</code> metres). Each vertex within the relevant distance of the reference is moved to a reference vertex or onto a reference edge, following <code>snap_strategy</code>:</p>
+<p><strong>How it works.</strong> A <em>vertex-based</em> algorithm. The thematic borders are first refined locally: the original vertices are kept, and around the projection of each reference vertex that lies within the relevant distance of the border extra points are added (at that projection and half <code>snap_max_segment_length</code> metres before and after it). Borders are not densified along their whole length. Each vertex within the relevant distance of the reference is moved to a reference vertex or onto a reference edge, following <code>snap_strategy</code>:</p>
 <ul>
 <li><code>PREFER_VERTICES</code> (default): a reference vertex when one is within reach, otherwise the nearest point on an edge;</li>
 <li><code>ONLY_VERTICES</code>: only reference vertices;</li>
 <li><code>PREFER_ENDS_AND_ANGLES</code>: first line ends, then sharp corners (<code>angle_threshold_degrees</code>), then other vertices;</li>
 <li><code>NO_PREFERENCE</code>: simply the nearest point.</li>
 </ul>
-<p>Between two snapped vertices the result follows the reference border, so the reference shape is copied where the thematic border runs along it. Vertices out of reach keep their position.</p>
+<p>Between two snapped vertices the result follows the reference border, so the reference shape is copied where the thematic border runs along it. Vertices out of reach keep their position. Interior rings (holes) are snapped with the same rules and the same relevant distance as the exterior, and the clean-up uses <code>AlignerConfig.correction_distance</code>.</p>
 <p><strong>Best for.</strong> Cases where you want a predictable, local “pull onto the reference” behaviour, data that already lies close to the reference (digitisation noise, small shifts after a reprojection), and explicit snapping rules (vertices only, corners first).</p>
-<p><strong>Speed.</strong> Medium; it grows with the <em>length</em> of the borders (number of densified vertices) and the number of reference vertices. Long borders with a small <code>snap_max_segment_length</code> are the slowest case.</p>
+<p><strong>Speed.</strong> Medium; it grows with the number of vertices of the thematic border and especially with the number of reference vertices within the relevant distance of it, because each of those adds points. The border length itself does not add points. A dense reference and a large relevant distance are the slowest case.</p>
 <p><strong>Pros.</strong></p>
 <ul>
 <li>Local and easy to explain: every vertex moves at most the relevant distance.</li>
@@ -494,7 +499,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Cons and risks.</strong></p>
 <ul>
 <li>No global view: two neighbouring vertices can snap to different reference borders, giving spikes, zigzags or a self-intersection (cleaned afterwards, but the shape can still be odd).</li>
-<li>The result depends on the densification: a large <code>snap_max_segment_length</code> can skip short reference details, a small one makes it slower.</li>
+<li>The result depends on the points added around reference vertices: a large <code>snap_max_segment_length</code> spreads them wider, a small one keeps them close to the reference vertex; where no reference vertex is in reach nothing is added.</li>
 </ul>
 <p><strong>Works less well</strong> with large relevant distances (more vertices reach the “wrong” border) and where the thematic border deviates much from the reference.</p>
 <p><strong>Key parameters:</strong> <code>snap_strategy</code>, <code>snap_max_segment_length</code>, <code>angle_threshold_degrees</code>, <code>od_strategy</code>.</p>
@@ -504,14 +509,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>How it works.</strong> A routing algorithm for lines that keeps the course of the thematic line:</p>
 <ol type="1">
 <li><em>Anchors</em> are chosen on the thematic line: start and end point, sharp turns (angle ≤ <code>angle_threshold_degrees</code>) and extra points at most <code>max_anchor_distance</code> apart on long straight stretches.</li>
-<li>Each anchor is matched to the reference within the relevant distance.</li>
-<li>Between consecutive anchors the best path is searched over the reference network (also somewhat beyond the relevant distance), within a corridor around the thematic line.</li>
-<li>Anchors without a match keep their original position and stay in the route.</li>
+<li>Each anchor is matched to a <em>vertex</em> of the reference network within the relevant distance (see “Anchors are reference vertices” below). The matching follows <code>snap_strategy</code>.</li>
+<li>Between consecutive anchors the best path is searched over the reference network (also somewhat beyond the relevant distance), within a corridor around the straight segment between the two anchors (not around the thematic line itself).</li>
+<li>Anchors without a vertex within reach keep their original position and stay in the route.</li>
 </ol>
 <p>Polygons are passed to <code>NetworkGeometryProcessor</code>.</p>
-<p><strong>Best for.</strong> Long lines that must follow a reference network: walking and cycling routes, roads, waterways, pipelines. The anchors stop the route from taking a shortcut that Network would take on a long line.</p>
+<p><strong>Best for.</strong> Long lines that must follow a reference network: walking and cycling routes, roads, waterways, pipelines, especially where the thematic line makes out-and-back trips (for example into a dead-end street). Network paths are simple (no node twice), so Network drops such a trip; Anchor keeps it, because every piece between two anchors is routed on its own and the route may pass a node again.</p>
+<p><strong>Anchors are reference vertices.</strong> An anchor is matched to a vertex of the reference lines (an end, a corner or any other vertex), never to the nearest point on a reference segment. This is intended: the anchors are the special points of the reference that the route must pass through. The consequence is that the result depends on where the reference has vertices. On a street centreline that only has vertices at the junctions, a line lying 2–4 m beside it has no vertex within reach of its anchors (relevant distance 3–6 m), so only the anchors near a junction move and the rest of the line stays unaligned. <code>NetworkGeometryProcessor</code> routes over the reference lines themselves and does not have this limit. Prefer Network for vertex-poor centrelines (streets, pipes or cables digitised from plans, simplified networks); prefer Anchor when the reference has a vertex at the places the route must pass, or the line makes out-and-back trips that Network would drop.</p>
 <p><strong>Speed.</strong> Similar to Network for lines; long lines with many anchors cost more, but each path search is local (corridor).</p>
-<p><strong>Pros.</strong> Keeps the order and turns of the thematic route; robust on long lines; can route over network parts slightly farther than the relevant distance once the anchors match. <strong>Cons and risks.</strong> A wrongly matched anchor (e.g.&nbsp;at a crossing of two reference lines) forces a detour through that point; unmatched anchors leave original vertices in the result. For short lines and polygons it brings nothing over Network.</p>
+<p><strong>Pros.</strong> Keeps the order and turns of the thematic route; robust on long lines; can route over network parts slightly farther than the relevant distance once the anchors match. <strong>Cons and risks.</strong> Needs reference vertices within the relevant distance of the anchors: with a vertex-poor reference most anchors stay unmatched and the line stays largely unaligned (see above). A wrongly matched anchor (e.g.&nbsp;at a crossing of two reference lines) forces a detour through that point; unmatched anchors leave original vertices in the result. For short lines and polygons it brings nothing over Network.</p>
 <p><strong>Key parameters:</strong> <code>angle_threshold_degrees</code>, <code>max_anchor_distance</code>, plus the directed parameters for <code>DirectedAnchorGeometryProcessor</code> (Anchor with <code>network_use_directed_graph=True</code>).</p>
 </section>
 <section id="topologyprocessor-experimental" class="level2">

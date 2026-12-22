@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Anchor processor – BRDR - Aligning borders</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script src="../site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="../site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+
+</head>
+
+<body class="nav-sidebar docked nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../static/logo.svg" alt="" class="navbar-logo light-content">
+    <img src="../static/logo.svg" alt="" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">BRDR - Aligning borders</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../index.html"> <i class="bi bi-house-fill" role="img">
+</i> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../data-guide.html"> 
+<span class="menu-text">Data In &amp; Out</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../prediction-and-evaluation.html"> 
+<span class="menu-text">Predict &amp; Evaluate</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../metadata-guide.html"> 
+<span class="menu-text">Observations &amp; Metadata</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to.html"> 
+<span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../cli.html"> 
+<span class="menu-text">CLI</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../mcp.html"> 
+<span class="menu-text">MCP Server</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../processor-selection.html"> 
+<span class="menu-text">Processor Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../parameter-cookbook.html"> 
+<span class="menu-text">Parameter Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../export-guide.html"> 
+<span class="menu-text">Export Guide</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../examples.html"> 
+<span class="menu-text">Examples</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../qa.html"> 
+<span class="menu-text">Q &amp; A</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../algorithms/anchor.html">Anchor processor</a></li></ol></nav>
+        <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How the algorithms work</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/pipeline.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The alignment pipeline</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/dieussaert.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dieussaert processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/snap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Snap processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/network.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Network processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/anchor.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Anchor processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/topology.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Topology processor</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/aligner-processor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Aligner processor (the dispatcher)</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/prediction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Prediction: how stable stretches are found</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/evaluation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Evaluation: how candidates get a verdict</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../algorithms/postprocessing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Post-processing (common to all processors)</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#purpose-and-when-to-use" id="toc-purpose-and-when-to-use" class="nav-link active" data-scroll-target="#purpose-and-when-to-use">Purpose and when to use</a></li>
+  <li><a href="#inputs-and-parameters-that-matter" id="toc-inputs-and-parameters-that-matter" class="nav-link" data-scroll-target="#inputs-and-parameters-that-matter">Inputs and parameters that matter</a></li>
+  <li><a href="#step-by-step" id="toc-step-by-step" class="nav-link" data-scroll-target="#step-by-step">Step by step</a></li>
+  <li><a href="#flow-diagram" id="toc-flow-diagram" class="nav-link" data-scroll-target="#flow-diagram">Flow diagram</a></li>
+  <li><a href="#worked-example" id="toc-worked-example" class="nav-link" data-scroll-target="#worked-example">Worked example</a>
+  <ul class="collapse">
+  <li><a href="#directed-anchors" id="toc-directed-anchors" class="nav-link" data-scroll-target="#directed-anchors">Directed anchors</a></li>
+  </ul></li>
+  <li><a href="#network-vs-anchor" id="toc-network-vs-anchor" class="nav-link" data-scroll-target="#network-vs-anchor">Network vs Anchor</a></li>
+  <li><a href="#edge-cases-and-remarks" id="toc-edge-cases-and-remarks" class="nav-link" data-scroll-target="#edge-cases-and-remarks">Edge cases and remarks</a></li>
+  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  <li><a href="#where-in-the-code" id="toc-where-in-the-code" class="nav-link" data-scroll-target="#where-in-the-code">Where in the code</a></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/anchor.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Anchor processor</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="purpose-and-when-to-use" class="level2">
+<h2 class="anchored" data-anchor-id="purpose-and-when-to-use">Purpose and when to use</h2>
+<p><code>AnchorGeometryProcessor</code> (<code>ProcessorID.ANCHOR</code>, <code>2024:anchor2024a</code>) aligns <strong>lines and points</strong> by <em>anchoring</em> them to the reference network: it picks a few points on the thematic line (the anchors), matches each to a <strong>vertex</strong> of the reference and routes the line between consecutive matched anchors over the reference network. <code>DirectedAnchorGeometryProcessor</code> (<code>ProcessorID.DIRECTED_ANCHOR</code>, <code>2026:directed_anchor2026a</code>) is the same processor on a directed graph, so one-way lines are respected. Polygons are handed to the <a href="../algorithms/network.html">Network processor</a> (<code>_delegate</code>).</p>
+<p>Use it for long routes (trails, roads, waterways, pipelines) whose turns must survive, on a reference whose vertices lie where the line has to be pinned. For everything else start with Network: see <a href="#network-vs-anchor">Network vs Anchor</a>. The <a href="../processor-selection.html">Processor Guide</a> compares all processors.</p>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Important</span>Anchors are matched to reference vertices, on purpose
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>An anchor is matched to the nearest <strong>vertex</strong> of the reference lines within the relevant distance, never to the nearest point on a line segment. Where the reference has no vertex within <em>rd</em> of an anchor, that anchor stays unmatched and keeps its original position: <strong>no vertex, no anchor</strong>. This is the maintainer’s decision for <a href="https://github.com/OnroerendErfgoed/brdr/issues/441">#441</a>: anchors stand for special points (corners, ends, junctions) of the reference. On a centreline that has vertices only at its junctions the Network processor is the right choice.</p>
+</div>
+</div>
+</section>
+<section id="inputs-and-parameters-that-matter" class="level2">
+<h2 class="anchored" data-anchor-id="inputs-and-parameters-that-matter">Inputs and parameters that matter</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Parameter (<code>ProcessorConfig</code>)</th>
+<th>Default</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>relevant_distance</code> (call argument)</td>
+<td></td>
+<td>An anchor is matched to a vertex within this distance; scale of the routing corridor</td>
+</tr>
+<tr class="even">
+<td><code>angle_threshold_degrees</code></td>
+<td>120</td>
+<td>A thematic vertex whose angle is at most this value is a <strong>sharp-angle anchor</strong> (a turn of 60° or more)</td>
+</tr>
+<tr class="odd">
+<td><code>max_anchor_distance</code></td>
+<td>100</td>
+<td>Spacing (m) of the <strong>periodic anchors</strong> on long stretches</td>
+</tr>
+<tr class="even">
+<td><code>snap_strategy</code></td>
+<td><code>PREFER_VERTICES</code></td>
+<td>How the node for an anchor is chosen among the vertices within <em>rd</em> (in the Anchor graph all nodes are real vertices, so all values except <code>PREFER_ENDS_AND_ANGLES</code> pick the nearest one)</td>
+</tr>
+<tr class="odd">
+<td><code>buffer_multiplication_factor</code>, <code>max_outer_buffer</code></td>
+<td>1.01, 50</td>
+<td>The anchors are searched within <code>rd * factor</code>; the routing network is the reference within <code>rd * factor + max_outer_buffer</code> of the line</td>
+</tr>
+<tr class="even">
+<td><code>network_max_paths</code>, <code>network_corridor_factor</code>, <code>network_path_scoring</code></td>
+<td>50, 2.0, <code>"distance"</code></td>
+<td>The path search between two anchors, as in the <a href="../algorithms/network.html">Network processor</a>: candidates shortest first, no spur budget; corridor around the straight segment between the two anchors</td>
+</tr>
+<tr class="odd">
+<td><code>network_use_directed_graph</code>, <code>network_oneway_*</code></td>
+<td><code>False</code>, …</td>
+<td>Directed graph (forced by <code>DirectedAnchorGeometryProcessor</code>)</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="step-by-step" class="level2">
+<h2 class="anchored" data-anchor-id="step-by-step">Step by step</h2>
+<p><code>AnchorGeometryProcessor._process_core</code> for one thematic geometry:</p>
+<ol type="1">
+<li><strong>Polygon?</strong> Delegated to <code>NetworkGeometryProcessor</code>. Otherwise the geometry is split into parts (<code>get_parts</code>): points, lines.</li>
+<li><strong>Reference.</strong> <code>search_geom</code> is the geometry buffered by <code>rd * buffer_multiplication_factor</code>, <code>routing_geom</code> the same plus <code>max_outer_buffer</code> (<code>_routing_distance</code>). The reference points and lines within <code>routing_geom</code> are <code>reference_lines_full</code>, those within <code>search_geom</code> <code>reference_lines_local</code>. Without lines the input is returned (<code>_postprocess_preresult</code>).</li>
+<li><strong>Two graphs</strong> (<code>_build_reference_graph</code>): <code>anchor_selection_graph</code> from the local lines, <code>graph</code> from the full ones. <strong>Every vertex of a reference line is a node and every segment between two vertices an edge</strong>; nothing else is added (no pseudonodes, no connectors, no theme edges). In a directed graph <code>_add_reference_edge</code> gives each segment its one-way direction.</li>
+<li><strong>Points</strong> (<code>_has_nearby_snap_candidate</code>, <code>_snap_point_to_graph</code>): a point with a node within <em>rd</em> moves to that node, other points stay.</li>
+<li><strong>Anchors</strong> (<code>_anchor_points</code>), sorted along the line:
+<ul>
+<li>the <strong>start and end</strong> point;</li>
+<li>every vertex with an angle at most <code>angle_threshold_degrees</code> (<code>_angle_between_vectors_degrees</code>);</li>
+<li>a point every <code>max_anchor_distance</code> metres from the start.</li>
+</ul></li>
+<li><strong>Match</strong> (<code>_align_linestring_anchor_routing</code>): per anchor, <code>_select_network_node_by_snap_strategy</code> looks for a node of <code>anchor_selection_graph</code> within <em>rd</em>. When there is none (or the node is farther than <em>rd</em>) the anchor is <strong>unmatched</strong>; otherwise the coordinates of that node are looked up in <code>graph</code>. An anchor that has the same node as the previous one is dropped. With fewer than two anchors the line is returned unchanged.</li>
+<li><strong>Route.</strong> For each pair of consecutive anchors:
+<ul>
+<li><em>both matched:</em> <code>find_best_path_in_network</code> on the <strong>straight segment between the two nodes</strong>, with <code>_path_search_options</code> (weight <code>"length"</code>, no spur budget): at most <code>network_max_paths</code> simple paths within the corridor, shortest first, scored against that segment (so the straightest path wins with <code>"distance"</code>). Without a path in the corridor <code>shortest_path</code> over the whole routing graph is tried;</li>
+<li><em>no route at all:</em> undirected: a straight connection to the next anchor; directed: the <strong>whole line is returned unchanged</strong> (no synthetic jumps) with the remark <code>NO_DIRECTED_PATH_ORIGINAL_RETURNED</code>;</li>
+<li><em>one of the two unmatched:</em> a straight connection to the next anchor (the original coordinate when it is the unmatched one).</li>
+</ul></li>
+<li><strong>Remarks.</strong> When at least one anchor of a line is unmatched (step 6), the result gets the remark <code>ANCHOR_UNMATCHED_ORIGINAL_KEPT</code>: the original points of those anchors stay in the result. Routing is not changed by the remark; it only reports the situation (see <a href="#edge-cases">Edge cases</a>).</li>
+<li><strong>Join and clean:</strong> the route coordinates form one <code>LineString</code>; <code>safe_unary_union</code> for multiple parts and <code>_postprocess_preresult</code>.</li>
+</ol>
+</section>
+<section id="flow-diagram" class="level2">
+<h2 class="anchored" data-anchor-id="flow-diagram">Flow diagram</h2>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart TD
+    P["BaseProcessor.process()"] --&gt; C["_process_core()&lt;br/&gt;check_area_limit()"]
+    C --&gt; PG{"polygon?"}
+    PG -- "yes" --&gt; NET["_delegate(NetworkGeometryProcessor)"]
+    PG -- "no" --&gt; REF["_routing_distance()&lt;br/&gt;reference_lines_local / reference_lines_full"]
+    REF --&gt; G["_build_reference_graph() x 2&lt;br/&gt;anchor_selection_graph, graph"]
+    G --&gt; PART{"part type?"}
+    PART -- "point" --&gt; PT["_has_nearby_snap_candidate()&lt;br/&gt;_snap_point_to_graph()"]
+    PART -- "line" --&gt; AL["_align_linestring_anchor_routing()"]
+    AL --&gt; AP["_anchor_points()&lt;br/&gt;start/end, angle, max_anchor_distance"]
+    AP --&gt; M["_select_network_node_by_snap_strategy()&lt;br/&gt;within relevant_distance"]
+    M --&gt; MM{"matched?"}
+    MM -- "no" --&gt; UN["anchor stays at its original position"]
+    MM -- "yes" --&gt; ND["node of graph"]
+    UN --&gt; RT
+    ND --&gt; RT["per pair of anchors"]
+    RT --&gt; BOTH{"both matched?"}
+    BOTH -- "yes" --&gt; FB["find_best_path_in_network()&lt;br/&gt;_path_search_options()"]
+    FB --&gt; FOUND{"path?"}
+    FOUND -- "no" --&gt; SP["shortest_path()"]
+    FOUND -- "yes" --&gt; J
+    SP --&gt; NP{"path?"}
+    NP -- "yes" --&gt; J
+    NP -- "no" --&gt; ST["undirected: straight connection&lt;br/&gt;directed: original line returned"]
+    BOTH -- "no" --&gt; ST2["straight connection to the next anchor"]
+    ST --&gt; J["route coordinates"]
+    ST2 --&gt; J
+    PT --&gt; POST
+    J --&gt; POST["safe_unary_union()&lt;br/&gt;_postprocess_preresult()"]
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+</section>
+<section id="worked-example" class="level2">
+<h2 class="anchored" data-anchor-id="worked-example">Worked example</h2>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="_figures/anchor_steps.png" class="img-fluid figure-img"></p>
+<figcaption>A 360 m line drawn 3-4 m beside a road, rd = 6 m. (1) Anchors and the reference vertex each is matched to. (2) The route (green) and the Network result (dashed).</figcaption>
+</figure>
+</div>
+<p>The reference road has a vertex every 20 m on its first leg, and only its end points on the vertical leg and one vertex on the last leg. The anchors (<code>_anchor_points</code>, matching from <code>_select_network_node_by_snap_strategy</code>):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Position</th>
+<th>Kind</th>
+<th>Matched vertex</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>(0, 3)</td>
+<td>start</td>
+<td>(0, 0)</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>(100.0, 3.3)</td>
+<td>periodic (100 m)</td>
+<td>(100, 0)</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>(116, 3)</td>
+<td>sharp angle (90°)</td>
+<td>(120, 0)</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>(116, 87.0)</td>
+<td>periodic (200 m)</td>
+<td><strong>none</strong>: nearest vertex 13.6 m away</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>(116, 103)</td>
+<td>sharp angle (90°)</td>
+<td>(120, 100)</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>(200.0, 103)</td>
+<td>periodic (300 m)</td>
+<td><strong>none</strong>: nearest vertex 10.4 m away</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>(260, 103)</td>
+<td>end</td>
+<td>(260, 100)</td>
+</tr>
+</tbody>
+</table>
+<ol type="1">
+<li>Anchors 1-3 are matched; the routes between them follow the reference vertices (0, 20, … 120): the 20 m vertices are the nodes.</li>
+<li>Anchor 4 is <strong>unmatched</strong> (no vertex within 6 m), so it stays where it was drawn. Anchor 3 → 4 and 4 → 5 are straight connections, and the route dips to (116, 87.0) instead of running straight along the vertical leg.</li>
+<li>Anchor 6 is unmatched in the same way: (199.98, 103) stays.</li>
+<li>The result is <code>(0 0, 20 0, ..., 120 0, 116 87.0, 120 100, 200.0 103, 260 100)</code>. Its largest distance to the reference is <strong>4.0 m</strong> (anchor 4). The Network processor on the same input follows the reference exactly (0.0 m): it projects the thematic vertices onto the lines instead of looking for vertices.</li>
+</ol>
+<p>The dips are the price of the vertex rule. They disappear when the reference has a vertex within <em>rd</em> of the anchor, or when the periodic anchors are not needed: with <code>max_anchor_distance=400</code> (longer than the line) anchors 4 and 6 do not exist, and the result is the reference line exactly (0.0 m).</p>
+<section id="directed-anchors" class="level3">
+<h3 class="anchored" data-anchor-id="directed-anchors">Directed anchors</h3>
+<p>On the scene of the <a href="../algorithms/network.html#directed-variant">Network page</a> (two one-way carriageways, an eastbound line drawn next to the westbound one, rd = 7 m) the plain Anchor processor follows the north carriageway: <code>(0 8, 50 8, 100 8)</code>. <code>DirectedAnchorGeometryProcessor</code> cannot use it eastbound and routes over the link, the south carriageway and the other link: <code>(0 8, 0 0, 50 0, 100 0, 100 8)</code>.</p>
+</section>
+</section>
+<section id="network-vs-anchor" class="level2">
+<h2 class="anchored" data-anchor-id="network-vs-anchor">Network vs Anchor</h2>
+<p>Both align a line to the reference network. Network decides <strong>once for the whole line</strong>; Anchor decides <strong>between anchors</strong> that are pinned to reference vertices.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Anchor</th>
+<th><a href="../algorithms/network.html">Network</a></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Unit of decision</td>
+<td>a piece between two anchors</td>
+<td>the whole line: one path from start to end</td>
+</tr>
+<tr class="even">
+<td>Where the line may go</td>
+<td>the reference <strong>vertices</strong> matched to the anchors, and the network between them</td>
+<td>any node of the reference within <code>rd</code>, including pseudonodes at the thematic vertices</td>
+</tr>
+<tr class="odd">
+<td>Reference with few vertices</td>
+<td>an anchor needs a vertex within <code>rd</code>: no vertex, no anchor, the line stays where it is</td>
+<td>works: the thematic vertices are projected onto the lines</td>
+</tr>
+<tr class="even">
+<td>Doubling back, passing a street twice</td>
+<td>possible: pieces are routed one by one</td>
+<td>not possible: a path visits a node once</td>
+</tr>
+<tr class="odd">
+<td>Where the line leaves the network</td>
+<td>straight connection between matched anchors, or an unmatched anchor at its original position</td>
+<td>the line keeps its course over theme edges</td>
+</tr>
+<tr class="even">
+<td>Polygons</td>
+<td>handed to Network</td>
+<td>rings, closed lines</td>
+</tr>
+<tr class="odd">
+<td>Best for</td>
+<td>long routes whose turns and out-and-back trips must be kept, on a reference with vertices where it matters</td>
+<td>everything else: short lines, points, narrow polygons, centrelines</td>
+</tr>
+</tbody>
+</table>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="_figures/network_vs_anchor.png" class="img-fluid figure-img"></p>
+<figcaption>The same input with both processors. (a) rd = 10 m: the line runs into a dead-end street and back. (b) rd = 6 m: the reference has vertices only at its ends and at the junction. (c) The same street with a vertex every 25 m.</figcaption>
+</figure>
+</div>
+<ul>
+<li><strong>(a)</strong> Anchors at the four corners of the trip match the vertices at the end of the dead end (twice the same one) and at the junction, so the route goes in and out: 600 m long, the tip of the dead end 3 m from the result. Network finds one simple path start → end, which cannot visit the dead end (the graph has exactly one): 400 m, the tip 100 m from the result.</li>
+<li><strong>(b)</strong> The anchors are the two ends and the periodic ones at 100 m and 200 m; the periodic ones have no vertex within 6 m. Only the ends move; the result stays up to 2.0 m off the reference. Network: 0.0 m. This is the #441 behaviour, by design.</li>
+<li><strong>(c)</strong> With a vertex every 25 m the periodic anchors find a vertex within 2 m and both processors give the reference line (0.0 m).</li>
+</ul>
+</section>
+<section id="edge-cases-and-remarks" class="level2">
+<h2 class="anchored" data-anchor-id="edge-cases-and-remarks">Edge cases and remarks</h2>
+<ul>
+<li>Anchors are made on every part of a multi-part geometry separately.</li>
+<li>A line without reference lines within the routing area is returned unchanged. A line for which fewer than two anchors remain (all on one node) is returned unchanged too.</li>
+<li>An unmatched anchor gives the remark <code>ANCHOR_UNMATCHED_ORIGINAL_KEPT</code> (<a href="https://github.com/OnroerendErfgoed/brdr/issues/473">#473</a>): the original point of the anchor stays in the result. Routing is unchanged, so a line with an unmatched anchor can still contain a straight connection or a spike at that point. A straight connection itself has no remark: check the result against the reference when the vertex density is doubtful.</li>
+<li>In a directed graph one missing directed path returns the <strong>whole</strong> line unchanged (not just the piece), with the remark <code>NO_DIRECTED_PATH_ORIGINAL_RETURNED</code>.</li>
+<li><code>snap_strategy</code>: <code>PREFER_ENDS_AND_ANGLES</code> ranks vertices with a sharp angle first (<code>_is_angle_graph_node</code>); the Anchor graph does not mark line ends, so the end priority of that strategy has no effect here.</li>
+</ul>
+</section>
+<section id="limitations" class="level2">
+<h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
+<ul>
+<li>The alignment is as good as the vertices of the reference: see the vertex rule above. If the reference is poor in vertices, densify it first or use Network.</li>
+<li>A wrongly matched anchor (a vertex at a crossing of two reference lines) forces the route through that vertex.</li>
+<li>The route between two anchors is scored against the <strong>straight segment</strong> between them, not against the thematic line: a shape strategy such as <code>"turning_angle"</code> therefore prefers the straightest route.</li>
+<li>Anchors at 100 m spacing (<code>max_anchor_distance</code>) are only useful where the reference has vertices every so often; with a small <em>rd</em> and long edges they mostly stay unmatched.</li>
+</ul>
+</section>
+<section id="where-in-the-code" class="level2">
+<h2 class="anchored" data-anchor-id="where-in-the-code">Where in the code</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Code (<code>brdr/processor/anchor.py</code> unless noted)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Entry, polygons</td>
+<td><code>AnchorGeometryProcessor._process_core</code>, <code>_delegate</code> (<code>base.py</code>), <code>NetworkGeometryProcessor</code></td>
+</tr>
+<tr class="even">
+<td>Routing area</td>
+<td><code>_routing_distance</code>, <code>preselect_reference_union</code>, <code>reference_elements_for_ids</code> (<code>base.py</code>)</td>
+</tr>
+<tr class="odd">
+<td>Graphs</td>
+<td><code>_build_reference_graph</code>, <code>_add_reference_edge</code> (<code>brdr/graph_utils.py</code>), <code>new_graph</code> (<code>brdr/graph_backend.py</code>)</td>
+</tr>
+<tr class="even">
+<td>Points</td>
+<td><code>_has_nearby_snap_candidate</code>, <code>_snap_point_to_graph</code></td>
+</tr>
+<tr class="odd">
+<td>Anchors</td>
+<td><code>_anchor_points</code>, <code>_angle_between_vectors_degrees</code> (<code>brdr/geometry_utils.py</code>)</td>
+</tr>
+<tr class="even">
+<td>Matching</td>
+<td><code>_align_linestring_anchor_routing</code>, <code>_select_network_node_by_snap_strategy</code>, <code>nearest_node</code> (<code>brdr/graph_utils.py</code>)</td>
+</tr>
+<tr class="odd">
+<td>Routing</td>
+<td><code>find_best_path_in_network</code> (<code>graph_utils.py</code>), <code>_path_search_options</code> (<code>brdr/processor/network.py</code>), <code>shortest_path</code> (<code>graph_backend.py</code>)</td>
+</tr>
+<tr class="even">
+<td>Directed variant</td>
+<td><code>DirectedAnchorGeometryProcessor</code>, <code>_directed_reference_index</code> (<code>base.py</code>)</td>
+</tr>
+<tr class="odd">
+<td>Tests</td>
+<td><code>tests/test_network_path_search.py</code>, <code>tests/test_processor.py</code>, <code>tests/test_path_scoring.py</code>, <code>tests/test_graph_backend.py</code></td>
+</tr>
+</tbody>
+</table>
+<p>Reproduce the figures and numbers: <code>python docs/algorithms/_figures/make_network_anchor_topology_figures.py</code> (needs <code>matplotlib</code>).</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+
+
+
+
+<footer class="footer"><div class="nav-footer"><div class="nav-footer-center"><div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/OnroerendErfgoed/brdr/blob/main/algorithms/anchor.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li><li><a href="https://github.com/OnroerendErfgoed/brdr/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div></div></footer></body></html>

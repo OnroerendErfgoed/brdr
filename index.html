@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -78,10 +78,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-3218d7d29a29f08bc4fdf3802c3e3ca5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-382df9adf107fe6668702790303c0090.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-582f0945079adf53b2d6386d0429ddc7.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-375fdf70171cd8233d6d3361d9356d99.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -160,6 +160,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li class="nav-item">
     <a class="nav-link" href="./how-to.html"> 
 <span class="menu-text">How-to</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./use-cases.html"> 
+<span class="menu-text">Use cases</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./cli.html"> 
@@ -243,9 +247,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><a href="./getting-started.html">Getting started</a></li>
 <li><a href="./prediction-and-evaluation.html">Predict &amp; evaluate stable alignments</a></li>
 <li><a href="./how-to.html">How-to recipes</a></li>
+<li><a href="./use-cases.html">Use cases by domain</a></li>
 <li><a href="./data-guide.html">Data in &amp; out</a></li>
 <li><a href="./cli.html">Command-line interface</a></li>
 <li><a href="./mcp.html">MCP server</a></li>
+<li><a href="./claude-code.html">Claude Code plugin</a> and <a href="./team-howto.html">team how-to</a></li>
 <li><a href="./processor-selection.html">Processor selection</a></li>
 <li><a href="./parameter-cookbook.html">Parameter cookbook</a></li>
 <li><a href="./export-guide.html">Export guide</a></li>
@@ -295,7 +301,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="start-from-a-use-case" class="level2">
 <h2 class="anchored" data-anchor-id="start-from-a-use-case">Start from a use case</h2>
-<p>If you already know your task, start with <a href="./how-to.html">How-to Recipes</a>. It maps common questions such as “align two GeoPandas layers”, “find useful distances”, “process only one project area”, and “export to GIS” to the right loader, processor, and example.</p>
+<p>If you already know your task, start with <a href="./how-to.html">How-to Recipes</a>. It maps common questions such as “align two GeoPandas layers”, “find useful distances”, “process only one project area”, and “export to GIS” to the right loader, processor, and example. <a href="./use-cases.html">Use cases</a> gives a recipe per domain (cadastral cleaning, utility networks, land use, environmental boundaries, permits, asset management), with reference data from outside Flanders.</p>
 </section>
 <section id="visual-intuition" class="level2">
 <h2 class="anchored" data-anchor-id="visual-intuition">Visual intuition</h2>
@@ -313,7 +319,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install brdr</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Optional extras: <code>viz</code> (matplotlib/Pillow for the visualisation functions), <code>parquet</code> (pyarrow for Parquet export), <code>cli</code> and <code>mcp</code> (see below).</p>
 <p>An optional command-line interface is available via the <code>cli</code> extra (<code>pip install brdr[cli]</code>); see the <a href="./cli.html">CLI documentation</a>.</p>
-<p>An optional <a href="https://modelcontextprotocol.io">MCP</a> server (so Claude Desktop/Code or any other MCP client can align, predict and evaluate geometries directly) is available via the <code>mcp</code> extra (<code>pip install brdr[mcp]</code>); see the <a href="./mcp.html">MCP documentation</a>.</p>
+<p>An optional <a href="https://modelcontextprotocol.io">MCP</a> server (so Claude Desktop/Code or any other MCP client can align, predict and evaluate geometries directly) is available via the <code>mcp</code> extra (<code>pip install brdr[mcp]</code>); see the <a href="./mcp.html">MCP documentation</a>. To have Claude Code use brdr in any project, see the <a href="./claude-code.html">Claude Code plugin</a>.</p>
 </section>
 <section id="qgis-integration" class="level2">
 <h2 class="anchored" data-anchor-id="qgis-integration">QGIS integration</h2>
