@@ -1,5 +1,5 @@
 import pytest
-from shapely import GeometryCollection, Point, Polygon, get_coordinates, segmentize
+from shapely import GeometryCollection, Point, Polygon, box, get_coordinates, segmentize
 
 from brdr.enums import SnapStrategy
 from brdr.geometry_utils import (
@@ -242,3 +242,118 @@ class TestSnap:
             tolerance=5,
         )
         assert geom_snapped.geom_type == geom_thematic.geom_type
+
+
+def _snap_with_aligner(thematic, reference, relevant_distance, **aligner_kwargs):
+    from brdr.aligner import Aligner
+    from brdr.configs import AlignerConfig, ProcessorConfig
+    from brdr.loader import DictLoader
+    from brdr.processor import SnapGeometryProcessor
+
+    aligner = Aligner(
+        crs="EPSG:31370",
+        processor=SnapGeometryProcessor(config=ProcessorConfig()),
+        config=AlignerConfig(**aligner_kwargs),
+    )
+    aligner.load_thematic_data(DictLoader({"t": thematic}))
+    aligner.load_reference_data(DictLoader({"r": reference}))
+    return aligner.process([relevant_distance]).results["t"][relevant_distance][
+        "result"
+    ]
+
+
+class TestSnapHolesLinesCorrectionDistance:
+    """Regression #468: holes, repeated vertices in lines, correction_distance."""
+
+    def test_hole_is_snapped_to_reference_hole(self):
+        """Regression #468: an interior ring within rd of a reference hole is
+        snapped onto it (as Dieussaert does), it is not kept as drawn."""
+        reference = Polygon(
+            box(0, 0, 20, 20).exterior.coords, [box(5, 5, 15, 15).exterior.coords]
+        )
+        thematic = Polygon(
+            box(0, 0, 20, 20).exterior.coords,
+            [box(5.3, 5.3, 15.3, 14.7).exterior.coords],
+        )
+        result = _snap_with_aligner(thematic, reference, 1)
+        assert result.is_valid
+        assert len(result.interiors) == 1
+        # the hole lies on the reference hole, not on the drawn one
+        assert (
+            Polygon(result.interiors[0]).symmetric_difference(box(5, 5, 15, 15)).area
+            < 0.01
+        )
+        assert result.symmetric_difference(reference).area < 0.1
+
+    def test_hole_out_of_reach_stays(self):
+        reference = Polygon(
+            box(0, 0, 20, 20).exterior.coords, [box(5, 5, 15, 15).exterior.coords]
+        )
+        hole = box(7, 7, 13, 13)
+        thematic = Polygon(box(0, 0, 20, 20).exterior.coords, [hole.exterior.coords])
+        result = snap_geometry_to_reference(thematic, reference, tolerance=1)
+        assert len(result.interiors) == 1
+        assert Polygon(result.interiors[0]).symmetric_difference(hole).area < 0.01
+
+    def test_snapped_line_has_no_repeated_vertices(self):
+        """Regression #468: lines are cleaned of repeated vertices."""
+        line = geom_from_wkt("LINESTRING (0.4 0.5, 5 0.4, 10 0.3, 19.6 0.5)")
+        reference = geom_from_wkt("LINESTRING (0 0, 10 0, 20 0)")
+        result = snap_geometry_to_reference(
+            line, reference, tolerance=1, max_segment_length=2
+        )
+        coords = [tuple(c) for c in get_coordinates(result)]
+        assert result.geom_type == "LineString"
+        assert all(a != b for a, b in zip(coords, coords[1:]))
+        # snapped onto the reference line
+        assert (
+            result.hausdorff_distance(reference.intersection(result.buffer(0.01))) < 1
+        )
+        assert all(abs(y) < 1e-9 for _, y in coords)
+
+    def test_snapped_line_via_aligner(self):
+        line = geom_from_wkt("LINESTRING (0.4 0.5, 5 0.4, 10 0.3, 19.6 0.5)")
+        reference = geom_from_wkt("LINESTRING (0 0, 10 0, 20 0)")
+        result = _snap_with_aligner(line, reference, 1)
+        coords = [tuple(c) for c in get_coordinates(result)]
+        assert all(a != b for a, b in zip(coords, coords[1:]))
+
+    def test_correction_distance_drives_polygon_cleanup(self):
+        """Regression #468: the clean-up tolerance of the polygon snap is the
+        given correction_distance (was fixed at 0.01 m)."""
+        reference = box(0, 0, 20, 20)
+        # a 0.6 m wide spike far outside the reach of the reference
+        thematic = Polygon(
+            [
+                (0, 0),
+                (20, 0),
+                (20, 10),
+                (30, 10),
+                (30, 10.6),
+                (20, 10.6),
+                (20, 20),
+                (0, 20),
+            ]
+        )
+        default = snap_geometry_to_reference(thematic, reference, tolerance=0.5)
+        wide = snap_geometry_to_reference(
+            thematic, reference, tolerance=0.5, correction_distance=0.4
+        )
+        assert default.area > 405  # spike (6 m2) kept
+        assert wide.area < default.area - 5  # spike narrower than 2 * 0.4 m removed
+
+    def test_processor_passes_aligner_correction_distance(self, monkeypatch):
+        import brdr.processor.snap as snap_module
+
+        seen = []
+        original = snap_module.snap_geometry_to_reference
+
+        def spy(*args, **kwargs):
+            seen.append(kwargs.get("correction_distance"))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(snap_module, "snap_geometry_to_reference", spy)
+        _snap_with_aligner(
+            box(0.3, 0.3, 20.2, 20.2), box(0, 0, 20, 20), 1, correction_distance=0.37
+        )
+        assert seen and set(seen) == {0.37}

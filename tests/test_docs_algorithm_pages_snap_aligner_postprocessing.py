@@ -366,15 +366,15 @@ def test_snap_prefers_a_vertex_over_a_nearer_edge_point():
     assert (snapped.x, snapped.y) == (0.5, 0.0)  # nearest point on the line
 
 
-def test_snap_does_not_snap_interior_rings():
-    """snap.qmd, edge cases: a hole 0.3 m off the reference hole is kept as
-    drawn by Snap (Dieussaert moves it)."""
+def test_snap_snaps_interior_rings():
+    """snap.qmd, edge cases: a hole 0.3 m off the reference hole is snapped onto
+    it by Snap, as by Dieussaert (#468; Snap used to keep it as drawn)."""
     outer = box(0, 0, 20, 20).exterior.coords
     thematic = Polygon(outer, [box(5.3, 5.3, 8.3, 8.3).exterior.coords])
     reference = {"A": Polygon(outer, [box(5, 5, 8, 8).exterior.coords])}
     snap = _aligner(SnapGeometryProcessor(ProcessorConfig()), thematic, reference)
     hole = snap.process([1.0]).results["t"][1.0]["result"].interiors[0]
-    assert tuple(round(b, 2) for b in hole.bounds) == (5.3, 5.3, 8.3, 8.3)
+    assert tuple(round(b, 2) for b in hole.bounds) == (5.0, 5.0, 8.0, 8.0)
     die = _aligner(DieussaertGeometryProcessor(ProcessorConfig()), thematic, reference)
     hole = die.process([1.0]).results["t"][1.0]["result"].interiors[0]
     assert tuple(round(b, 2) for b in hole.bounds) == (5.0, 5.0, 8.0, 8.0)

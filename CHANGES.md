@@ -786,6 +786,7 @@ Identical results unless stated (A/B tested).
   The result stays as before (empty when nothing is left), but a point that is
   excluded entirely no longer carries the misleading
   `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
+- `SnapGeometryProcessor`: interior rings (holes) are now snapped to the reference with the relevant distance, like the exterior and like Dieussaert does; before, a hole was kept as drawn. Repeated vertices are removed from snapped lines (as already for polygons), and the clean-up of a snapped polygon uses `AlignerConfig.correction_distance` instead of a fixed 0.01 m. `snap_geometry_to_reference` got a `correction_distance` parameter (default 0.01, so direct callers are unchanged; polygons with holes now keep their holes snapped instead of dropped) ([#468](https://github.com/OnroerendErfgoed/brdr/issues/468)).
 
 ### Fixes
 

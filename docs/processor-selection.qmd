@@ -252,7 +252,9 @@ or onto a reference edge, following `snap_strategy`:
 
 Between two snapped vertices the result follows the reference border, so the
 reference shape is copied where the thematic border runs along it. Vertices
-out of reach keep their position.
+out of reach keep their position. Interior rings (holes) are snapped with the
+same rules and the same relevant distance as the exterior, and the clean-up
+uses `AlignerConfig.correction_distance`.
 
 **Best for.** Cases where you want a predictable, local "pull onto the
 reference" behaviour, data that already lies close to the reference

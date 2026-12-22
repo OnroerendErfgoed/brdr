@@ -32,8 +32,8 @@ it with the other processors.
 | `buffer_multiplication_factor` | 1.01 | The candidates are searched within `factor * relevant_distance` |
 | `area_limit` | `None` | Larger inputs raise a `ValueError` (`check_area_limit`) |
 
-`AlignerConfig`: `correction_distance` and `mitre_limit` are used by the
-post-processing. The `partial_snap*` parameters belong to Dieussaert, not to
+`AlignerConfig`: `correction_distance` is the clean-up tolerance of the snap
+itself (step 5) and, with `mitre_limit`, of the post-processing. The `partial_snap*` parameters belong to Dieussaert, not to
 this processor.
 
 ## Step by step
@@ -69,10 +69,13 @@ For one thematic geometry and one relevant distance *rd*,
    - points: `_snap_point_to_reference`;
    - lines: `_refine_multiline_near_reference_vertices`, then
      `_snap_line_to_reference`, then `longest_linestring_from_multilinestring`
-     (removes overshoots);
+     (removes overshoots) and `remove_repeated_points` (tolerance
+     `correction_distance`);
    - polygons: `_refine_multipolygon_near_reference_vertices`, then
      `_snap_polygon_to_reference`, which snaps the **exterior ring** of every
-     part and finally cleans with `buffer_neg_pos` (0.01 m).
+     part **and every interior ring** (a hole is snapped with the same rules
+     and the same *rd*) and finally cleans with `buffer_neg_pos`
+     (`correction_distance`, default 0.01 m).
 
    *Refining* adds vertices to the input line: for every reference vertex
    within *rd* of it, the projection of that vertex on the line and one point
@@ -138,7 +141,7 @@ Inside `snap_geometry_to_reference` (here for a polygon):
 
 ```{mermaid}
 flowchart TD
-    R["_refine_multipolygon_near_reference_vertices()"] --> W["_snap_polygon_to_reference()<br/>exterior ring"]
+    R["_refine_multipolygon_near_reference_vertices()"] --> W["_snap_polygon_to_reference()<br/>exterior and interior rings"]
     W --> G["_get_snapped_coordinates()"]
     G --> PT["_get_snapped_point()<br/>_snapped_point_by_snapstrategy()"]
     PT --> SEG{"segment ends"}
@@ -148,7 +151,7 @@ flowchart TD
     SUB --> POLY["Polygon + make_valid()"]
     KEEP --> POLY
     MID --> POLY
-    POLY --> BNP["buffer_neg_pos(0.01 m)"]
+    POLY --> BNP["buffer_neg_pos(correction_distance)"]
 ```
 
 ## Worked example
@@ -207,18 +210,17 @@ closer: `PREFER_VERTICES` takes a vertex within reach before an edge.
 
 ## Edge cases and remarks
 
-- **Interior rings are not snapped.** `_snap_polygon_to_reference` builds the
-  new polygon from the exterior ring only. A hole that is wider than *rd* is
-  restored from the input by the post-processing (a change wider than *rd* is
-  undone), so it stays where it was, also when a reference hole lies 0.3 m
-  away (Dieussaert moves it onto the reference hole); a hole narrower than
-  *rd* is filled.
+- **Interior rings are snapped like the exterior** (since #468), also by
+  Dieussaert. A hole 0.3 m off a reference hole moves onto it for *rd* = 1 m;
+  a hole out of reach of every target keeps its shape. A hole that collapses
+  or leaves the exterior after snapping is dropped by `make_valid`, and a hole
+  narrower than *rd* is filled by the post-processing.
 - **Open domain only for polygon references.** Without polygons in the
   reference there is no virtual reference, whatever the `od_strategy` is.
 - **Multi geometries** are snapped part by part (`to_multi`).
 - **Lines** are merged into one line by `longest_linestring_from_multilinestring`;
-  the result can contain repeated vertices (the post-processing only removes
-  them for polygons).
+  repeated vertices (within `correction_distance`) are removed, as on the
+  polygon path.
 - **Remarks.** `RESULT_UNCHANGED`, `INPUT_CIRCLE` and `INVALID_EMPTY_RETURNED`
   come from the post-processing; Snap has no remark of its own.
 - **No distance groups.** Snap does not implement `plan_distance_groups`, so
@@ -235,7 +237,6 @@ closer: `PREFER_VERTICES` takes a vertex within reach before an edge.
   between two reference borders farther than *rd* from both stays as drawn.
 - The result depends on which reference vertices exist: a reference with few
   vertices gives few snap targets.
-- Interior rings are not aligned (see above).
 
 ## Where in the code
 

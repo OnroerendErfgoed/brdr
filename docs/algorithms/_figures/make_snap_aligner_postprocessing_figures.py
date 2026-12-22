@@ -335,7 +335,7 @@ def print_snap_geometry_types():
         for rd in (0.4, 1.0):
             res = aligner.process([rd]).results["t"][rd]["result"]
             print(f"[snap types] {name} rd={rd}: {res.wkt[:110]}")
-    # interior rings are not snapped: the thematic hole is 0.3 m off the reference hole
+    # interior rings are snapped too (#468): the thematic hole is 0.3 m off the reference hole
     th = Polygon(
         box(0, 0, 20, 20).exterior.coords, [box(5.3, 5.3, 8.3, 8.3).exterior.coords]
     )
@@ -354,10 +354,7 @@ def print_snap_geometry_types():
         res = aligner.process([1.0]).results["t"][1.0]["result"]
         hole = res.interiors[0].bounds
         print(f"[snap hole] {label}: hole bounds {tuple(round(b, 2) for b in hole)}")
-        if label == "snap":
-            assert tuple(round(b, 2) for b in hole) == (5.3, 5.3, 8.3, 8.3)  # unchanged
-        else:
-            assert tuple(round(b, 2) for b in hole) == (5.0, 5.0, 8.0, 8.0)
+        assert tuple(round(b, 2) for b in hole) == (5.0, 5.0, 8.0, 8.0)
 
 
 # -------------------------------------------------------------- Aligner page
