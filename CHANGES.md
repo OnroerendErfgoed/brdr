@@ -1209,3 +1209,12 @@ Identical results unless stated (A/B tested).
   `docs/algorithms/_figures/make_network_anchor_topology_figures.py`;
   `tests/test_docs_algorithm_pages_network_anchor_topology.py` checks that the
   named functions still exist.
+
+- Docs: the Processor Guide, `algorithms/pipeline.qmd` and the
+  `_postprocess_preresult` docstring now match the code
+  ([#469](https://github.com/OnroerendErfgoed/brdr/issues/469)): Snap adds
+  points only around reference vertices within the relevant distance (it does
+  not densify the whole border, so its cost follows the reference vertices
+  near the border, not the border length); the relevant-distance-0 shortcut
+  (`RESULT_UNCHANGED`) exists for polygons only, lines and points go to
+  Network; the post-processing steps list the `relevant_distance / 2` rules.
