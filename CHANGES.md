@@ -684,7 +684,7 @@ Identical results unless stated (A/B tested).
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
 
-# 0.20.0 (unreleased)
+# 0.20.0
 
 ### Behaviour changes
 
