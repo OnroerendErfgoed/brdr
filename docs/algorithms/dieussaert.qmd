@@ -1,0 +1,309 @@
+---
+title: "Dieussaert processor"
+order: 2
+---
+
+## Purpose and when to use
+
+`DieussaertGeometryProcessor` (`ProcessorID.DIEUSSAERT`, `2024:dieussaert2024a`)
+aligns **polygons to polygons** by overlay: it does not move vertices, it
+decides for every reference polygon near the thematic polygon whether that
+polygon (or a part of it) belongs to the result. The result therefore follows
+the reference borders exactly. Use it for parcels, buildings and zones on a
+cadastral or GRB-like reference; the
+[Processor Guide](../processor-selection.qmd) compares it with the other
+processors. It is also what `AlignerGeometryProcessor` (the default) runs for
+polygons.
+
+## Inputs and parameters that matter
+
+The thematic geometry must be a `Polygon` or `MultiPolygon`
+(`_validate_input`) and every reference geometry a polygon or multipolygon
+(otherwise a `BrdrConfigError`, a `ValueError`, is raised).
+
+| Parameter (`ProcessorConfig`) | Default | Role |
+|---|---|---|
+| `relevant_distance` (call argument) | | Width scale of everything below: half of it is the buffer that separates "relevant" from "noise" |
+| `threshold_inclusion_percentage` | 100 | Overlap (% of the reference) from which the whole reference is taken |
+| `threshold_exclusion_percentage` | 0 | Overlap below which a reference is left out |
+| `threshold_exclusion_area` | 0 | Intersection area (m²) below which a reference is left out |
+| `threshold_overlap_percentage` | 50 | Tie-break when nothing is clearly relevant; `-1` keeps the input border |
+| `od_strategy` | `SNAP_ALL_SIDE` | What to do with the part of the input outside every reference (*open domain*) |
+| `partial_snapping`, `partial_snap_strategy`, `partial_snap_max_segment_length` | `False`, `PREFER_VERTICES`, 2 | Snap the cut of a partially followed reference to its vertices |
+| `max_outer_buffer` | 50 | With `2 · rd`: width (m) of the outer band along the border that is compared with the reference; the core is kept |
+| `buffer_multiplication_factor` | 1.01 | The reference search buffer is `factor * relevant_distance` |
+| `multi_as_single_modus` | `True` | Process the parts of a multipolygon one by one |
+| `area_limit` | `None` | Larger inputs raise a `ValueError` (`check_area_limit`) |
+
+`AlignerConfig`: `correction_distance` (cleaning tolerance), `mitre_limit` and
+`reuse_equal_results` (see "Distance groups").
+
+## Step by step
+
+For one thematic polygon and one relevant distance *rd*, `_process`
+does the following. Let *h* = *rd* / 2.
+
+1. **Split into inner and outer** (`BaseProcessor._calculate_inner_outer`).
+   `inner` = the input shrunk by *rd* (`buffer_neg`); `outer` = the input
+   without its core shrunk by `2·rd + max_outer_buffer`, i.e. a band of that
+   width along the border. `inner` is kept unchanged in the result; only
+   `outer` is compared with the reference. A polygon that is nowhere wider than
+   `2 · (2·rd + max_outer_buffer)` (108 m for *rd* = 2 m; practically every
+   parcel) has no core: `outer` is the whole polygon.
+2. **Find the references.** The reference ids near `outer` come from the
+   spatial index (`_candidate_ids`, buffer `rd · buffer_multiplication_factor`)
+   or from the preselection of the Aligner. `local_reference_union` unions only
+   those references (or the Aligner reuses the union it preselected): all later
+   steps work with this local union, which is equal to the union of the whole
+   layer within the search area.
+3. **Open domain.** `_calculate_intersection_between_geometry_and_od` handles
+   the part of the input that no reference covers, according to `od_strategy`
+   (see below). The result goes into the pre-result.
+4. **Decide per reference** (`_calculate_geom_by_intersection_and_reference`):
+   - `intersection` = `outer` ∩ reference (cached per reference by
+     `_reference_overlay_cache`), `overlap` = area of the intersection as % of
+     the reference area, `difference` = reference − intersection.
+   - If `overlap < threshold_exclusion_percentage` or the intersection area
+     is below `threshold_exclusion_area`: **excluded**.
+   - If `overlap ≥ threshold_inclusion_percentage`: **the whole reference**.
+   - Otherwise the *relevant* parts are tested with a negative buffer of *h*:
+     `relevant_intersection = buffer_neg(intersection, h)` and
+     `relevant_difference = buffer_neg(difference, h)`. A part that survives
+     is wider than *rd*; a part that vanishes is narrower than *rd*, i.e.
+     noise. The four outcomes are in the second diagram.
+5. **Keep the input far from reference borders**
+   (`_keep_input_far_from_reference_borders`, issue #292). Where a decision
+   changed the input farther than *rd* from the border of the reference (and
+   from the borders of other references inside it: `_reference_core`), there is
+   no border to align to, so the input is restored there, provided the
+   difference is wider than `correction_distance`.
+6. **Combine.** The kept geometries of all references, the open-domain part and
+   `inner` are united (`safe_unary_union`) into the pre-result.
+   `result_relevant_intersection` and `result_relevant_diff` are the union of
+   the relevant parts of all references.
+7. **Post-process** (`_postprocess_preresult`, shared by all processors; see
+   the [pipeline page](pipeline.qmd)): circle and "unchanged" checks, then the
+   cleaning below.
+8. **Multipolygons** (`multi_as_single_modus`): `_process_core` runs steps 1-7
+   for every part with only the references near that part and
+   `_merge_process_results` unites the geometries and concatenates the remarks.
+
+### The decision per reference
+
+When the overlap lies between the thresholds (with the defaults: any reference
+that is not fully covered), `_calculate_geom_by_intersection_and_reference`
+looks at which of the two relevant parts exist:
+
+| Relevant intersection | Relevant difference | Result for this reference |
+|---|---|---|
+| yes | no | the whole reference (the input covers it, apart from noise) |
+| no | yes | nothing (the input only touches it, apart from noise) |
+| yes | yes | partial: the reference without the relevant parts of its difference, smoothed with `buffer_neg_pos` and cut back to the neighbourhood of the intersection (`_get_geom_difference_2_buffered`), united with the relevant intersection and the part of the intersection inside `inner`; snapped to the reference when `partial_snapping` |
+| no | no | when part of the intersection lies inside `inner`: the reference cut back to the neighbourhood of the intersection; otherwise `threshold_overlap_percentage` decides: `-1` keeps the intersection (the input border), an overlap above it takes the whole reference, otherwise nothing |
+
+There is one more case (relevant difference only, but part of the intersection
+lies inside `inner`): that part is snapped to the reference
+(`snap_geometry_to_reference`, tolerance *rd*).
+
+### Open domain
+
+The *open domain* is the part of the input that no reference covers (roads,
+water, ... missing from the reference). `_calculate_intersection_between_geometry_and_od`:
+
+| `od_strategy` | Open-domain part of the result |
+|---|---|
+| `AS_IS` | `input − reference union`, unchanged |
+| `EXCLUDE` | as `SNAP_INNER_SIDE`, but `_postprocess_preresult` finally clips input and pre-result to the polygonal reference union, so no open domain is left. The union is also taken for the whole input, not only the outer band (`_reference_work_zone`) |
+| `SNAP_INNER_SIDE` | `_od_full_area`: the open domain deeper inside the input than *rd* (shrink by *rd*, close, grow by *rd*, clip to the open domain). Narrow strips along the border vanish |
+| `SNAP_ALL_SIDE` (default) | `_od_full_area` united with `_od_snap_all_side`: the open domain around the input is turned into a *virtual reference* (`_create_virtual_reference`) that gets the same per-reference decision as a real one |
+| `SNAP_PREFER_VERTICES`, `SNAP_PREFER_ENDS_AND_ANGLES`, `SNAP_NO_PREFERENCE`, `SNAP_ONLY_VERTICES` | `_od_snap`: each open-domain part is snapped to the nearby reference border (`snap_geometry_to_reference`, tolerance *rd*, the matching `SnapStrategy`) and always kept |
+
+### Cleaning (`_postprocess_preresult`)
+
+The cleaning enforces what *relevant distance* means: **a change of the border
+that is wider than the relevant distance is undone**, a narrower one is kept.
+For polygons, in order:
+
+1. an empty pre-result or one of another geometry type gives an empty result
+   (`INVALID_EMPTY_RETURNED`);
+2. a circle-like input is returned as is (`INPUT_CIRCLE`), and so is an input
+   that equals the pre-result within `correction_distance`
+   (`RESULT_UNCHANGED`);
+3. smoothing (`_smooth_geom`: grow by `correction_distance`, shrink by twice that, grow again);
+4. parts the pre-result *adds* or *drops* are reverted when they are wider
+   than *rd* (`buffer_neg_pos` with *h*);
+5. holes narrower than *rd* are filled and small extra parts narrower than
+   *rd* are removed (`fill_and_remove_gaps`), smoothing again, repeated points
+   removed;
+6. `result_diff`, `result_diff_plus` and `result_diff_min` are the differences
+   with the input, denoised with `correction_distance`.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    P["BaseProcessor.process()"] --> V["_validate_input()<br/>polygon / multipolygon only"]
+    V --> C["_process_core()<br/>check_area_limit()"]
+    C --> M{"multipolygon and<br/>multi_as_single_modus?"}
+    M -- yes --> PARTS["per part: _process()"]
+    M -- no --> ONE["_process()"]
+    PARTS --> MERGE["_merge_process_results()"]
+    ONE --> S
+    subgraph S ["_process() for one polygon"]
+        direction TB
+        IO["_calculate_inner_outer()"] --> Q["_candidate_ids()<br/>local_reference_union()"]
+        Q --> OD["_calculate_intersection_between_geometry_and_od()<br/>od_strategy"]
+        OD --> L["for each reference:<br/>_calculate_geom_by_intersection_and_reference()"]
+        L --> FAR["_keep_input_far_from_reference_borders()"]
+        FAR --> U["safe_unary_union()<br/>pre-result + inner"]
+    end
+    S --> POST["_postprocess_preresult()"]
+    MERGE --> RES["ProcessResult"]
+    POST --> RES
+```
+
+The decision in `_calculate_geom_by_intersection_and_reference`:
+
+```{mermaid}
+flowchart TD
+    A["overlap = area(intersection) / area(reference)"] --> X{"overlap < threshold_exclusion_percentage<br/>or area < threshold_exclusion_area?"}
+    X -- yes --> E0["excluded"]
+    X -- no --> I{"overlap >= threshold_inclusion_percentage?"}
+    I -- yes --> W0["whole reference"]
+    I -- no --> R["relevant_intersection = buffer_neg(intersection, rd/2)<br/>relevant_difference = buffer_neg(difference, rd/2)"]
+    R --> Q{"which exist?"}
+    Q -- "intersection only" --> W1["whole reference"]
+    Q -- "difference only" --> E1["excluded<br/>(snap_geometry_to_reference if inside inner)"]
+    Q -- "both" --> PA["partial: cut reference,<br/>buffer_neg_pos(), optional snapping"]
+    Q -- "neither" --> T{"threshold_overlap_percentage"}
+    T -- "-1" --> K["keep intersection<br/>(input border)"]
+    T -- "overlap above it" --> W2["whole reference"]
+    T -- "else" --> E2["excluded"]
+```
+
+## Worked example
+
+The scene of the [pipeline page](pipeline.qmd): references A and B (20 × 20 m),
+a thematic polygon about 0.5 m off to the south-west of A, 0.8 m into B and
+1.2 m into the open domain. Default `ProcessorConfig`, *rd* = 2 m, so *h* = 1 m.
+
+![The steps for rd = 2 m: (1) input with its inner part (dotted); (2) the
+intersection (blue) and the rest (orange) per reference; (3) the parts that
+survive `buffer_neg(., 1 m)`; (4) pre-result, result (green outline) and the
+changes: pink is removed from the input, red is added.](_figures/dieussaert_steps.png)
+
+1. `inner` (dotted) is the input shrunk by 2 m; `outer` is the whole polygon
+   (it has no core: it is nowhere wider than 108 m).
+2. A is 95.6 % covered, B 3.9 %. Both lie between the default thresholds
+   (0 and 100), so the relevant parts decide.
+3. After `buffer_neg(., 1 m)`: for A the intersection survives and the
+   difference (the 0.5 m and 0.4 m strips) does not: **whole A**. For B the
+   0.8 m intersection is gone and the difference survives: **B is left out**.
+4. The 1.2 m strip of open domain is thinner than *rd* and dropped by
+   `SNAP_ALL_SIDE`. The pre-result is A; the cleaning has nothing left to
+   revert. The result has an area of 400.0 m², exactly parcel A.
+
+### The same input at other distances
+
+![The result for three relevant distances, and the groups of distances that
+`plan_distance_groups` finds for 0.1 ... 3.0 m (the colours only separate
+neighbouring groups).](_figures/dieussaert_sweep.png)
+
+- *rd* ≤ 0.8 m: the 0.8 m strip in B is wider than *rd*, so B has a relevant
+  intersection **and** a relevant difference: the partial case. The result
+  keeps the strip and the open-domain strip (area 440.4 m² at 0.5 m).
+- *rd* = 1 m: the strip in B is gone (narrower than *rd*), the open-domain strip
+  (1.2 m) is still deeper than *rd* and kept (424.4 m²).
+- *rd* ≥ 1.2 m: both are gone; the result is A.
+
+### Distance groups
+
+For *rd* ≥ 1.3 m every decision is fixed (A whole, B out, no relevant open
+domain), so `plan_distance_groups` puts 1.3 ... 3.0 m (18 distances) in one
+group: `Aligner.process` computes 1.3 m and derives the other 17 with
+`derive_process_result`, which only recomputes `result_relevant_intersection`
+and `result_relevant_diff`. `_distance_signatures` determines per distance a
+signature: one code per reference (0 excluded, 1 whole reference, 2 input
+border) or `None` when the result is not fixed (a partially followed reference,
+a relevant open domain, a geometry wider than `2 · max_outer_buffer`, a change
+far from borders, `rd ≤ 0`). Distances with an equal signature next to each
+other form a group. Grouping is switched off for the snapping `od_strategy`
+values (`_SNAPPING_OD_STRATEGIES`), for non-polygon references and when
+`reuse_equal_results` is `False`.
+
+### Open-domain strategies
+
+![The result at rd = 2 m for three `od_strategy` values, with a 1.2 m and a
+6.2 m strip of open domain.](_figures/dieussaert_open_domain.png)
+
+`AS_IS` keeps both strips. `EXCLUDE` drops both. `SNAP_ALL_SIDE` (and
+`SNAP_INNER_SIDE`) keeps an open-domain strip only when it is deeper than the
+relevant distance: with *rd* = 2 m, depths of 1.9 m are dropped and of 2.1 m
+are kept.
+
+### A change wider than the relevant distance is undone
+
+`_postprocess_preresult` on a pre-result that differs from a 20 × 20 m input
+by a strip along one side, for *rd* = 2 m:
+
+| Pre-result | Result |
+|---|---|
+| adds a 1 m strip | 420 m² (kept) |
+| adds a 5 m strip | 400 m² (undone) |
+| removes a 1 m strip | 380 m² (kept) |
+| removes a 5 m strip | 400 m² (undone) |
+
+## Edge cases and remarks
+
+- `RESULT_UNCHANGED`: the pre-result equals the input within
+  `correction_distance`; the input is returned. `INPUT_CIRCLE`: the input is
+  circle-like (`get_shape_index` above `threshold_circle_ratio`); returned
+  unchanged. `INVALID_EMPTY_RETURNED`: see the cleaning above.
+- A reference that only touches the input has no relevant intersection and is
+  left out.
+- A polygon wider than `2 · (2·rd + max_outer_buffer)` is processed as a band
+  along its border: its core is kept and never compared with the reference.
+- Thematic polygons that are larger than `area_limit` raise a `ValueError`; the
+  Aligner logs a warning and the result for that distance is `None`.
+- The overlay results per reference are cached on the geometry (WKB), so the
+  same polygon at another distance does not repeat the intersections; the
+  reference cores of `_reference_core` are cached per (reference, distance).
+  Both caches are bounded and rebuilt after copying or pickling the processor.
+
+## Limitations
+
+- Polygons only, on a polygon reference. For other combinations use the
+  Network processor; the default processor falls back to it when Dieussaert
+  raises a `ValueError`.
+- The result consists of whole reference polygons, parts cut from them, and
+  the input itself (inner part, far from borders, open domain). New vertices
+  appear only through snapping or at the cut of a partially followed
+  reference.
+- A reference covered for slightly more or less than a threshold can change the
+  result abruptly; the defaults (inclusion at 100 %) rely on the relevant parts
+  instead of percentages.
+- The decision is per reference polygon and based on widths: a thematic polygon
+  that is narrower than *rd* in one direction has no relevant intersection
+  and is dropped for that reference. For such small or narrow polygons the
+  Network processor is meant.
+
+## Where in the code
+
+| Step | Code (`brdr/processor/dieussaert.py` unless noted) |
+|---|---|
+| Entry, validation | `BaseProcessor.process` (`base.py`), `DieussaertGeometryProcessor._validate_input` |
+| Multipolygons | `_process_core`, `_merge_process_results` |
+| One polygon | `_process` |
+| Inner / outer | `BaseProcessor._calculate_inner_outer` (`base.py`) |
+| References and union | `_candidate_ids` (`base.py`), `local_reference_union` (`base.py`), `_reference_overlay_cache`, `_reference_work_zone`, `preselect_reference_union` |
+| Open domain | `_calculate_intersection_between_geometry_and_od`, `_od_full_area`, `_od_snap`, `_od_snap_all_side`, `BaseProcessor._create_virtual_reference` (`base.py`) |
+| Decision per reference | `_calculate_geom_by_intersection_and_reference` |
+| Far from borders | `_keep_input_far_from_reference_borders`, `_reference_core`, `_compute_reference_core` |
+| Cleaning | `BaseProcessor._postprocess_preresult` (`base.py`) |
+| Distance groups | `plan_distance_groups`, `_distance_signatures`, `derive_process_result` |
+
+Tests: `tests/test_dieussaert_far_borders.py` (far from borders, #292),
+`tests/test_reuse_equal_results.py` (distance groups), `tests/test_processor.py`.
+
+Reproduce the figures and numbers:
+`python docs/algorithms/_figures/make_figures.py` (needs `matplotlib`).
