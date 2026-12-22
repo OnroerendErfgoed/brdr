@@ -1997,19 +1997,39 @@ def get_shape_index(area, perimeter):
 
 
 def fill_and_remove_gaps(input_geometry, buffer_value):
+    """
+    Fill the holes and remove the narrow parts of a (multi)polygon.
+
+    Every hole that is narrower than ``buffer_value`` (it vanishes under a negative
+    buffer of that size) is filled. Every part whose exterior is narrower than
+    ``buffer_value`` is removed, whatever its position in the multipolygon: the
+    result does not depend on the order of the parts.
+
+    Exception: when every part is narrower than ``buffer_value`` (f.e. a single
+    narrow polygon), no part is removed, so the geometry is never emptied.
+
+    Parameters
+    ----------
+    input_geometry : shapely.geometry.base.BaseGeometry
+        Polygon or MultiPolygon.
+    buffer_value : float
+        Width limit (in CRS units): holes and parts narrower than this are cleaned.
+
+    Returns
+    -------
+    shapely.geometry.base.BaseGeometry
+        The cleaned geometry.
+    """
     cleaned_geometry = input_geometry
-    ix_part = 1
-    for part in get_parts(input_geometry):
-        exterior_ring = get_exterior_ring(part)
-        exterior_polygon = polygons([exterior_ring])[0]
-        empty_buffered_exterior_polygon = buffer_neg(
-            exterior_polygon, buffer_value
-        ).is_empty
-        if (
-            ix_part > 1
-            and empty_buffered_exterior_polygon
-            and not exterior_polygon.is_empty
-        ):
+    parts = list(get_parts(input_geometry))
+    exteriors = [polygons([get_exterior_ring(part)])[0] for part in parts]
+    is_narrow = [
+        not exterior.is_empty and buffer_neg(exterior, buffer_value).is_empty
+        for exterior in exteriors
+    ]
+    remove_narrow_parts = not all(is_narrow)
+    for part, exterior_polygon, narrow in zip(parts, exteriors, is_narrow):
+        if remove_narrow_parts and narrow:
             cleaned_geometry = safe_difference(cleaned_geometry, exterior_polygon)
         num_interior_rings = get_num_interior_rings(part)
         if num_interior_rings > 0:
@@ -2024,7 +2044,6 @@ def fill_and_remove_gaps(input_geometry, buffer_value):
                 if empty_buffered_interior_ring:
                     cleaned_geometry = safe_union(cleaned_geometry, interior_polygon)
                 ix = ix + 1
-        ix_part = ix_part + 1
     return cleaned_geometry
 
 

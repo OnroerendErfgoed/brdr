@@ -84,10 +84,15 @@ choice.
      path wins with `"distance"`). Without a path in the corridor
      `shortest_path` over the whole routing graph is tried;
    - *no route at all:* undirected: a straight connection to the next anchor;
-     directed: the **whole line is returned unchanged** (no synthetic jumps);
+     directed: the **whole line is returned unchanged** (no synthetic jumps)
+     with the remark `NO_DIRECTED_PATH_ORIGINAL_RETURNED`;
    - *one of the two unmatched:* a straight connection to the next anchor
      (the original coordinate when it is the unmatched one).
-8. **Join and clean:** the route coordinates form one `LineString`;
+8. **Remarks.** When at least one anchor of a line is unmatched (step 6), the
+   result gets the remark `ANCHOR_UNMATCHED_ORIGINAL_KEPT`: the original
+   points of those anchors stay in the result. Routing is not changed by the
+   remark; it only reports the situation (see [Edge cases](#edge-cases)).
+9. **Join and clean:** the route coordinates form one `LineString`;
    `safe_unary_union` for multiple parts and `_postprocess_preresult`.
 
 ## Flow diagram
@@ -209,11 +214,15 @@ ends and at the junction. (c) The same street with a vertex every
 - A line without reference lines within the routing area is returned
   unchanged. A line for which fewer than two anchors remain (all on one node)
   is returned unchanged too.
-- There is no `ProcessRemark` for an unmatched anchor or a straight
-  connection: check the result against the reference when the vertex density is
-  doubtful.
+- An unmatched anchor gives the remark `ANCHOR_UNMATCHED_ORIGINAL_KEPT`
+  ([#473](https://github.com/OnroerendErfgoed/brdr/issues/473)): the original
+  point of the anchor stays in the result. Routing is unchanged, so a line with
+  an unmatched anchor can still contain a straight connection or a spike at
+  that point. A straight connection itself has no remark: check the result
+  against the reference when the vertex density is doubtful.
 - In a directed graph one missing directed path returns the **whole** line
-  unchanged (not just the piece), without a remark.
+  unchanged (not just the piece), with the remark
+  `NO_DIRECTED_PATH_ORIGINAL_RETURNED`.
 - `snap_strategy`: `PREFER_ENDS_AND_ANGLES` ranks vertices with a sharp angle
   first (`_is_angle_graph_node`); the Anchor graph does not mark line ends, so the
   end priority of that strategy has no effect here.

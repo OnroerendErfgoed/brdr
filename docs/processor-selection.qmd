@@ -63,7 +63,7 @@ graph TD
 | `DieussaertGeometryProcessor` | polygon only | polygon only | Area overlay: keep or drop each reference polygon by overlap | ★★★★★ fastest (1×) |
 | `NetworkGeometryProcessor` | polygon, line, point | polygon or line | Shortest path over a graph of the reference borders | ★★★ (~2–3×) |
 | `DirectedNetworkGeometryProcessor` | polygon, line, point | polygon or line, with one-way attribute | As Network, on a directed graph | ★★½ (~2–4×) |
-| `SnapGeometryProcessor` | polygon, line, point | polygon or line | Pull (densified) vertices to nearby reference vertices/edges | ★★★ (~2–4×, grows with border length) |
+| `SnapGeometryProcessor` | polygon, line, point | polygon or line | Pull vertices to nearby reference vertices/edges (extra points are added around reference vertices) | ★★★ (~2–4×, grows with the number of reference vertices near the border) |
 | `AnchorGeometryProcessor` | line, point (polygons → Network) | polygon or line | Match anchor points to reference vertices, route between them over the reference network | ★★★ for lines (~2–3×) |
 | `DirectedAnchorGeometryProcessor` | line, point (polygons → Network) | as Anchor, with one-way attribute | As Anchor, on a directed graph | ★★½ |
 | `TopologyProcessor` | polygon, line (no points) | polygon or line | Split the thematic layer in shared arcs, align each arc once with Network | ★ slowest (~10–20×) |
@@ -78,7 +78,9 @@ every processor slower, the network-based ones more than Dieussaert.
 
 **How it works.** A dispatcher, not an algorithm of its own:
 
-- relevant distance 0 → the input is returned unchanged;
+- polygon or multipolygon with relevant distance 0 → the input is returned
+  unchanged (remark `RESULT_UNCHANGED`); a line or point is not special-cased
+  and goes to `NetworkGeometryProcessor` like any other distance;
 - polygon or multipolygon → `DieussaertGeometryProcessor`; if that fails
   (for example because the reference contains no polygons) it falls back to
   `NetworkGeometryProcessor`;
@@ -239,7 +241,11 @@ Network, only slower.
 ## SnapGeometryProcessor
 
 **How it works.** A *vertex-based* algorithm. The thematic borders are first
-densified (segments of at most `snap_max_segment_length` metres). Each vertex
+refined locally: the original vertices are kept, and around the projection of
+each reference vertex that lies within the relevant distance of the border
+extra points are added (at that projection and half
+`snap_max_segment_length` metres before and after it). Borders are not
+densified along their whole length. Each vertex
 within the relevant distance of the reference is moved to a reference vertex
 or onto a reference edge, following `snap_strategy`:
 
@@ -261,9 +267,11 @@ reference" behaviour, data that already lies close to the reference
 (digitisation noise, small shifts after a reprojection), and explicit
 snapping rules (vertices only, corners first).
 
-**Speed.** Medium; it grows with the *length* of the borders (number of
-densified vertices) and the number of reference vertices. Long borders with a
-small `snap_max_segment_length` are the slowest case.
+**Speed.** Medium; it grows with the number of vertices of the thematic
+border and especially with the number of reference vertices within the
+relevant distance of it, because each of those adds points. The border length
+itself does not add points. A dense reference and a large relevant distance are
+the slowest case.
 
 **Pros.**
 
@@ -277,9 +285,10 @@ small `snap_max_segment_length` are the slowest case.
 - No global view: two neighbouring vertices can snap to different reference
   borders, giving spikes, zigzags or a self-intersection (cleaned afterwards,
   but the shape can still be odd).
-- The result depends on the densification: a large
-  `snap_max_segment_length` can skip short reference details, a small one
-  makes it slower.
+- The result depends on the points added around reference vertices: a large
+  `snap_max_segment_length` spreads them wider, a small one keeps them close
+  to the reference vertex; where no reference vertex is in reach nothing is
+  added.
 
 **Works less well** with large relevant distances (more vertices reach the
 "wrong" border) and where the thematic border deviates much from the
