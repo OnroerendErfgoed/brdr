@@ -20,7 +20,7 @@ from brdr.enums import OpenDomainStrategy
 from brdr.enums import ProcessRemark
 from brdr.enums import ProcessorID
 from brdr.enums import SnapStrategy
-from brdr.errors import BrdrConfigError
+from brdr.errors import BrdrReferenceTypeError
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import LocalClipper
 from brdr.geometry_utils import buffer_neg
@@ -756,7 +756,7 @@ class DieussaertGeometryProcessor(BaseProcessor):
         for key_ref in ref_intersections:
             geom_reference = reference_data[key_ref].geometry
             if not isinstance(geom_reference, (Polygon, MultiPolygon)):
-                raise BrdrConfigError(
+                raise BrdrReferenceTypeError(
                     "Dieussaert algorithm can only be used when all reference "
                     "geometries are polygons or multipolygons (reference "
                     f"{key_ref!r} is a {geom_reference.geom_type}). Use the "

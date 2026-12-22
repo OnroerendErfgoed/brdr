@@ -166,6 +166,10 @@ class ProcessRemark(str, Enum):
         `OpenDomainStrategy.EXCLUDE`: (a part of) the geometry lies outside
         the reference polygons and is excluded. When nothing is left, the
         result is an empty geometry.
+    DIEUSSAERT_FALLBACK_NETWORK : str
+        `AlignerGeometryProcessor`: the Dieussaert processor raised a
+        `ValueError` for a polygon and the result comes from the Network
+        processor instead.
     """
 
     RESULT_UNCHANGED = "resulting geometry equal to original geometry"
@@ -191,6 +195,9 @@ class ProcessRemark(str, Enum):
     )
     OD_EXCLUDED_OUTSIDE_REFERENCE = (
         "open domain excluded: geometry outside the reference polygons is dropped"
+    )
+    DIEUSSAERT_FALLBACK_NETWORK = (
+        "dieussaert processing failed: result from the network processor"
     )
 
 

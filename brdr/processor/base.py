@@ -1166,9 +1166,18 @@ class BaseProcessor(ABC):
         1. **Empty Check**: Returns empty collection if result is null.
         2. **Type Validation**: Ensures geometry type remains consistent.
         3. **Stability Checks**: Reverts to original if it's a circle or unchanged.
-        4. **Noise Filtering**: Removes slivers and gaps smaller than `correction_distance`.
-        5. **Hole Filling**: Cleans up internal 'donuts' within the geometry.
-        6. **Diff Calculation**: Generates `result_diff_plus` and `result_diff_min`.
+        4. **Smoothing**: Removes spikes and slivers thinner than
+           `2 * correction_distance` (grow, shrink, grow by `correction_distance`).
+        5. **Undo wide changes**: Additions and removals that survive a negative
+           then positive buffer of `relevant_distance / 2` (those wider than the
+           relevant distance) are reverted; only narrower changes remain.
+        6. **Hole Filling**: Fills holes and drops extra parts whose width is
+           below `relevant_distance` (`fill_and_remove_gaps` with
+           `relevant_distance / 2`), then smooths again and makes the geometry valid.
+        7. **Diff Calculation**: Generates `result_diff`, `result_diff_plus` and
+           `result_diff_min`, denoised by `correction_distance`.
+
+        Points and lines skip steps 3-6: only the differences are calculated.
 
 
 
@@ -1178,8 +1187,12 @@ class BaseProcessor(ABC):
             Valid -- No --> Empty[Return Empty]
             Valid -- Yes --> Circle{Is Circle?}
             Circle -- Yes --> Orig[Return Original]
-            Circle -- No --> Clean[Sliver & Gap Removal]
-            Clean --> Diff[Calculate Differences]
+            Circle -- No --> Same{Unchanged?}
+            Same -- Yes --> Orig
+            Same -- No --> Clean[Smooth]
+            Clean --> Wide[Undo changes wider than rd]
+            Wide --> Holes[Fill holes, drop narrow parts]
+            Holes --> Diff[Calculate Differences]
             Diff --> Final[ProcessResult]
         ```
         """
