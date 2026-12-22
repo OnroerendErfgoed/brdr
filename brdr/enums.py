@@ -154,8 +154,14 @@ class ProcessRemark(str, Enum):
         Network (undirected): no path through the network between the start
         and end of a line; original line returned.
     TOPOLOGY_ARC_ORIGINAL_RETURNED : str
-        Topology: at least one arc of the feature had no usable aligned line
-        (empty or not a line); the original arc is kept for it.
+        Topology: at least one arc of the feature could not be aligned (no
+        usable aligned line: empty or not a line); the original arc is kept
+        for it.
+    TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY : str
+        Topology: at least one arc of the feature was aligned, but is
+        returned to its original geometry to keep the topology valid (it
+        crossed another aligned arc, or caused an invalid or overlapping
+        feature). The alignment of the arc itself did not fail.
     OD_EXCLUDED_OUTSIDE_REFERENCE : str
         `OpenDomainStrategy.EXCLUDE`: (a part of) the geometry lies outside
         the reference polygons and is excluded. When nothing is left, the
@@ -182,6 +188,10 @@ class ProcessRemark(str, Enum):
     )
     TOPOLOGY_ARC_ORIGINAL_RETURNED = (
         "topology: an arc could not be aligned: original arc kept"
+    )
+    TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY = (
+        "topology: an arc was aligned but reverted to its original geometry "
+        "to keep the topology valid"
     )
     OD_EXCLUDED_OUTSIDE_REFERENCE = (
         "open domain excluded: geometry outside the reference polygons is dropped"

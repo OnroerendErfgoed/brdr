@@ -163,7 +163,7 @@ Reproduce the numbers and the figure:
 | `INPUT_CIRCLE` | `_postprocess_preresult`: the polygon is circle-like (`get_shape_index` above `threshold_circle_ratio`, 0.98); the input is kept |
 | `INVALID_EMPTY_RETURNED` | `_postprocess_preresult`: pre-result empty or of another geometry type, or the cleaning removed everything; the result is an empty geometry |
 | `CHANGED_AMOUNT_GEOMETRIES` | `AlignerResult.get_results`, when the result has another number of parts than the input; added when the results are read, not by a processor |
-| `NO_NETWORK_PATH_ORIGINAL_RETURNED`, `NO_DIRECTED_PATH_ORIGINAL_RETURNED`, `TOPOLOGY_ARC_ORIGINAL_RETURNED` | Network, DirectedNetwork and Topology processors |
+| `NO_NETWORK_PATH_ORIGINAL_RETURNED`, `NO_DIRECTED_PATH_ORIGINAL_RETURNED`, `TOPOLOGY_ARC_ORIGINAL_RETURNED`, `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` | Network, DirectedNetwork and Topology processors |
 | `DIEUSSAERT_FALLBACK_NETWORK` | `AlignerGeometryProcessor`: Dieussaert raised a `ValueError` (not a `BrdrConfigError`) and Network gave the result |
 | `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`, `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` |
 

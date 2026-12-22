@@ -786,6 +786,13 @@ Identical results unless stated (A/B tested).
   The result stays as before (empty when nothing is left), but a point that is
   excluded entirely no longer carries the misleading
   `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
+- New remark `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`: the Topology
+  processor set `TOPOLOGY_ARC_ORIGINAL_RETURNED` ("could not be aligned") also for
+  an arc that was aligned but returned to its original geometry by
+  `_resolve_crossing_arcs` or `_resolve_overlaps` to keep the topology valid.
+  That case now has its own remark; `TOPOLOGY_ARC_ORIGINAL_RETURNED` is kept for
+  arcs that really have no usable aligned line
+  ([#472](https://github.com/OnroerendErfgoed/brdr/issues/472)).
 
 - `AlignerGeometryProcessor` no longer swallows a `BrdrConfigError` of the
   Dieussaert processor: it propagates and `Aligner.process` stops, as for

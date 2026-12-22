@@ -619,3 +619,22 @@ def test_topology_jittered_grid_gives_polygons_without_overlap(relevant_distance
         for i, key in enumerate(keys):
             for other in keys[i + 1 :]:
                 assert geoms[key].intersection(geoms[other]).area < 1e-6, (seed, key)
+
+
+def test_topology_arc_reverted_for_crossing_has_its_own_remark():
+    """Regression #472: an arc that aligns but is reverted to keep the topology
+    valid gets TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY, not the "could not be
+    aligned" remark TOPOLOGY_ARC_ORIGINAL_RETURNED."""
+    # A usable aligned line for the shared arc (same ends), that swings out
+    # across the outer arc of A (x=0): aligning it worked, but it crosses
+    # another aligned arc, so `_resolve_crossing_arcs` returns it to the
+    # original border.
+    crossing_line = LineString([(10, 0), (-5, 5), (10, 10)])
+    result_a, result_b = _align_neighbours_with_shared_arc_result(crossing_line)
+
+    # The original border is back: no gaps, no overlaps, nothing moved
+    assert safe_equals(result_a["result"], _SQUARE_A)
+    assert safe_equals(result_b["result"], _SQUARE_B)
+    for result in (result_a, result_b):
+        assert ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY in _remarks(result)
+        assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED not in _remarks(result)

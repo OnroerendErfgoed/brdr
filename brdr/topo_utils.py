@@ -77,7 +77,10 @@ def _dissolve_topo(
         When the aligned arc is a MultiLineString, only its longest line is
         used. When there is no usable line (empty, or not a line), the
         original arc is kept and the result gets the remark
-        ``ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED``. Each arc is aligned
+        ``ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED``. An arc that was
+        aligned but reverted to keep the topology valid (``"reverted"`` in its
+        process result) gets
+        ``ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`` instead. Each arc is aligned
         on its own, but the ends of arcs that meet at a node are set to one
         position per node (``node_positions``). Spikes and zero-area slivers
         in the stitched polygon are removed afterwards (#421).
@@ -103,6 +106,21 @@ def _dissolve_topo(
             continue
 
         for arc_id in process_results.keys():
+            if process_results[arc_id][relevant_distance].get("reverted"):
+                # Aligned, but returned to the original arc to keep the
+                # topology valid (not an alignment failure)
+                if ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY not in remarks:
+                    remarks.append(ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY)
+                new_arc = [
+                    list(coord)
+                    for coord in thematic_geometries_to_process[arc_id].coords
+                ]
+                new_arc = _snap_arc_ends(
+                    new_arc, thematic_geometries_to_process[arc_id], node_positions
+                )
+                if arc_id in arc_index:
+                    topo.output["arcs"][arc_index[arc_id]] = new_arc
+                continue
             try:
                 # Get the processed line geometry
                 result_line = process_results[arc_id][relevant_distance]["result"]
@@ -285,14 +303,18 @@ def _resolve_crossing_arcs(process_results, original_arcs, node_positions):
     -------
     dict
         ``{arc_id: process_result}``; for an arc that keeps its original
-        geometry the result is ``None``.
+        geometry the result is ``None``; an arc that was aligned but is
+        reverted because it crosses another arc also has ``"reverted": True``
+        (``ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY``).
     """
     lines = {}
     reverted = set()
+    unaligned = set()
     for key, original in original_arcs.items():
         line = _aligned_line(process_results[key], original, node_positions)
         if line is None:
             reverted.add(key)
+            unaligned.add(key)
             line = _original_line(original, node_positions)
         lines[key] = line
     keys = list(lines)
@@ -319,7 +341,15 @@ def _resolve_crossing_arcs(process_results, original_arcs, node_positions):
         )
         reverted.add(bad)
         lines[bad] = _original_line(original_arcs[bad], node_positions)
-    return {key: {"result": None if key in reverted else lines[key]} for key in keys}
+    arcs = {}
+    for key in keys:
+        if key not in reverted:
+            arcs[key] = {"result": lines[key]}
+        elif key in unaligned:
+            arcs[key] = {"result": None}
+        else:
+            arcs[key] = {"result": None, "reverted": True}
+    return arcs
 
 
 def _arcs_cross(line_a, line_b):
