@@ -1,0 +1,298 @@
+# Evaluation: how candidates get a verdict
+
+Background page: what `Aligner.evaluate(...)` does with the candidates of
+[prediction](prediction.qmd), step by step. For *how to use* it and how to read
+the labels, see [Predict & Evaluate](../prediction-and-evaluation.qmd). The names
+in `code font` are the functions and constants the step runs in, so the page can
+be checked against the code (a test checks that they still exist).
+
+## Purpose and when to use
+
+`predict` returns candidates and leaves the choice to a person. `evaluate` makes
+the choice, or says that a person must: every feature ends up with one or more
+rows, each with an `Evaluation` label and a score. Two questions are answered:
+
+1. **Is there a stored description of an earlier alignment of this feature, and
+   does a candidate reproduce it?** Then the earlier result still holds
+   (`EQUALITY_*`): typical for re-checking data against a newer version of the
+   reference (e.g. a new GRB).
+2. **If not: is there exactly one candidate (`PREDICTION_UNIQUE*`), or must a
+   person choose (`TO_CHECK_*`)?**
+
+## Inputs and parameters that matter
+
+| Input | Effect |
+|---|---|
+| `relevant_distances` | Must contain `0` (`ValueError` otherwise). Default `0.0`-`3.0` in steps of `0.1`. |
+| `thematic_ids` | The features to evaluate. Every other feature is returned unchanged with `NOT_EVALUATED`. |
+| `metadata_field` | Property of the thematic feature that holds the stored description (default `brdr_metadata`): a brdr observation, brdr metadata, or either as a JSON string (see [Observations & Metadata](../metadata-guide.qmd#reading-it-back)). |
+| `full_reference_strategy` | `NO_FULL_REFERENCE` (default), `PREFER_FULL_REFERENCE`, `ONLY_FULL_REFERENCE`: what to do with candidates that are *full* (see below). |
+| `max_predictions` | Keep at most this many candidates (`-1`: all). |
+| `multi_to_best_prediction` | With `max_predictions=1` and several candidates: `True` returns the best-scoring one, `False` returns the original (`TO_CHECK_ORIGINAL`). |
+| `Aligner.diff_metric` | There is no `diff_metric` argument: `evaluate` calls `predict` with the aligner's metric (see [DiffMetric](#diffmetric)). |
+
+The evaluator can be replaced (`Aligner(evaluator=...)`, base class
+`BaseEvaluator`). `ConservativeAlignerEvaluator` is described under *Edge cases*.
+
+**Full.** The *observation* of a geometry lists the reference features it
+touches (`reference_features`, per feature the overlap and `full`), the part
+outside the reference (`reference_od`, the open domain) and an overall `full`. It
+is built by `Aligner.compare_to_reference`.
+
+- Polygon on a polygon reference: a reference feature is `full` when the
+  geometry covers more than 99.99 % of it; the geometry is `full` when every
+  reference feature it touches is. The open domain plays no part: a polygon that
+  covers a parcel completely and also extends outside the reference is `full`,
+  and so is a polygon that touches no reference feature at all. A full result
+  consists of whole reference features.
+- Lines and points: the share is measured against the thematic geometry, and the
+  geometry is `full` only when nothing lies outside the reference and at least one
+  reference feature is touched.
+
+## Step by step
+
+1. **Prepare the input.** `_resolve_thematic_ids` (no ids: all features),
+   `_resolve_relevant_distances`, `_validate_evaluation_inputs` (unknown ids and
+   a missing `0` raise `ValueError`).
+2. **Predict.** `_prepare_process_results` calls `aligner.predict(...)` with
+   `diff_metric=aligner.diff_metric`, and keeps the whole result and the
+   `AlignerResultType.PREDICTIONS` subset. When `thematic_ids` was given and a
+   feature has no result at `rd = 0`, `aligner.process([0])` fills it in.
+3. **Visit every feature** of the thematic data (`_evaluate_theme`). A feature
+   that is not selected is returned at `rd = 0` as the original with
+   `NOT_EVALUATED` (`update_evaluation_with_original`).
+4. **No candidates** (`_evaluate_selected_theme`): the original at `rd = 0` with
+   `TO_CHECK_NO_PREDICTION`.
+5. **Read the stored description** of the feature:
+   `get_brdr_observation_from_properties` (it comes from
+   `descriptor.get_base_observation`). When it is absent or not a brdr
+   observation, nothing can be equal and every candidate is judged on step 7 only.
+6. **Compare each candidate** (in order of distance) with it:
+   `_score_prediction_candidate` first calls
+   `get_observation_comparison_properties`:
+    - `od_alike`: the open domain (the part outside the reference) is the same
+      in size: both absent, or both present and within 1 % of the stored one
+      (equal to `0` when the stored one is `0`);
+    - `equal_reference_features`: the candidate touches exactly the same
+      reference feature ids as the stored description, each with the same
+      `full` flag. It also records the largest difference in overlap
+      (`brdr_diff_area`, `brdr_diff_percentage`), **for information only**;
+    - the label, first rule that applies:
+
+      | rule | label |
+      |---|---|
+      | equal features, `od_alike`, stored and candidate both full | `EQUALITY_BY_ID_AND_FULL_REFERENCE` |
+      | equal features, `od_alike`, same `full` flag (not full) | `EQUALITY_BY_ID` |
+      | stored and candidate both full, `od_alike` (features differ) | `EQUALITY_BY_FULL_REFERENCE` |
+      | otherwise | `TO_CHECK_NO_PREDICTION` (here: "no equality found") |
+7. **Score the candidate** (`_score_prediction_candidate`, continued):
+    - `ONLY_FULL_REFERENCE` and the candidate is not full: **ignored**;
+    - no equality and `brdr_prediction_count == 1`: `PREDICTION_UNIQUE`;
+      no equality and count `> 1`: `TO_CHECK_PREDICTION_MULTI`;
+    - an equality label: the score becomes `100`, the candidates collected so far
+      are **dropped** and this one is kept (the "observation match"); go to the
+      next candidate;
+    - a full candidate: with `PREFER_`/`ONLY_FULL_REFERENCE` it becomes
+      `TO_CHECK_PREDICTION_FULL` and its score `+ 50` (maximum `100`); with
+      `NO_FULL_REFERENCE` it becomes `TO_CHECK_PREDICTION_MULTI_FULL`.
+8. **Settle without a match** (`_handle_no_observation_match`; skipped when a
+   candidate matched):
+    - exactly one candidate left: `PREDICTION_UNIQUE_AND_FULL_REFERENCE` when it
+      is full, else `PREDICTION_UNIQUE`: the count of candidates *left*, after
+      step 7, decides, not the count from `predict`;
+    - several left, `max_predictions == 1` and not `multi_to_best_prediction`:
+      the original at `rd = 0` with `TO_CHECK_ORIGINAL`, score `-1` and the remark
+      `ProcessRemark.MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`; stop for this feature.
+9. **Select.** Candidates are sorted by score (highest first, ties in order of
+   distance) and cut to `max_predictions` when that is `> 0`. If none are left
+   (all ignored): the original with `TO_CHECK_NO_PREDICTION`.
+10. **Export.** `AlignerResult.get_results(result_type=AlignerResultType.EVALUATED_PREDICTIONS)`
+    returns the rows that carry `brdr_evaluation`.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    A["Aligner.evaluate / AlignerEvaluator.evaluate"] --> B["_resolve_thematic_ids<br/>_resolve_relevant_distances<br/>_validate_evaluation_inputs"]
+    B --> C["_prepare_process_results<br/>aligner.predict, keep PREDICTIONS"]
+    C --> D["_evaluate_theme<br/>(every feature)"]
+    D --> E{"selected in<br/>thematic_ids?"}
+    E -->|"no"| F["update_evaluation_with_original<br/>NOT_EVALUATED"]
+    E -->|"yes"| G{"candidates<br/>from predict?"}
+    G -->|"none"| H["update_evaluation_with_original<br/>TO_CHECK_NO_PREDICTION"]
+    G -->|"some"| I["get_brdr_observation_from_properties<br/>(stored description)"]
+    I --> J["_score_prediction_candidate<br/>for each candidate"]
+    J --> K{"an equality label?"}
+    K -->|"yes"| L["score 100, keep only this one<br/>(observation match)"]
+    K -->|"no"| M["unique / multi / full labels,<br/>score + 50 for full"]
+    L --> N["sort by score"]
+    M --> O["_handle_no_observation_match"]
+    O -->|"several left, max=1,<br/>multi_to_best_prediction False"| P["TO_CHECK_ORIGINAL<br/>(original at rd 0)"]
+    O -->|"otherwise"| N
+    N --> Q["cut to max_predictions"]
+    Q --> R["AlignerResult<br/>get_results(EVALUATED_PREDICTIONS)"]
+    F --> R
+    H --> R
+    P --> R
+```
+
+The label decision for one candidate, in
+`get_observation_comparison_properties` and `_score_prediction_candidate`:
+
+```{mermaid}
+flowchart TD
+    A["candidate + stored description"] --> B{"is_brdr_observation(stored)?<br/>candidate result non-empty?"}
+    B -->|"no"| Z["no equality"]
+    B -->|"yes"| C["od_alike<br/>(open domain within 1 %)"]
+    C --> D["equal_reference_features<br/>(same ids, same full flags)"]
+    D --> E{"equal + od_alike<br/>+ both full?"}
+    E -->|"yes"| E1["EQUALITY_BY_ID_AND_FULL_REFERENCE"]
+    E -->|"no"| F{"equal + od_alike<br/>+ same full flag?"}
+    F -->|"yes"| F1["EQUALITY_BY_ID"]
+    F -->|"no"| G{"both full + od_alike?"}
+    G -->|"yes"| G1["EQUALITY_BY_FULL_REFERENCE"]
+    G -->|"no"| Z
+    Z --> H{"predict count"}
+    H -->|"1"| H1["PREDICTION_UNIQUE"]
+    H -->|"more"| H2["TO_CHECK_PREDICTION_MULTI"]
+    H1 --> I{"full candidate?"}
+    H2 --> I
+    I -->|"yes, strategy PREFER/ONLY"| I1["TO_CHECK_PREDICTION_FULL<br/>score + 50, max 100"]
+    I -->|"yes, NO_FULL_REFERENCE"| I2["TO_CHECK_PREDICTION_MULTI_FULL"]
+    I -->|"no"| I3["label unchanged"]
+```
+
+(The last step of `_handle_no_observation_match` can still turn the label into
+`PREDICTION_UNIQUE` or `PREDICTION_UNIQUE_AND_FULL_REFERENCE`, see step 8.)
+
+## DiffMetric {#diffmetric}
+
+`DiffMetric` (in `brdr.enums`) says *what is measured per distance* for
+[prediction](prediction.qmd): the stretches where this number stays flat become
+candidates. `resolve_diff_metric` first adapts the metric to the geometry:
+
+| Geometry | Metric used |
+|---|---|
+| polygon | the given metric (default `SYMMETRICAL_AREA_CHANGE`); `LINE_CHANGE_BETWEEN_DISTANCES` falls back to `SYMMETRICAL_AREA_CHANGE` |
+| line | the given metric when it is a length metric (`LENGTH_CHANGE`, `LENGTH_PERCENTAGE_CHANGE`, `LENGTH_ADDED_AND_REMOVED`, `LENGTH_REMOVED`) or `LINE_CHANGE_BETWEEN_DISTANCES`; any other (area) metric is replaced by `LINE_CHANGE_BETWEEN_DISTANCES` |
+| point | always `TOTAL_DISTANCE` |
+
+`get_geometry_difference_metrics_from_processresult` computes the value of one
+result (original `o`, result `r`, `result_diff` = symmetrical difference,
+`result_diff_min` = removed, `result_diff_plus` = added); it is `0` for an empty
+result or `result_diff`, and always `round(abs(value), 1)`:
+
+| `DiffMetric` | Value | Example (1.1 m / 2.5 m) |
+|---|---|---|
+| `SYMMETRICAL_AREA_CHANGE` | `area(result_diff)` | 12.2 / 28.0 |
+| `SYMMETRICAL_AREA_PERCENTAGE_CHANGE` | the same, in % of `area(o)` | 16.9 / 38.6 |
+| `AREA_CHANGE` | `area(r) - area(o)` | 7.2 / 8.5 |
+| `AREA_PERCENTAGE_CHANGE` | the same, in % of `area(o)` | 10.0 / 11.7 |
+| `LENGTH_CHANGE` | `length(r) - length(o)` | 1.7 / 0.9 |
+| `LENGTH_PERCENTAGE_CHANGE` | the same, in % of `length(o)` | 4.9 / 2.7 |
+| `LENGTH_REMOVED` | `length(result_diff_min)` | 21.6 / 21.6 |
+| `LENGTH_ADDED_AND_REMOVED` | `length(result_diff_plus) + length(result_diff_min)` | 32.7 / 55.5 |
+| `REFERENCE_USAGE` | area of the result (buffered 0.01 m) inside the 0.01 m buffer of the union of the whole reference layer | 65.6 / 81.4 |
+| `TOTAL_DISTANCE` | `total_vertex_distance(o, r, bidirectional=False)` | 0.6 / 0.6 |
+| `LINE_CHANGE_BETWEEN_DISTANCES` | not a comparison with the original: `line_change_series` compares results with each other (see [prediction](prediction.qmd)) | n/a |
+
+The examples are for the worked example below (polygons; the length metrics are
+for the polygon boundary, which makes little sense and is shown only to show the
+formulas). `AREA_CHANGE` and `LENGTH_CHANGE` are **net** changes (`abs` of the
+difference): growth in one place cancels shrinkage in another. The symmetrical
+metrics do not.
+
+## Worked example
+
+The same thematic and reference polygon and sweep as in
+[prediction](prediction.qmd#worked-example): three candidates, at `0.0`
+(original, score 22.5), `1.1` (32.5) and `2.5` (37.5). The candidate at `2.5` is
+the only *full* one: it consists of the whole reference polygon. Script and
+assertions: [`make_prediction_evaluation_figures.py`](https://github.com/OnroerendErfgoed/brdr/blob/development/docs/algorithms/_figures/make_prediction_evaluation_figures.py).
+
+![The rows `evaluate` returns for six settings (green: can be automated).](_figures/evaluation_scenarios.png){fig-alt="Horizontal bars with the score of each returned row and its Evaluation label, for six evaluate settings."}
+
+| Setting | Rows returned | Why |
+|---|---|---|
+| default, no stored description | `0.0` `TO_CHECK_PREDICTION_MULTI` 22.5, `1.1` `TO_CHECK_PREDICTION_MULTI` 32.5, `2.5` `TO_CHECK_PREDICTION_MULTI_FULL` 37.5 | no equality, count `3`; only `2.5` is full and nothing prefers it (step 7) |
+| `max_predictions=1` | `2.5` `TO_CHECK_PREDICTION_MULTI_FULL` 37.5 | cut to the best score (step 9); `brdr_prediction_count` stays `3` |
+| `max_predictions=1`, `multi_to_best_prediction=False` | `0.0` `TO_CHECK_ORIGINAL` -1 | several left and no choice allowed (step 8) |
+| `PREFER_FULL_REFERENCE` | as default, but `2.5` is `TO_CHECK_PREDICTION_FULL` 87.5 | `37.5 + 50` (step 7) |
+| `ONLY_FULL_REFERENCE` | `2.5` `PREDICTION_UNIQUE_AND_FULL_REFERENCE` 87.5 | `0.0` and `1.1` are ignored; one left, and full (steps 7-8) |
+| stored description of the `2.5` result, thematic data = that result | `0.0` `EQUALITY_BY_ID_AND_FULL_REFERENCE` 100, count 1 | the only candidate is the input itself, which has the same reference features, both full |
+
+Stored descriptions are made with
+`AlignerConfig(add_observations=True, log_metadata=True)` (see
+[Observations & Metadata](../metadata-guide.qmd)); without `add_observations`
+the metadata holds no observations and no equality can be found.
+
+The comparison in step 6, for the stored description of the **1.1 m** result
+(thematic data = that result):
+
+| candidate | `full_base` | `full_actual` | `equal_reference_features` | `od_alike` | `diff_area` | `diff_percentage` | label | score |
+|---|---|---|---|---|---|---|---|---|
+| `0.0` | False | False | True | True | 0 | 0 | `EQUALITY_BY_ID` | 100 |
+| `2.5` | False | True | False | True | 15.75 | 24.1 | `TO_CHECK_PREDICTION_MULTI_FULL` | 37.5 |
+
+At `0.0` the candidate is the thematic geometry itself: the same reference
+feature `r1`, partially covered, in both: `EQUALITY_BY_ID`. At `2.5` the
+reference feature is covered completely instead of partially (the `full` flags
+differ), so the features are not "equal" and neither are both full: no equality,
+a full candidate, count `2`: `TO_CHECK_PREDICTION_MULTI_FULL`. The
+`diff_area`/`diff_percentage` fields show how far apart the overlaps are, but
+they do not decide anything.
+
+## Edge cases and remarks
+
+- **Remarks.** `NOT_EVALUATED_ORIGINAL_RETURNED` is added to the original that
+  `update_evaluation_with_original` returns (for `NOT_EVALUATED` and
+  `TO_CHECK_NO_PREDICTION`); `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED` is added
+  for `TO_CHECK_ORIGINAL` (step 8). `RESULT_UNCHANGED` comes from the processing
+  of the candidate (the one at `0.0`). All three are `ProcessRemark`s.
+- **Score `-1`** marks the original that is returned in place of a candidate.
+- **An equality match and the order of the candidates.** Candidates are scored in
+  order of distance and a match drops the candidates scored *before* it. Later
+  candidates (larger distances) are still scored and, with `max_predictions=-1`,
+  returned next to the match. Use `max_predictions=1` to get the match only.
+- **`NO_CHANGE`** is not set by `evaluate`. It is added afterwards by
+  `update_featurecollection_to_actual_grb` for features near a GRB change whose
+  alignment did not change.
+- **`_prediction_score_available`** returns `NOT_EVALUATED` when a candidate has
+  lost its `brdr_prediction_score`; as the candidates and the results come from
+  the same `predict` call, this is a safeguard.
+- **`ConservativeAlignerEvaluator`** (`ambiguity_delta=5`,
+  `force_single_prediction=True`) runs the default evaluation and then, when the
+  best and second-best score (of rows with a score `>= 0`) differ by less than
+  `5`, returns the original with `TO_CHECK_ORIGINAL`; otherwise it keeps only the
+  best row (`brdr_prediction_count = 1`).
+
+## Limitations
+
+- Equality compares *which* reference features are touched and whether they are
+  full, and the open domain (1 %, a fixed threshold). It does not compare the
+  overlap itself: a candidate that overlaps the same feature by 40 % instead of
+  80 % is still "equal by id".
+- Without a usable stored description, no candidate is ever `EQUALITY_*`: the
+  best possible verdict is `PREDICTION_UNIQUE*`.
+- `brdr_prediction_count` counts the candidates of `predict`; it is not updated
+  when candidates are dropped or cut.
+- The score of a candidate is the plateau length from `predict` (`+ 50` for full
+  candidates when preferred), or `100` for an equality: scores of different
+  features, or of different sweeps, are not comparable.
+
+## Where in the code
+
+| Step | Function |
+|---|---|
+| 1 | `brdr.evaluator.AlignerEvaluator.evaluate`, `_resolve_thematic_ids`, `_resolve_relevant_distances`, `_validate_evaluation_inputs` |
+| 2 | `brdr.evaluator.AlignerEvaluator._prepare_process_results`, `brdr.aligner.Aligner.predict` |
+| 3-4, 9 | `brdr.evaluator.AlignerEvaluator._evaluate_theme`, `_evaluate_selected_theme`, `update_evaluation_with_original` |
+| 5 | `brdr.evaluator.AlignerEvaluator.get_brdr_observation_from_properties` |
+| 6 | `brdr.evaluator.AlignerEvaluator.get_observation_comparison_properties`, `get_observation_properties`, `brdr.aligner.Aligner.compare_to_reference` |
+| 7 | `brdr.evaluator.AlignerEvaluator._score_prediction_candidate` |
+| 8 | `brdr.evaluator.AlignerEvaluator._handle_no_observation_match` |
+| 10 | `brdr.result.AlignerResult.get_results` |
+| DiffMetric | `brdr.enums.DiffMetric`, `brdr.utils.metrics.resolve_diff_metric`, `get_geometry_difference_metrics_from_processresult` |
+| enums | `brdr.enums.Evaluation`, `FullReferenceStrategy`, `ProcessRemark` |
+| other | `brdr.evaluator.ConservativeAlignerEvaluator`, `brdr.be.grb.grb.update_featurecollection_to_actual_grb` |
+| tests | `tests/test_evaluate.py` |
