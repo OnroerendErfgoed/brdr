@@ -112,8 +112,10 @@ that have no page of their own yet.
 `AlignerGeometryProcessor._process_core` is a dispatcher: a
 `GeometryCollection` raises, a polygon with relevant distance 0 returns the input unchanged
 (`RESULT_UNCHANGED`; this shortcut is for polygons only), any other polygon goes
-to Dieussaert, and a line or point, with any relevant distance including 0, or a
-polygon for which Dieussaert raised a `ValueError`, goes to Network.
+to Dieussaert, and a line or point, with any relevant distance including 0, goes to Network.
+A polygon also goes to Network when Dieussaert raised a `BrdrReferenceTypeError`
+(a reference that is no polygon) or another `ValueError` (remark
+`DIEUSSAERT_FALLBACK_NETWORK`). Any other `BrdrConfigError` is raised.
 
 ## Worked example
 
@@ -162,6 +164,7 @@ Reproduce the numbers and the figure:
 | `INVALID_EMPTY_RETURNED` | `_postprocess_preresult`: pre-result empty or of another geometry type, or the cleaning removed everything; the result is an empty geometry |
 | `CHANGED_AMOUNT_GEOMETRIES` | `AlignerResult.get_results`, when the result has another number of parts than the input; added when the results are read, not by a processor |
 | `NO_NETWORK_PATH_ORIGINAL_RETURNED`, `NO_DIRECTED_PATH_ORIGINAL_RETURNED`, `TOPOLOGY_ARC_ORIGINAL_RETURNED` | Network, DirectedNetwork and Topology processors |
+| `DIEUSSAERT_FALLBACK_NETWORK` | `AlignerGeometryProcessor`: Dieussaert raised a `ValueError` (not a `BrdrConfigError`) and Network gave the result |
 | `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`, `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` |
 
 - **Errors are per result.** A `ValueError` for one (feature, distance) is

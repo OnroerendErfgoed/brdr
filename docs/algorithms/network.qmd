@@ -1,0 +1,387 @@
+---
+title: "Network processor"
+order: 4
+---
+
+## Purpose and when to use
+
+`NetworkGeometryProcessor` (`ProcessorID.NETWORK`, `2024:network2024a`) aligns
+a thematic geometry to the **linear network** of the reference: it builds a
+graph of the reference lines near the geometry and replaces the geometry by the
+path through that graph that follows it best. The result runs along reference
+lines and consists of reference vertices plus the projections of the thematic
+vertices. `DirectedNetworkGeometryProcessor` (`ProcessorID.DIRECTED_NETWORK`,
+`2026:directed_network2026a`) is the same processor with one-way streets
+respected.
+
+Use it for lines, points, and for small or narrow polygons on a line reference;
+it is what the default processor (`AlignerGeometryProcessor`) uses for lines
+and points, and for polygons when Dieussaert fails, and it is the engine of the
+[Topology processor](topology.qmd). For long routes the
+[Anchor processor](anchor.qmd) is the alternative: see
+[Network vs Anchor](#network-vs-anchor). The
+[Processor Guide](../processor-selection.qmd) compares all processors.
+
+Polygons are **deconstructed**: the exterior ring and every interior ring are
+aligned as closed lines and the polygon is rebuilt from the results. Polygons,
+lines and points (and their multi-variants) are accepted; the reference may
+hold points, lines and polygons (polygon rings count as lines,
+`extract_points_lines_from_geometry`).
+
+## Inputs and parameters that matter
+
+| Parameter | Default | Role |
+|---|---|---|
+| `relevant_distance` (call argument) | | Reference lines within this distance of the geometry go into the graph; also the tolerance for finding the start and end node, and the scale of the connectors (2 · rd and 5 · rd) |
+| `buffer_multiplication_factor` | 1.01 | The search area is `factor * relevant_distance` around the geometry |
+| `snap_strategy` | `PREFER_VERTICES` | Which graph node the start and end of a line (and a point) are snapped to |
+| `angle_threshold_degrees` | 120 | Used by `PREFER_ENDS_AND_ANGLES` when choosing nodes |
+| `network_max_paths` | 50 | Number of candidate paths that are compared (`None`: depth-first search of brdr 0.19) |
+| `network_corridor_factor` | 2.0 | Only nodes within `factor * rd` (at least 2 m) of the line take part in the path search (`None`: whole graph) |
+| `network_path_scoring` | `"distance"` | How candidates are compared with the line (see "Scoring") |
+| `network_graph_backend` | `"auto"` | `rustworkx` when installed, else `networkx`; same results |
+| `od_strategy` | `SNAP_ALL_SIDE` | Only with a polygon reference: what to do with the part of the input that no reference polygon covers |
+| `network_use_directed_graph` | `False` | `True` is what `DirectedNetworkGeometryProcessor` forces |
+| `network_oneway_field`, `network_oneway_forward_values`, `network_oneway_reverse_values` | `"oneway"`, `("yes", "1", "true", "forward")`, `("-1", "reverse", "backward")` | Which reference attribute makes a line one-way, and the values for "along" and "against" the digitising direction (other values: both ways) |
+| `network_allow_connector_edges_when_directed`, `network_directed_connector_penalty_factor` | `True`, 10.0 | Connectors stay in a directed graph, with their length multiplied by the factor |
+
+`AlignerConfig.correction_distance` (0.01) is the snapping tolerance inside the
+graph. The gap distance of the graph (0.1 m) is fixed in
+`_find_network_path`.
+
+## Step by step
+
+`NetworkGeometryProcessor._process_core` does for one thematic geometry:
+
+1. **Search area and reference.** The geometry is buffered by
+   `rd · buffer_multiplication_factor` (`buffer_pos`). The reference features
+   near it come from the spatial index (`_candidate_ids`) or from the Aligner's
+   preselection; their points and lines (`reference_elements_for_ids`) are
+   clipped to the buffer: `reference`.
+2. **Open domain.** When the reference has polygons
+   (`local_polygonal_reference_union`), `od_strategy` is applied: `EXCLUDE`
+   and `AS_IS` clip the input to the polygonal reference (`AS_IS` unites the
+   unclipped rest again at the end); the other values add the rings of a
+   *virtual reference* of the open domain (`_create_virtual_reference`) to
+   `reference`, so the border of the open domain acts as a reference line.
+3. **Deconstruct.** A polygon gives its exterior and its interior rings; a line
+   or point is taken as it is.
+4. **Align each part** (`_process_by_network`):
+   - `reference_intersection` = `reference` within `rd` of the part. When it is
+     empty the part is returned unchanged.
+   - `thematic_difference` (`_difference_with_part_buffers`) = the stretches of
+     the part farther than `rd` from those reference lines; they become *theme
+     edges* in the graph, so the line keeps its own course where there is no
+     reference.
+   - A **point** moves to the nearest reference vertex (`get_non_pseudo_coords`),
+     or, with `SnapStrategy.NO_PREFERENCE`, to the nearest point of the
+     reference lines.
+   - A **line or ring** goes through `_get_processed_network_path`:
+     `build_custom_network` (graph) and `find_best_path_in_network` (path).
+     When there is no path at all, the part is returned unchanged with
+     `ProcessRemark.NO_NETWORK_PATH_ORIGINAL_RETURNED` (directed:
+     `NO_DIRECTED_PATH_ORIGINAL_RETURNED`). A ring is closed again
+     (`close_output`).
+5. **Rebuild** `Polygon(exterior, interiors)`, unite the parts
+   (`safe_unary_union`), add the `AS_IS` open domain, and run
+   `_postprocess_preresult` (see the [pipeline page](pipeline.qmd)).
+
+### The graph (`build_custom_network`)
+
+The graph of one line contains the reference lines within `rd`, the theme edges
+and *connector* edges. Nodes are reference vertices, thematic vertices in a gap
+and **pseudonodes**: nodes that are not vertices of the original data. In
+order:
+
+1. `multilinestring_multipoint_from_reference_intersection` splits
+   `reference_intersection` into lines and points. `get_thematic_points` takes
+   the vertices of the thematic line *after* splitting it at the reference
+   lines, so the places where it crosses a reference line are included.
+2. `_multilinestring_to_edges` adds the theme edges (`"theme_lines"`) and one
+   edge per reference segment (`"ref_lines"`). In a directed graph
+   `_add_reference_edge` gives a segment only the direction its one-way
+   attribute allows (`_classify_oneway`, `_ref_edge_direction_from_index`).
+3. `add_pseudonodes_to_ref_line` splits the nearest reference segment at the
+   projection of every thematic vertex: `"pseudo_ref_vertex_1"` when the vertex
+   lies on the line (a crossing), `"pseudo_ref_vertex_2"` when it lies within
+   `rd` of it. The path can therefore leave the reference at the places where
+   the thematic line has a vertex.
+4. `connect_ref_points_to_nearest` links reference *points* to their two
+   nearest neighbours.
+5. Connectors, unless the graph is directed and
+   `network_allow_connector_edges_when_directed` is off:
+   `connect_network_gaps` (dead ends within 0.1 m of another node),
+   `connect_theme_and_reference` (ends of theme edges to the nearest reference
+   node within 2 · rd), `connect_network_components` (separate pieces within
+   5 · rd).
+6. Clean-up: `remove_pseudonodes` drops dangling pseudonodes (the cut ends at
+   the buffer edge); `connect_unconnected_greedy` links remaining dead ends to
+   a nearby edge when the way around through the graph is more than 5 times
+   longer than the straight distance (within 50 m); the pseudonodes of the
+   theme edges are replaced by a direct connector.
+7. Directed graphs: the theme edges are removed
+   (`_strip_theme_edges_for_directed_routing`), or, in the retry below, kept in
+   the direction of the line only (`_orient_theme_edges_along_line`).
+8. `reconstruct_graph_for_intersections` splits edges that cross each other at
+   the crossing;
+   `_apply_directed_connector_penalty` multiplies the length of connectors by
+   `network_directed_connector_penalty_factor` in a directed graph.
+
+### The path (`find_best_path_in_network`)
+
+1. **Start and end node** (`_prepare_network_path_search`): the node chosen by
+   `_select_network_node_by_snap_strategy` within `rd` of the first and the
+   last vertex. When both give the same node the choice is repeated with
+   `NO_PREFERENCE`; when it is still the same there is no path. A directed
+   graph tries up to 20 nodes at each end and takes the pair with a directed
+   path (`_select_best_directed_pair`). Without a path in an undirected
+   graph, `connect_network_components` is tried once more with 50 m.
+2. **Corridor:** only the nodes within `max(network_corridor_factor · rd, 2)` m
+   of the line, plus the start and end node.
+3. **Candidates:** at most `network_max_paths` simple paths (no node twice).
+   `_all_paths_shortest_first` lists them depth-first (within
+   `_MAX_DFS_STEPS` steps) when there are few; otherwise Yen's algorithm
+   (`shortest_simple_paths`) yields them in the order of `_closeness_weight`
+   (edge length × distance of the edge to the line), within a budget of
+   `_MAX_SPUR_SEARCHES`.
+4. **Score:** every candidate gets the score of the *path scorer*
+   (`get_path_scorer`); the lowest wins, the first one on a tie.
+
+A closed line (start = end, which includes every ring) skips steps 1-4:
+`find_best_circle_path` polygonizes the graph edges and takes the face(s) that
+agree with the input (rules in the worked example below).
+
+### Scoring (`brdr.path_scoring`)
+
+`network_path_scoring` names a function `scorer(candidate, original)`, lower is
+better, geometry only:
+
+| Name | Score |
+|---|---|
+| `"distance"` (default) | `total_vertex_distance`: mean distance of the vertices of both lines to the other line |
+| `"hausdorff"` | largest deviation (`hausdorff_score`) |
+| `"frechet"` | discrete Fréchet distance, densified (`frechet_score`) |
+| `"turning_angle"` | mean heading difference in degrees at 100 equal fractions of the length; ignores the position (`turning_angle_score`) |
+
+`register_path_scorer` adds a strategy, `combine_scorers` makes a weighted sum
+(`available_path_scorers` lists the names). The scorer only **chooses** between
+the candidates that the search produced: it cannot find a path the search does
+not generate.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    P["BaseProcessor.process()"] --> C["_process_core()<br/>check_area_limit()"]
+    C --> Q["buffer_pos()<br/>_candidate_ids()<br/>reference_elements_for_ids()"]
+    Q --> OD{"polygonal reference?<br/>local_polygonal_reference_union()"}
+    OD -- "yes" --> ODS["od_strategy:<br/>_create_virtual_reference() / clip"]
+    OD -- "no" --> D
+    ODS --> D["deconstruct:<br/>exterior + interiors / line / point"]
+    D --> PN["for each part:<br/>_process_by_network()"]
+    PN --> E{"reference_intersection<br/>empty?"}
+    E -- "yes" --> U["part unchanged"]
+    E -- "no" --> T{"point?"}
+    T -- "yes" --> SP["nearest reference vertex<br/>get_non_pseudo_coords()"]
+    T -- "no" --> PATH["_get_processed_network_path()"]
+    PATH --> NP{"path found?"}
+    NP -- "no" --> R["original part +<br/>NO_NETWORK_PATH_ORIGINAL_RETURNED"]
+    NP -- "yes" --> OK["aligned part"]
+    SP --> REC
+    OK --> REC["Polygon(exterior, interiors)<br/>safe_unary_union()"]
+    R --> REC
+    U --> REC
+    REC --> POST["_postprocess_preresult()"]
+```
+
+The path of one line:
+
+```{mermaid}
+flowchart TD
+    A["_find_network_path()"] --> B["_difference_with_part_buffers()<br/>theme edges"]
+    B --> G["build_custom_network()"]
+    G --> G1["_multilinestring_to_edges()<br/>theme + reference edges"]
+    G1 --> G2["add_pseudonodes_to_ref_line()"]
+    G2 --> G3["connect_network_gaps()<br/>connect_theme_and_reference()<br/>connect_network_components()"]
+    G3 --> G4["remove_pseudonodes()<br/>connect_unconnected_greedy()"]
+    G4 --> G5["reconstruct_graph_for_intersections()"]
+    G5 --> F["find_best_path_in_network()"]
+    F --> S{"closed line?"}
+    S -- "yes" --> CC["find_best_circle_path()"]
+    S -- "no" --> N["_prepare_network_path_search()<br/>start and end node"]
+    N --> K["corridor_distance<br/>max_paths: _all_paths_shortest_first()<br/>or shortest_simple_paths()"]
+    K --> SC["get_path_scorer()<br/>lowest score wins"]
+    SC --> RES["LineString or None"]
+    CC --> RES
+```
+
+## Worked example
+
+### A line along a network with a gap and a side route
+
+![Reference: a main road with a 8 m gap and a parallel side route; thematic
+line 1.0-1.6 m off; rd = 3 m. (1) The reference within *rd* and the part of the
+line farther than *rd* from it (orange). (2) The graph. (3) The two candidate
+paths and the best one.](_figures/network_graph.png)
+
+1. The reference within 3 m of the line is cut at the edge of the buffer. Only
+   the middle of the gap (x = 42.6 ... 45.4) is farther than 3 m from the
+   reference: that is the single **theme edge**.
+2. The graph has 15 nodes and 15 edges: 13 `"ref_lines"` edges and 2
+   connectors that replace the theme edge (`"connection_pseudo_theme_vertex_removed"`).
+   The nodes are 8 reference vertices, 2 crossings of the thematic line with
+   the side route, 4 projections of thematic vertices
+   (x = 15, 30, 60, 75) and the thematic vertex (45, 1.5) in the gap.
+3. Two simple paths connect the start and the end: along the main road
+   (90.6 m) and over the side route (93.9 m). With `"distance"` they score
+   1.224 and 1.253; the first wins. The result is the road, with a vertex at
+   every projection and a detour through the thematic vertex in the gap: the
+   line keeps its own course where there is no reference.
+
+### Candidates and scoring
+
+![Two routes between the same start and end.](_figures/network_scoring.png)
+
+The same line (0,0)-(40,0) with two candidate routes: ZIGZAG stays within
+1.5 m of the line, OFFSET is smooth and 3 m beside it. The scores
+(`find_best_path_in_network` with `path_scoring=` the name):
+
+| `network_path_scoring` | ZIGZAG | OFFSET | picks |
+|---|---|---|---|
+| `"distance"` | 0.881 | 1.667 | ZIGZAG |
+| `"hausdorff"` | 1.500 | 3.000 | ZIGZAG |
+| `"frechet"` | 1.500 | 3.041 | ZIGZAG |
+| `"turning_angle"` | 12.6° | 8.7° | **OFFSET** |
+
+### A polygon: circle detection
+
+![Reference: the outline of two rooms and the wall between them. The input ring
+is 1 m off; rd = 6 m.](_figures/network_ring.png)
+
+The exterior ring is a closed line, so `find_best_circle_path` polygonizes the
+graph edges. There are two faces (100 m² and 60 m²). With several faces, those
+with more than 50 % of their own area inside the input are kept and united: 83 %
+of the first face lies inside, 14 % of the second, so the result is the left
+room, area 100.0 m². With a single face, it replaces the ring only when it
+covers more than 50 % of the input (otherwise the ring stays); without a face
+the part is returned unchanged.
+
+```{mermaid}
+flowchart TD
+    A["find_best_circle_path()"] --> B["polygonize the graph edges"]
+    B --> C{"faces?"}
+    C -- "none" --> N["None: original returned"]
+    C -- "one" --> O1{"face covers more than 50 %<br/>of the input?"}
+    O1 -- "no" --> R["ring unchanged"]
+    O1 -- "yes" --> X["exterior of the face<br/>(of a multipolygon: the best-fitting polygon)"]
+    C -- "several" --> O2["keep the faces with more than 50 %<br/>of their area inside the input"]
+    O2 --> U["safe_unary_union()<br/>(all faces when none is kept)"]
+    U --> X
+```
+
+### Directed variant
+
+![Two one-way carriageways 8 m apart (south: eastbound, north: westbound),
+linked at both ends; an eastbound line drawn 1.5 m from the north one; rd = 7
+m.](_figures/network_directed.png)
+
+The plain processor takes the nearest carriageway (north), against its
+direction. The directed processor has no eastbound route on the north road: the
+path goes through the link, the south road and the other link,
+`(0 8, 0 6.5, 0 0, 50 0, 100 0, 100 6.5, 100 8)`. A westbound line stays on the
+north road. The connectors are the only synthetic edges left: they cost
+`network_directed_connector_penalty_factor` times their length, so a route over
+real one-way lines is preferred.
+
+## Network vs Anchor
+
+Both align a **line to the reference network** and give the same result when
+the line runs along reference lines that have enough vertices. They differ in
+*how the route is decided*:
+
+| | Network | [Anchor](anchor.qmd) |
+|---|---|---|
+| Unit of decision | the whole line: **one** path from start to end, compared with the line as a whole | a piece between two **anchors** (start, end, sharp corners, every `max_anchor_distance`) |
+| Where the line may go | any graph node of the reference within `rd`, including pseudonodes at the thematic vertices | only the reference **vertices** that an anchor is matched to |
+| Path | a simple path: no node twice | pieces are routed one by one: the route may pass a node again |
+| Reference with few vertices | works: the vertices of the thematic line are projected onto it | an anchor needs a vertex within `rd`: no vertex, no anchor |
+| Gaps in the reference | the line keeps its own course (theme edges) | straight connection between two matched anchors when there is no route |
+| Polygons, points | yes | polygons are passed to Network; points snap to a vertex |
+| Best for | short lines, points, narrow polygons, any centreline | long routes whose turns and out-and-back trips must be kept, on a reference with vertices at the places that matter |
+
+![The same input with both processors. (a) rd = 10 m: the line runs into a
+dead-end street and back. (b) rd = 6 m: the reference has vertices only at its
+ends and at the junction. (c) The same street with a vertex every
+25 m.](_figures/network_vs_anchor.png)
+
+- **(a) The line's own course.** Network finds one path from start to end; a
+  trip into a dead end would pass the junction twice, so it is not among the
+  candidates (the graph has exactly one simple path). The result is 400 m long
+  and the tip of the dead end lies 100 m from it. Anchor puts anchors on the
+  four sharp corners of the trip, matches the two at the tip to the same
+  vertex and routes into and out of the dead end: 600 m long, the tip is 3 m
+  from the result.
+- **(b) Vertex-poor reference.** Network aligns the whole line (largest
+  distance to the reference 0.0 m). Anchor has anchors at the start, the end and
+  at 100 m and 200 m (no vertex within 6 m): only the ends move, the rest
+  stays about 2 m off (largest distance 2.0 m). This is by design: an anchor is
+  matched to a reference *vertex*; where the reference has none, there is no
+  anchor (see [#441](https://github.com/OnroerendErfgoed/brdr/issues/441)).
+- **(c) Vertex-rich reference.** Both give the reference line exactly. The
+  periodic anchors fall within 2 m of a vertex; in general there must be a
+  vertex within `rd` of every anchor.
+
+Rule of thumb: start with Network. Choose Anchor when the line is long and its
+course (turns, doubling back) must survive, and check that the reference has
+vertices at the places where the line has to be pinned.
+
+## Edge cases and remarks
+
+- `NO_NETWORK_PATH_ORIGINAL_RETURNED` / `NO_DIRECTED_PATH_ORIGINAL_RETURNED`:
+  no path between the start and the end node, also not after connecting the
+  components; the line is returned unchanged
+  (`test_network_long_lines.py`). For a directed graph the search is first
+  repeated on a graph that keeps the theme edges in the direction of the line
+  (`keep_theme_edges=True`, #404), so a one-way gap in the reference does not
+  drop the line.
+- The reference within `rd` is the only network: a route through reference
+  lines farther away is not a candidate. The connectors (2 · rd, 5 · rd and the
+  50 m of the last step) bridge small distances only.
+- `network_max_paths` and `network_corridor_factor` bound the search on long
+  lines; on a meshed network the candidates are the ones closest to the line
+  first, so a different candidate may exist that the budget never reaches.
+- A closed directed line is searched in the undirected graph
+  (`find_best_path_in_network` with `circle_graph`).
+- Polygons: each ring is aligned on its own. `_postprocess_preresult` then
+  removes spikes, but two neighbouring polygons can still overlap or leave a
+  gap; use the [Topology processor](topology.qmd) for a coverage.
+
+## Limitations
+
+- One path for the whole line: if the line should pass a street twice, the
+  result cannot (see (a) above; use Anchor).
+- The result consists of reference vertices and projected thematic vertices:
+  it is as detailed as the reference, never more.
+- The result of `"distance"` is a mean over *vertices*: a thematic line with
+  few vertices weighs the candidates less precisely than a densified one.
+- The shape strategies choose only among the first `network_max_paths`
+  candidates.
+
+## Where in the code
+
+| Step | Code |
+|---|---|
+| Entry, area limit | `BaseProcessor.process`, `NetworkGeometryProcessor._process_core` (`brdr/processor/network.py`) |
+| Reference and open domain | `_candidate_ids`, `reference_elements_for_ids`, `local_polygonal_reference_union`, `_create_virtual_reference` (`brdr/processor/base.py`) |
+| One part | `_process_by_network`, `_get_processed_network_path`, `_find_network_path` |
+| Directed variant | `DirectedNetworkGeometryProcessor`, `_directed_reference_index` (`base.py`), `_classify_oneway`, `_add_reference_edge`, `_apply_directed_connector_penalty`, `_strip_theme_edges_for_directed_routing`, `_orient_theme_edges_along_line` |
+| Graph | `brdr.graph_utils.build_custom_network`, `add_pseudonodes_to_ref_line`, `connect_network_gaps`, `connect_theme_and_reference`, `connect_network_components`, `connect_unconnected_greedy`, `remove_pseudonodes`, `reconstruct_graph_for_intersections` |
+| Path | `brdr.graph_utils.find_best_path_in_network`, `_prepare_network_path_search`, `_select_network_node_by_snap_strategy`, `_all_paths_shortest_first`, `_closeness_weight`, `_path_search_options` |
+| Rings | `brdr.graph_utils.find_best_circle_path` |
+| Scoring | `brdr.path_scoring.get_path_scorer`, `register_path_scorer`, `combine_scorers`, `available_path_scorers` |
+| Constants | `_MIN_CORRIDOR_DISTANCE`, `_MAX_SPUR_SEARCHES`, `_MAX_DFS_STEPS` (`network.py`) |
+| Tests | `tests/test_network_long_lines.py`, `tests/test_network_path_search.py`, `tests/test_network_directed.py`, `tests/test_path_scoring.py`, `tests/test_graph_backend.py` |
+
+Reproduce the figures and numbers:
+`python docs/algorithms/_figures/make_network_anchor_topology_figures.py`
+(needs `matplotlib`).
