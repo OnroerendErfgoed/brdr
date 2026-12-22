@@ -1121,3 +1121,13 @@ Identical results unless stated (A/B tested).
   counts/ids and the requested GRB collections. The ADP/GBG example no longer
   loops twice over ADP. The files carry no `slow`/`network` marker and run in the
   fast lane. Test-only change.
+- In-depth algorithm pages, first part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/prediction.qmd` (how `predict` finds stable stretches:
+  `determine_stability`, scores, the #374 baseline rule, unique vs multiple
+  candidates) and `docs/algorithms/evaluation.qmd` (the `evaluate` decision flow,
+  the `Evaluation` labels and `DiffMetric`). Each page names the function behind
+  every step, has Mermaid flow diagrams and a worked example whose figures come
+  from `docs/algorithms/_figures/make_prediction_evaluation_figures.py`;
+  `tests/test_docs_algorithm_pages_prediction_evaluation.py` checks that the
+  named functions still exist. The pages are linked from the algorithms index
+  when that is added.
