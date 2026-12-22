@@ -44,6 +44,8 @@ library: keep public API changes backwards compatible or deprecate them.
    `# x.y.z (unreleased)` heading in `CHANGES.md` loses its `(unreleased)`.
    The plugin `version` in `plugins/brdr/.claude-plugin/plugin.json` and in
    `.claude-plugin/marketplace.json` is bumped too (`tests/test_claude_plugin.py`).
+   `CITATION.cff` (`version`, check `date-released`) and the pinned example version in
+   `docs/mcp.qmd` are bumped too.
 2. Upload the package to PyPI.
 3. Create a GitHub release with tag `x.y.z` on `main`.
 
