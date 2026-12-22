@@ -197,6 +197,7 @@ members. Which code sets which:
 | `NO_DIRECTED_PATH_ORIGINAL_RETURNED` | `DirectedNetworkGeometryProcessor` | the same for a directed network |
 | `TOPOLOGY_ARC_ORIGINAL_RETURNED` | `TopologyProcessor` (`brdr/topo_utils.py`) | an arc had no usable aligned line: the original arc is kept |
 | `OD_EXCLUDED_OUTSIDE_REFERENCE` | `NetworkGeometryProcessor` (`_has_excluded_part`) | `od_strategy=EXCLUDE`: (a part of) a point or line lies outside the reference polygons and is dropped; when nothing is left the result is empty |
+| `DIEUSSAERT_FALLBACK_NETWORK` | `AlignerGeometryProcessor` | Dieussaert raised a `ValueError` (not a `BrdrConfigError`); the result is the Network result |
 | `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED` | `evaluate` | several candidates: the original is returned |
 | `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` | not evaluated: the original is returned |
 

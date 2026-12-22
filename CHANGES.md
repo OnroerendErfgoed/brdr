@@ -787,6 +787,14 @@ Identical results unless stated (A/B tested).
   excluded entirely no longer carries the misleading
   `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
 
+- `AlignerGeometryProcessor` no longer swallows a `BrdrConfigError` of the
+  Dieussaert processor: it propagates and `Aligner.process` stops, as for
+  Dieussaert alone. The designed fallback to Network for a non-polygon
+  reference stays (the error is now the subclass `BrdrReferenceTypeError`). A
+  polygon that falls back to Network after another `ValueError` of Dieussaert
+  gets the new remark `ProcessRemark.DIEUSSAERT_FALLBACK_NETWORK`
+  ([#467](https://github.com/OnroerendErfgoed/brdr/issues/467)).
+
 ### Fixes
 
 - `AlignerFeatureCollection.to_geojson_file()` and
