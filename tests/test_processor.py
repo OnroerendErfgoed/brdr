@@ -991,6 +991,7 @@ def test_local_reference_union_matches_global_union(
         OpenDomainStrategy.SNAP_PREFER_VERTICES,
     ],
 )
+@pytest.mark.slow  # ~13 s for the four strategies
 def test_large_and_multipart_features_match_global_union(monkeypatch, od_strategy):
     """Large features (reference union only around the outer band) and
     multi-part features (per-part references) give the same results as with

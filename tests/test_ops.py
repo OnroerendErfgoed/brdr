@@ -383,7 +383,6 @@ def test_resolve_reference_loader_osm_unknown_preset_raises():
         resolve_reference_loader("osm:bogus", aligner)
 
 
-@pytest.mark.network
 def test_run_grb_actualisation(tmp_path, callback_grb_response):
     path = write_base_result(tmp_path)
 

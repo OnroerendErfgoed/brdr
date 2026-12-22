@@ -15,6 +15,9 @@ from brdr.enums import OpenDomainStrategy
 from brdr.loader import DictLoader
 from brdr.processor import AlignerGeometryProcessor
 
+# Whole-file mark (moved out of conftest.py by file name, #425; #430 rewrites this file).
+pytestmark = pytest.mark.slow
+
 
 class TestExamples(unittest.TestCase):
 

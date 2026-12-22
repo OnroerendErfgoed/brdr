@@ -11,6 +11,9 @@ from brdr.loader import GeoJsonLoader
 from brdr.processor import AlignerGeometryProcessor
 from tests.testdata.responses import mercator_responses
 
+# Whole-file marks (moved out of conftest.py by file name, #425; #430 rewrites this file).
+pytestmark = [pytest.mark.slow, pytest.mark.network]
+
 
 class TestExamples:
 

@@ -362,7 +362,6 @@ def test_predict_command_default_distances(
     assert (out_dir / "predict_result.geojson").exists()
 
 
-@pytest.mark.network
 def test_actualize_grb_command_writes_geojson(runner, tmp_path, callback_grb_response):
     path = write_base_result(tmp_path)
 
