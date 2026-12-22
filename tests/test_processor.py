@@ -11,6 +11,7 @@ from shapely.geometry import Point
 
 from brdr.aligner import Aligner
 from brdr.configs import ProcessorConfig
+from brdr.constants import PREDICTION_SCORE
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import OpenDomainStrategy
 from brdr.enums import ProcessRemark
@@ -54,6 +55,20 @@ class TestProcessor(unittest.TestCase):
 
         prediction_result = aligner.predict(series)
         assert len(prediction_result.results) == len(thematic_dict)
+        # at least one stable prediction, and it is aligned onto the reference
+        thematic = thematic_dict["theme_id"]
+        reference = reference_dict["ref_id"]
+        predictions = [
+            res["result"]
+            for res in prediction_result.results["theme_id"].values()
+            if PREDICTION_SCORE in res["properties"]
+        ]
+        assert len(predictions) >= 1
+        for geom in predictions:
+            assert geom.is_valid and not geom.is_empty
+            assert geom.symmetric_difference(reference).area < (
+                thematic.symmetric_difference(reference).area
+            )
 
     def test_process_with_processing_area_helper_no_overlap_returns_unchanged(self):
         processor = _DummyProcessor(ProcessorConfig())
@@ -194,15 +209,29 @@ class TestProcessor(unittest.TestCase):
         aligner.load_reference_data(DictLoader(reference))
 
         result = aligner.process([1], processing_area=scope).results["t1"][1]["result"]
-        assert result is not None
-        assert not result.is_empty
+        assert result.is_valid and not result.is_empty
+        # outside the scope the geometry is not touched ...
+        assert (
+            result.difference(scope)
+            .symmetric_difference(thematic["t1"].difference(scope))
+            .area
+            < 1e-6
+        )
+        # ... and inside the scope it is aligned: the result differs from the input
+        assert (
+            result.intersection(scope)
+            .symmetric_difference(thematic["t1"].intersection(scope))
+            .area
+            > 0.1
+        )
 
     def test_aligner_processor_non_polygon_processing_area_uses_generic_scoped_flow(
         self,
     ):
         thematic = {"t1": from_wkt("POLYGON ((0 0, 0 6, 6 6, 6 0, 0 0))")}
         reference = {"r1": from_wkt("POLYGON ((0 1, 0 7, 7 7, 7 1, 0 1))")}
-        # Non-polygon scope: generic scoped flow should handle this.
+        # Non-polygon scope: generic scoped flow should handle this. A line has
+        # no area, so nothing falls inside the scope and nothing may change.
         scope = from_wkt("LINESTRING (0 0, 6 6)")
         aligner = Aligner(
             crs="EPSG:31370",
@@ -212,8 +241,8 @@ class TestProcessor(unittest.TestCase):
         aligner.load_reference_data(DictLoader(reference))
 
         result = aligner.process([1], processing_area=scope).results["t1"][1]["result"]
-        assert result is not None
-        assert not result.is_empty
+        assert result.is_valid and not result.is_empty
+        assert result.equals(thematic["t1"])
 
     def test_postprocess_linear_od_exclude_ignores_non_polygon_reference(self):
         thematic = LineString([(0, 0), (4, 0)])
@@ -395,7 +424,8 @@ class TestProcessor(unittest.TestCase):
 
     def test_network_all_od_strategies_with_polygon_reference(self):
         thematic_dict = {"theme_id": from_wkt("LINESTRING (0 0, 10 0)")}
-        reference_dict = {"ref_id": from_wkt("POLYGON ((2 -1, 8 -1, 8 1, 2 1, 2 -1))")}
+        reference_polygon = from_wkt("POLYGON ((2 -1, 8 -1, 8 1, 2 1, 2 -1))")
+        reference_dict = {"ref_id": reference_polygon}
 
         for od_strategy in OpenDomainStrategy:
             aligner = Aligner(
@@ -407,7 +437,14 @@ class TestProcessor(unittest.TestCase):
             aligner.load_thematic_data(DictLoader(thematic_dict))
             aligner.load_reference_data(DictLoader(reference_dict))
             result = aligner.process([1]).results["theme_id"][1]["result"]
-            assert result is not None
+            assert result.is_valid and not result.is_empty and result.length > 0
+            if od_strategy == OpenDomainStrategy.EXCLUDE:
+                # only the part on the polygon reference is kept
+                assert safe_difference(result, reference_polygon).is_empty
+            else:
+                # the whole span of the thematic line is still covered
+                assert result.bounds[0] == pytest.approx(0)
+                assert result.bounds[2] == pytest.approx(10)
 
     def test_AnchorGeometryProcessor_aligns_linestring_to_reference_network(self):
         thematic_dict = {"theme_id": from_wkt("LINESTRING (0 0.2, 10 0.2)")}
@@ -543,8 +580,9 @@ class TestProcessor(unittest.TestCase):
             )
         calls_with = mocked_snap_true.call_count
 
-        assert calls_with >= calls_without
-        assert calls_with > 0
+        # the flag switches the snapping step on and off
+        assert calls_without == 0
+        assert calls_with >= 1
 
     def test_anchorprocessor_uses_pathfinder_per_anchor_segment(self):
         processor = AnchorGeometryProcessor(

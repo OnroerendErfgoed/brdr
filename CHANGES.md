@@ -1090,3 +1090,18 @@ Identical results unless stated (A/B tested).
   `slow` (the large/multipart union test, the two logger subprocess tests); the
   three mocked actualize-GRB tests are no longer marked `network`. Test-only
   change.
+- Stronger algorithm tests ([#428](https://github.com/OnroerendErfgoed/brdr/issues/428)):
+  tests that passed on an identity implementation or on `is not None` /
+  `len == n` now assert behaviour. Predict, evaluate, processor and aligner
+  tests check valid, non-empty results, the result geometry type, that the
+  result moved towards the reference and stays within about the relevant
+  distance, and that `max_predictions`, processing-area scoping and the
+  open-domain strategies do what their name says. The snap tests are one
+  parametrized test (type kept, deviation <= tolerance, vertices within
+  tolerance land on the reference) plus constructed cases that really snap;
+  the topology test uses two constructed parcels (the GRB data it used did not
+  overlap the mock) and checks the shared border for overlap and gap; the
+  directed-network tests check the route and its direction; the networkx
+  backend is no longer compared with itself. `test_predictor_double_prediction`
+  now asserts that duplicate predictions are filtered and is marked `xfail`
+  because they currently are not (see the PR). Test-only change.
