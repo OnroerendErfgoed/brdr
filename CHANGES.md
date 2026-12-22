@@ -808,6 +808,7 @@ Identical results unless stated (A/B tested).
   the result. `NO_DIRECTED_PATH_ORIGINAL_RETURNED`: `DirectedAnchorGeometryProcessor`
   found no directed path between two matched anchors and returned the line
   unchanged. Routing and geometries are unchanged.
+- `SnapGeometryProcessor`: interior rings (holes) are now snapped to the reference with the relevant distance, like the exterior and like Dieussaert does; before, a hole was kept as drawn. Repeated vertices are removed from snapped lines (as already for polygons), and the clean-up of a snapped polygon uses `AlignerConfig.correction_distance` instead of a fixed 0.01 m. `snap_geometry_to_reference` got a `correction_distance` parameter (default 0.01, so direct callers are unchanged; polygons with holes now keep their holes snapped instead of dropped) ([#468](https://github.com/OnroerendErfgoed/brdr/issues/468)).
 
 ### Fixes
 

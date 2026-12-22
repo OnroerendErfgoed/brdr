@@ -192,6 +192,7 @@ class SnapGeometryProcessor(BaseProcessor):
             max_segment_length=self.config.snap_max_segment_length,
             tolerance=relevant_distance,
             angle_threshold_degrees=self.config.angle_threshold_degrees,
+            correction_distance=correction_distance,
         )
         snapped.append(snapped_geom)
         if perf_collector is not None:
