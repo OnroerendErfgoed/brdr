@@ -1,6 +1,6 @@
 [project]
 name = "brdr"
-version = "0.19.0"
+version = "0.20.0"
 description = "Align polygons, lines and points to reference borders (cadastral parcels, GRB, OSM, ...): snap misaligned boundaries to a reference layer and predict the most stable result"
 keywords = [
     "align polygons to reference borders",

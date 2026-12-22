@@ -41,7 +41,7 @@ The `uvx`/`pipx run` options download `brdr` and its dependencies
 (geopandas, shapely, ...) the first time, which takes up to a minute; later
 starts use the cache. If your client gives up waiting on the first start,
 run the command once in a terminal first (stop it with Ctrl+C). Pin a version
-with `--from "brdr[mcp]==0.19.0"` (uvx) or `--spec "brdr[mcp]==0.19.0"`
+with `--from "brdr[mcp]==0.20.0"` (uvx) or `--spec "brdr[mcp]==0.20.0"`
 (pipx).
 
 ### Claude Code
@@ -128,7 +128,7 @@ The server logs to stderr; stdout carries only the MCP messages.
 
 ### What was tested
 
-For this page (brdr 0.19.0, Windows, Python 3.12) every start command above
+For this page (last tested with brdr 0.19.0, Windows, Python 3.12) every start command above
 was tested with a stdio MCP client script (initialize, `tools/list`, a
 `list_processors` call): `brdr-mcp` and `python -m brdr.mcp_server.entry`
 from a venv, `uvx --from "brdr[mcp]" brdr-mcp` and
