@@ -133,7 +133,8 @@ For polygons, in order:
 4. parts the pre-result *adds* or *drops* are reverted when they are wider
    than *rd* (`buffer_neg_pos` with *h*);
 5. holes narrower than *rd* are filled and small extra parts narrower than
-   *rd* are removed (`fill_and_remove_gaps`), smoothing again, repeated points
+   *rd* are removed (`fill_and_remove_gaps`, whatever their position in the
+   multipolygon; a geometry whose parts are all narrower is kept), smoothing again, repeated points
    removed;
 6. `result_diff`, `result_diff_plus` and `result_diff_min` are the differences
    with the input, denoised with `correction_distance`.

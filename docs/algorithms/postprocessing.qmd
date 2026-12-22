@@ -231,18 +231,16 @@ distance is `None`; in `evaluate` such a feature gets
 - **Early returns have no difference fields.** For `INPUT_CIRCLE` and
   `RESULT_UNCHANGED` the `result_diff*` fields and the relevant geometries
   are empty.
-- **First part of a multipolygon.** `fill_and_remove_gaps` never removes the
-  first part of the geometry (`ix_part > 1`), whatever its size, and the order
-  of the parts follows from the coordinates. An extra part (an island) that is
-  narrower than *rd* is therefore removed or kept depending on where it
-  lies: with `rd = 2` and a 1.5 m island, one 25 m east of the input survives
-  and one 5 m west of it is removed. See the findings of the pull request.
+- **Narrow parts are removed in any order.** `fill_and_remove_gaps` removes
+  every extra part (island) narrower than the cleaning width, whatever its
+  position in the multipolygon (before 0.20.0 the first part was never removed,
+  so the result depended on the part order, [#466]). The one exception: when
+  *every* part is narrower, none is removed, so the geometry is never emptied.
 
 ## Limitations
 
-- In practice a result differs from the input by less than *rd* in width (the
-  exceptions: see the first part of a multipolygon above), whatever the
-  processor found. For a larger move, increase the relevant distance.
+- In practice a result differs from the input by less than *rd* in width,
+  whatever the processor found. For a larger move, increase the relevant distance.
 - The checks assume projected coordinates in metres; the circle check
   (`threshold_circle_ratio`) is a property of the input only.
 - For lines and points there is no cleaning at all: a processor has to deliver
