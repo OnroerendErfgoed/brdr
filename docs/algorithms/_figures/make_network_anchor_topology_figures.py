@@ -1080,8 +1080,12 @@ def figure_topology():
         [k for k, v in raw.items() if v["result"] is None or v["result"].is_empty],
     )
     assert reverted_by_crossing == [5], reverted_by_crossing
-    assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED in remarks["p01"], remarks
-    assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED in remarks["p11"], remarks
+    assert (
+        ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY in remarks["p01"]
+    ), remarks
+    assert (
+        ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY in remarks["p11"]
+    ), remarks
 
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.9))
     view = ((-1.5, 22), (-1.5, 22))
