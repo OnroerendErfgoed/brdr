@@ -1,3 +1,7 @@
+---
+order: 9
+---
+
 # Evaluation: how candidates get a verdict
 
 Background page: what `Aligner.evaluate(...)` does with the candidates of

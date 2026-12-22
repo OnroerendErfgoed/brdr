@@ -1141,3 +1141,20 @@ Identical results unless stated (A/B tested).
   `tests/test_docs_algorithm_pages_prediction_evaluation.py` checks that the
   named functions still exist. The pages are linked from the algorithms index
   when that is added.
+- In-depth algorithm pages, second part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/snap.qmd` (the Snap processor: refining, the snap strategies,
+  following the reference between snapped vertices, open domain),
+  `aligner-processor.qmd` (the default `AlignerGeometryProcessor` as a
+  dispatcher: which processor runs for which input, the fallback to Network, how
+  the processors relate) and `postprocessing.qmd` (`_postprocess_preresult`
+  common to all processors: the width rule, slivers, validity, `area_limit`, every
+  `ProcessRemark`). Each page names the function behind every step, has Mermaid
+  diagrams, a worked example and figures from
+  `docs/algorithms/_figures/make_snap_aligner_postprocessing_figures.py`. The
+  algorithms index now lists prediction and evaluation too, and the sidebar order
+  of those two pages is set. `tests/test_docs_algorithms.py` accepts the
+  unprefixed property names and shapely names the pages use and checks the new
+  pages; `tests/test_docs_algorithm_pages_snap_aligner_postprocessing.py` checks
+  where the named functions live, that every `ProcessRemark`, `SnapStrategy` and
+  processor is described, and the behaviour the pages state. Pages for Network,
+  Anchor and Topology follow separately.
