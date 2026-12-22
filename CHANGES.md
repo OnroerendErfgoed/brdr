@@ -1141,3 +1141,15 @@ Identical results unless stated (A/B tested).
   `tests/test_docs_algorithm_pages_prediction_evaluation.py` checks that the
   named functions still exist. The pages are linked from the algorithms index
   when that is added.
+- In-depth algorithm pages, second part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/network.qmd` (graph construction, pseudonodes, gap connectors,
+  path search, pluggable scoring, circle detection, directed variant),
+  `docs/algorithms/anchor.qmd` (anchors, vertex-only matching as decided in
+  [#441](https://github.com/OnroerendErfgoed/brdr/issues/441), directed variant) and
+  `docs/algorithms/topology.qmd` (arcs, one position per node, crossing arcs,
+  repair loop, [#439](https://github.com/OnroerendErfgoed/brdr/pull/439)). The Network
+  and Anchor pages each have a "Network vs Anchor" section with the same input
+  shown with both results. Figures and quoted numbers come from
+  `docs/algorithms/_figures/make_network_anchor_topology_figures.py`;
+  `tests/test_docs_algorithm_pages_network_anchor_topology.py` checks that the
+  named functions still exist.
