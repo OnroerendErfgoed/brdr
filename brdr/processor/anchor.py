@@ -13,6 +13,8 @@ from shapely.geometry.base import BaseGeometry
 from shapely.geometry.linestring import LineString
 
 from brdr.configs import ProcessorConfig
+from brdr.constants import REMARK_FIELD_NAME
+from brdr.enums import ProcessRemark
 from brdr.enums import ProcessorID
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import _angle_between_vectors_degrees
@@ -218,6 +220,7 @@ class AnchorGeometryProcessor(BaseProcessor):
             )
 
         aligned_parts = []
+        anchor_remarks: list[ProcessRemark] = []
         for part in get_parts(input_multi):
             if part is None or part.is_empty:
                 continue
@@ -236,6 +239,7 @@ class AnchorGeometryProcessor(BaseProcessor):
                         graph,
                         relevant_distance=relevant_distance,
                         anchor_selection_graph=anchor_selection_graph,
+                        remarks=anchor_remarks,
                     )
                 )
                 continue
@@ -247,6 +251,7 @@ class AnchorGeometryProcessor(BaseProcessor):
                             graph,
                             relevant_distance=relevant_distance,
                             anchor_selection_graph=anchor_selection_graph,
+                            remarks=anchor_remarks,
                         )
                     )
 
@@ -257,7 +262,7 @@ class AnchorGeometryProcessor(BaseProcessor):
         else:
             geom_processed = safe_unary_union(aligned_parts)
 
-        return self._postprocess_preresult(
+        result = self._postprocess_preresult(
             geom_processed,
             input_multi,
             GeometryCollection(),
@@ -267,6 +272,14 @@ class AnchorGeometryProcessor(BaseProcessor):
             mitre_limit,
             correction_distance,
         )
+        if anchor_remarks:
+            properties = result.setdefault("properties", {})
+            result_remarks = list(properties.get(REMARK_FIELD_NAME) or [])
+            for remark in anchor_remarks:
+                if remark not in result_remarks:
+                    result_remarks.append(remark)
+            properties[REMARK_FIELD_NAME] = result_remarks
+        return result
 
     def _build_reference_graph(
         self,
@@ -381,6 +394,7 @@ class AnchorGeometryProcessor(BaseProcessor):
         graph: Graph,
         relevant_distance: float,
         anchor_selection_graph: Graph | None = None,
+        remarks: list[ProcessRemark] | None = None,
     ) -> LineString:
         if line is None or line.is_empty or line.length == 0:
             return line
@@ -426,6 +440,9 @@ class AnchorGeometryProcessor(BaseProcessor):
             coord = (float(node[0]), float(node[1]))
             if not anchor_targets or coord != anchor_targets[-1]["coord"]:
                 anchor_targets.append({"coord": coord, "node": node})
+        if remarks is not None and any(t["node"] is None for t in anchor_targets):
+            # The original points of the unmatched anchors stay in the result.
+            remarks.append(ProcessRemark.ANCHOR_UNMATCHED_ORIGINAL_KEPT)
         if len(anchor_targets) < 2:
             return line
 
@@ -468,6 +485,11 @@ class AnchorGeometryProcessor(BaseProcessor):
                 if self.config.network_use_directed_graph:
                     # Do not introduce synthetic straight jumps between nodes when
                     # directed constraints prevent a valid path.
+                    if remarks is not None:
+                        remarks.append(ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED)
+                        self.logger.feedback_warning(
+                            ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED
+                        )
                     return line
                 if route_coords[-1] != end_target["coord"]:
                     route_coords.append(end_target["coord"])

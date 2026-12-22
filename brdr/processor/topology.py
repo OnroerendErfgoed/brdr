@@ -204,7 +204,8 @@ class TopologyProcessor(BaseProcessor):
         -------
         dict
             ``{"node_positions": {...}, "arcs": {arc_id: process_result}}``; an
-            arc that keeps its original geometry has ``{"result": None}``.
+            arc that keeps its original geometry has ``{"result": None}``; an aligned arc returned to its original
+            geometry to keep the topology valid also has ``"reverted": True``.
         """
         cache_key = (
             float(relevant_distance),
@@ -297,7 +298,7 @@ class TopologyProcessor(BaseProcessor):
                     self.thematic_geometries_to_process[arc]
                 ),
             )
-            resolved["arcs"][bad] = {"result": None}
+            resolved["arcs"][bad] = {"result": None, "reverted": True}
             for key in features:
                 if bad in arc_ids[key]:
                     results[key] = self._dissolve_feature(

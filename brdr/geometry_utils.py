@@ -26,6 +26,7 @@ from shapely import force_2d
 from shapely import from_wkt
 from shapely import get_exterior_ring
 from shapely import get_interior_ring
+from shapely import remove_repeated_points
 from shapely import get_num_interior_rings
 from shapely import get_parts
 from shapely import intersection
@@ -1059,7 +1060,14 @@ def snap_geometry_to_reference(
     max_segment_length=-1,
     tolerance=1,
     angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
+    correction_distance=0.01,
 ):
+    """
+    Snap a geometry to a reference. Interior rings of polygons are snapped like
+    the exterior. `correction_distance` is the clean-up tolerance: polygon
+    results are cleaned with `buffer_neg_pos`, and repeated vertices of line
+    results within this distance are removed.
+    """
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
     geometry = to_multi(geometry, geomtype=None)
@@ -1084,6 +1092,7 @@ def snap_geometry_to_reference(
             reference=reference,
             snap_strategy=snap_strategy,
             tolerance=tolerance,
+            correction_distance=correction_distance,
             angle_threshold_degrees=angle_threshold_degrees,
         )
     elif geometry.geom_type == "MultiPolygon":
@@ -1099,6 +1108,7 @@ def snap_geometry_to_reference(
             reference=reference,
             snap_strategy=snap_strategy,
             tolerance=tolerance,
+            correction_distance=correction_distance,
             angle_threshold_degrees=angle_threshold_degrees,
         )
 
@@ -1112,6 +1122,7 @@ def snap_geometry_to_reference(
                 max_segment_length=max_segment_length,
                 tolerance=tolerance,
                 angle_threshold_degrees=angle_threshold_degrees,
+                correction_distance=correction_distance,
             )
             results.append(result)
         result = safe_unary_union(results)
@@ -1325,6 +1336,7 @@ def _snap_line_to_reference(
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=1,
     angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
+    correction_distance=0.01,
 ):
     from brdr.graph_utils import longest_linestring_from_multilinestring
 
@@ -1360,7 +1372,9 @@ def _snap_line_to_reference(
     result = longest_linestring_from_multilinestring(
         result
     )  # Solves overshoots in multilinestrings to return a linestring
-    return result
+    # Snapping several vertices onto one reference vertex leaves repeated
+    # (numerically equal) vertices; remove them as the polygon path does.
+    return remove_repeated_points(result, correction_distance)
 
 
 def _snap_polygon_to_reference(
@@ -1380,18 +1394,22 @@ def _snap_polygon_to_reference(
         snap_strategy = SnapStrategy.NO_PREFERENCE
     polygons = []
     for geom in geometry.geoms:
-        coords = list(geom.exterior.coords)
-        coordinates = _get_snapped_coordinates(
-            coords,
-            ref_border,
-            ref_borders,
-            ref_coords,
-            snap_strategy,
-            tolerance,
-            angle_threshold_degrees=angle_threshold_degrees,
-        )
-        # convert coordinates back to a polygon
-        polygon = make_valid(Polygon(coordinates))
+        rings = []
+        for ring in [geom.exterior, *geom.interiors]:
+            rings.append(
+                _get_snapped_coordinates(
+                    list(ring.coords),
+                    ref_border,
+                    ref_borders,
+                    ref_coords,
+                    snap_strategy,
+                    tolerance,
+                    angle_threshold_degrees=angle_threshold_degrees,
+                )
+            )
+        # convert coordinates back to a polygon; a snapped hole that collapses
+        # or leaves the exterior is dropped by make_valid
+        polygon = make_valid(Polygon(rings[0], rings[1:]))
         polygons.append(polygon)
     return buffer_neg_pos(safe_unary_union(polygons), correction_distance)
 

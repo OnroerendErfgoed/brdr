@@ -33,6 +33,7 @@ EXTERNAL_NAMES = {
     "MultiPoint",
     "LinearRing",
     "make_valid",  # shapely: the repair step of ensure_valid
+    "remove_repeated_points",  # shapely: repeated vertices in Snap results
 }
 
 # Documented names that are not an attribute of the class they are written

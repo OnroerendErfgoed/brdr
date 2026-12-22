@@ -148,18 +148,32 @@ class ProcessRemark(str, Enum):
     NOT_EVALUATED_ORIGINAL_RETURNED : str
         Evaluation not possible; original returned.
     NO_DIRECTED_PATH_ORIGINAL_RETURNED : str
-        DirectedNetwork: no directed path through the network between the
-        start and end of a line; original line returned.
+        DirectedNetwork / DirectedAnchor: no directed path through the network
+        between the start and end of a line (DirectedAnchor: between two
+        matched anchors); original line returned.
     NO_NETWORK_PATH_ORIGINAL_RETURNED : str
         Network (undirected): no path through the network between the start
         and end of a line; original line returned.
     TOPOLOGY_ARC_ORIGINAL_RETURNED : str
-        Topology: at least one arc of the feature had no usable aligned line
-        (empty or not a line); the original arc is kept for it.
+        Topology: at least one arc of the feature could not be aligned (no
+        usable aligned line: empty or not a line); the original arc is kept
+        for it.
+    TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY : str
+        Topology: at least one arc of the feature was aligned, but is
+        returned to its original geometry to keep the topology valid (it
+        crossed another aligned arc, or caused an invalid or overlapping
+        feature). The alignment of the arc itself did not fail.
+    ANCHOR_UNMATCHED_ORIGINAL_KEPT : str
+        Anchor: at least one anchor of a line had no reference vertex within
+        the relevant distance; its original point stays in the result.
     OD_EXCLUDED_OUTSIDE_REFERENCE : str
         `OpenDomainStrategy.EXCLUDE`: (a part of) the geometry lies outside
         the reference polygons and is excluded. When nothing is left, the
         result is an empty geometry.
+    DIEUSSAERT_FALLBACK_NETWORK : str
+        `AlignerGeometryProcessor`: the Dieussaert processor raised a
+        `ValueError` for a polygon and the result comes from the Network
+        processor instead.
     """
 
     RESULT_UNCHANGED = "resulting geometry equal to original geometry"
@@ -179,8 +193,18 @@ class ProcessRemark(str, Enum):
     TOPOLOGY_ARC_ORIGINAL_RETURNED = (
         "topology: an arc could not be aligned: original arc kept"
     )
+    TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY = (
+        "topology: an arc was aligned but reverted to its original geometry "
+        "to keep the topology valid"
+    )
+    ANCHOR_UNMATCHED_ORIGINAL_KEPT = (
+        "anchor without a reference vertex in reach: original point kept"
+    )
     OD_EXCLUDED_OUTSIDE_REFERENCE = (
         "open domain excluded: geometry outside the reference polygons is dropped"
+    )
+    DIEUSSAERT_FALLBACK_NETWORK = (
+        "dieussaert processing failed: result from the network processor"
     )
 
 
