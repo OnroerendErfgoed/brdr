@@ -25,6 +25,7 @@ Quick links:
 - [How-to recipes](https://onroerenderfgoed.github.io/brdr/how-to.html)
 - [Command-line interface](https://onroerenderfgoed.github.io/brdr/cli.html)
 - [MCP server](https://onroerenderfgoed.github.io/brdr/mcp.html)
+- [Claude Code plugin](https://onroerenderfgoed.github.io/brdr/claude-code.html)
 - [Development](#development)
 - [Issues, questions, comments and contributions](#comments-and-contributions)
 
@@ -121,7 +122,9 @@ An optional command-line interface is available via the `cli` extra
 An optional [MCP](https://modelcontextprotocol.io) server (so Claude Desktop/Code
 or any other MCP client can align, predict and evaluate geometries directly)
 is available via the `mcp` extra (`pip install brdr[mcp]`); see the
-[MCP documentation](https://onroerenderfgoed.github.io/brdr/mcp.html).
+[MCP documentation](https://onroerenderfgoed.github.io/brdr/mcp.html). For Claude Code,
+the [brdr plugin](https://onroerenderfgoed.github.io/brdr/claude-code.html) adds skills and
+this server in any project.
 
 Network processors use `rustworkx` to speed up path searches when it is
 installed, and fall back to `networkx` when it is not (for example in

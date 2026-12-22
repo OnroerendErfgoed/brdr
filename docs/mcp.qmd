@@ -7,6 +7,10 @@ without you writing Python or shelling out to the [CLI](cli.qmd). Every tool
 is a thin wrapper around `brdr.ops` -- the exact same operations layer the
 CLI is built on, so behavior matches between the two exactly.
 
+> Using Claude Code? The [brdr plugin](claude-code.qmd) bundles this server
+> (started with `uvx`) with the brdr skills; see also the
+> [team how-to](team-howto.qmd).
+
 ## Installation
 
 ```bash

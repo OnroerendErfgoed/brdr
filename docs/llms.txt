@@ -26,6 +26,7 @@ Key facts for writing code with brdr:
 
 - [Command-line interface](https://onroerenderfgoed.github.io/brdr/cli.html): `brdr align`, `predict`, `evaluate`, `actualize-grb`, `sources`, `config` (install with `pip install brdr[cli]`)
 - [MCP server](https://onroerenderfgoed.github.io/brdr/mcp.html): `brdr-mcp`, tools for MCP clients such as Claude Code and Claude Desktop, with client configurations (install with `pip install brdr[mcp]`)
+- [Claude Code plugin](https://onroerenderfgoed.github.io/brdr/claude-code.html): install the brdr skills and MCP server in any project (`/plugin marketplace add OnroerendErfgoed/brdr`, then `/plugin install brdr@brdr`); [team how-to](https://onroerenderfgoed.github.io/brdr/team-howto.html) for colleagues
 
 ## API reference
 
