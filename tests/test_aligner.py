@@ -10,6 +10,7 @@ from shapely.geometry import Polygon
 from shapely.geometry import shape
 from shapely.affinity import translate
 
+from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.loader import GRBActualLoader
@@ -26,7 +27,6 @@ from brdr.loader import DictLoader
 from brdr.loader import GeoJsonLoader
 from brdr.processor import AlignerGeometryProcessor
 from brdr.typings import FeatureCollection
-from brdr.typings import ProcessResult
 
 
 class TestAligner(unittest.TestCase):
@@ -61,12 +61,13 @@ class TestAligner(unittest.TestCase):
         self.addCleanup(tmp_dir.cleanup)
         path = tmp_dir.name + os.sep
         resulttype = AlignerResultType.PROCESSRESULTS
-        # Deprecated, kept for backward compatibility.
-        with pytest.warns(DeprecationWarning):
-            process_result.save_results(aligner=aligner, path=path)
-        filenames = {
-            resulttype.value + f"_{k}.geojson" for k in ProcessResult.__annotations__
-        }
+        for name in RESULT_GEOMETRY_NAMES:
+            process_result.to_geojson_file(
+                aligner,
+                os.path.join(path, f"{resulttype.value}_{name}.geojson"),
+                geometry=name,
+            )
+        filenames = {resulttype.value + f"_{k}.geojson" for k in RESULT_GEOMETRY_NAMES}
         written = set(os.listdir(path))
         # something was written (the check cannot pass on an empty directory) ...
         assert written

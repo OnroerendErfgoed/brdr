@@ -108,12 +108,12 @@ your data. brdr is Qt-agnostic: callers such as the QGIS plugin
 `QDate.toPyDate()`) before passing data to brdr; otherwise they are written
 as `str(value)`.
 
-## Deprecated methods
+## Removed methods (brdr 0.20.0)
 
-These older methods still work, but emit a `DeprecationWarning` and will be
-removed in a future release:
+These older methods were deprecated and are removed in brdr 0.20.0; they
+raise an `AttributeError`. Migrate to:
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |---|---|
 | `AlignerResult.get_results_as_geojson(...)["result"]` | `AlignerResult.to_geojson(aligner)` |
 | `AlignerResult.get_results_as_geojson(...)[name]` | `AlignerResult.to_geojson(aligner, geometry=name)` |
@@ -123,5 +123,5 @@ removed in a future release:
 | `AlignerFeatureCollection.to_geodataframe()` | `AlignerFeatureCollection.to_gdf()` |
 
 Note: in brdr 0.17.4, `to_geojson(profile="full")` returned a dict with one
-FeatureCollection per result geometry (like `get_results_as_geojson`). Since
+FeatureCollection per result geometry (like the removed `get_results_as_geojson`). Since
 0.18.0 it returns a single FeatureCollection; use `geometry=` to select one.

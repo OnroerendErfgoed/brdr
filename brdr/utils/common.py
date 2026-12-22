@@ -98,24 +98,7 @@ def polygonize_reference_data(dict_ref):
 
 #: Every deprecated API: (deprecated since, removed in). The single place
 #: of the removal schedule; a test fails once a removal is due.
-DEPRECATIONS = {
-    "brdr.aligner._get_metadata_observations_from_process_result()": (
-        "0.17.1",
-        "0.20.0",
-    ),
-    "brdr.aligner._reverse_metadata_observations_to_brdr_observation()": (
-        "0.17.1",
-        "0.20.0",
-    ),
-    "AlignerFeatureCollection.to_geojson()": ("0.18.0", "0.20.0"),
-    "AlignerFeatureCollection.to_geodataframe()": ("0.18.0", "0.20.0"),
-    "AlignerResult.get_results_as_geojson()": ("0.18.0", "0.20.0"),
-    "AlignerResult.get_results_as_geodataframe()": ("0.18.0", "0.20.0"),
-    "AlignerResult.save_results()": ("0.18.0", "0.20.0"),
-    "_input=": ("0.18.0", "0.20.0"),
-    "reference_candidates/reference_elements_candidates/"
-    "reference_union_candidates=": ("0.19.0", "0.20.0"),
-}
+DEPRECATIONS: dict[str, tuple[str, str]] = {}
 
 
 def _warn_deprecated(old: str, new: str, stacklevel: int = 3) -> None:

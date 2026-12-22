@@ -274,12 +274,17 @@ def test_geodataframe_duplicate_ids_raise_with_relevant_distance_hint():
         aligner.load_thematic_data(GeoDataFrameLoader(id_property="id", data=gdf))
 
 
-def test_input_keyword_is_deprecated_alias_of_data():
+def test_input_keyword_is_removed():
+    """The `_input=` alias of `data=` was removed in 0.20.0 (#476)."""
+    from brdr.loader import GeoDataFrameLoader
     from brdr.loader import GeoJsonLoader
 
     fc = _fc([_feat("a", (0, 0, 1, 1))])
-    with pytest.warns(DeprecationWarning, match="_input"):
-        loader = GeoJsonLoader(id_property="id", _input=fc)
+    with pytest.raises(TypeError):
+        GeoJsonLoader(id_property="id", _input=fc)
+    with pytest.raises(TypeError):
+        GeoDataFrameLoader(id_property="id", _input=None)
+    loader = GeoJsonLoader(id_property="id", data=fc)
     assert list(loader.load_data().features) == ["a"]
 
 

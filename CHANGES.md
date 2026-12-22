@@ -1037,6 +1037,36 @@ Identical results unless stated (A/B tested).
   `combine_scorers()` to weigh several. Geometry only, no attribute fields
   needed. New argument `path_scoring` of
   `brdr.graph_utils.find_best_path_in_network`.
+- **Breaking:** the APIs deprecated for removal in 0.20.0 are removed
+  ([#476](https://github.com/OnroerendErfgoed/brdr/issues/476)), and
+  `brdr.utils.common.DEPRECATIONS` is empty again. Replacements:
+  - `AlignerResult.get_results_as_geojson(...)[name]` ->
+    `AlignerResult.to_geojson(aligner, geometry=name)` (`name` defaults to
+    `"result"`).
+  - `AlignerResult.get_results_as_geodataframe(...)` ->
+    `AlignerResult.to_gdf(aligner)`.
+  - `AlignerResult.save_results(aligner, path)` ->
+    `AlignerResult.to_geojson_file(aligner, path, geometry=...)` (one file per
+    call) or `AlignerResult.to_gpkg(...)`.
+  - `AlignerFeatureCollection.to_geojson()` ->
+    `AlignerFeatureCollection.to_geojson_dict()`.
+  - `AlignerFeatureCollection.to_geodataframe()` ->
+    `AlignerFeatureCollection.to_gdf()`.
+  - `GeoJsonLoader(_input=...)` / `GeoDataFrameLoader(_input=...)` ->
+    `data=...` (`_input` now raises a `TypeError`).
+  - `reference_candidates=`, `reference_elements_candidates=` and
+    `reference_union_candidates=` in `BaseProcessor.process()` ->
+    `reference_context=ReferenceContext(candidates=..., elements=..., union=...)`
+    (the old keywords are no longer interpreted).
+  - `brdr.aligner._get_metadata_observations_from_process_result()` ->
+    `brdr.metadata.get_metadata_observations_from_process_result()`.
+  - `brdr.aligner._reverse_metadata_observations_to_brdr_observation()` ->
+    `brdr.metadata.reverse_metadata_observations_to_brdr_observation()` or
+    `descriptor.get_base_observation()`.
+
+  The deprecation-warning tests were replaced by tests that the old names are
+  gone; the docs, the `brdr-usage` skill and its plugin copy no longer
+  describe them. brdrQ does not use any of them.
 
 ### Docs and tooling
 

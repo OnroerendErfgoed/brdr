@@ -35,7 +35,6 @@ from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
 from brdr.utils.features import geojson_to_dicts
 from brdr.utils.http import get_collection_by_partition
 from brdr.utils.http import get_http_session
-from brdr.utils.common import _warn_deprecated
 
 
 class Loader(ABC):
@@ -212,7 +211,6 @@ class GeoDataFrameLoader(Loader):
         source: Optional[str] = None,
         source_url: Optional[str] = None,
         is_reference: bool = False,
-        _input: Optional[Any] = None,
     ):
         """
         Parameters
@@ -221,8 +219,6 @@ class GeoDataFrameLoader(Loader):
             Column with the unique feature identifiers (required).
         data : GeoDataFrame, optional
             Input GeoDataFrame.
-        _input : GeoDataFrame, optional
-            Deprecated alias of `data`.
         is_reference : bool, optional
             Only relevant when calling ``load_data()`` yourself:
             ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
@@ -235,10 +231,6 @@ class GeoDataFrameLoader(Loader):
             )
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
-        if _input is not None:
-            _warn_deprecated("_input=", "data=")
-            if data is None:
-                data = _input
         self.input = data
         self.data_dict_source["source"] = source
         self.data_dict_source["source_url"] = source_url
@@ -273,7 +265,6 @@ class GeoJsonLoader(Loader):
         source: Optional[str] = None,
         source_url: Optional[str] = None,
         is_reference: bool = False,
-        _input: Optional[Any] = None,
     ):
         """
         Parameters
@@ -282,8 +273,6 @@ class GeoJsonLoader(Loader):
             The GeoJSON property key to use as the unique identifier.
         data : FeatureCollection, optional
             A dictionary following the GeoJSON FeatureCollection spec.
-        _input : FeatureCollection, optional
-            Deprecated alias of `data`.
         is_reference : bool, optional
             Only relevant when calling ``load_data()`` yourself:
             ``Aligner.load_thematic_data`` and ``Aligner.load_reference_data``
@@ -291,10 +280,6 @@ class GeoJsonLoader(Loader):
         """
         super().__init__(is_reference=is_reference)
         self.id_property = id_property
-        if _input is not None:
-            _warn_deprecated("_input=", "data=")
-            if data is None:
-                data = _input
         self.input = data
         self.data_dict_source["source"] = source
         self.data_dict_source["source_url"] = source_url
