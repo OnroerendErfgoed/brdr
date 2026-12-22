@@ -31,7 +31,13 @@ EXTERNAL_NAMES = {
     "MultiLineString",
     "Point",
     "MultiPoint",
+    "LinearRing",
+    "make_valid",  # shapely: the repair step of ensure_valid
 }
+
+# Documented names that are not an attribute of the class they are written
+# with: the evaluation page says there is *no* `Aligner.diff_metric`.
+NOT_ATTRIBUTES = {"Aligner.diff_metric"}
 
 IDENTIFIER_CHAIN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
 CAMEL_CASE = re.compile(r"^[A-Z][a-z0-9]+([A-Z][A-Za-z0-9]*)+$")
@@ -77,6 +83,10 @@ def _collect_names():
     values = {
         v for k, v in vars(brdr.constants).items() if k.isupper() and isinstance(v, str)
     }
+    # The pages also name result properties without the field prefix
+    # (`full_base` for `brdr_full_base`).
+    prefix = brdr.constants.PREFIX_FIELDNAME
+    values |= {v.removeprefix(prefix) for v in values if v.startswith(prefix)}
     return names, classes, values
 
 
@@ -89,7 +99,12 @@ def _check_token(token: str, called: bool) -> str | None:
         return None
     head, _, _ = token.partition(".")
     last = token.rsplit(".", 1)[-1]
-    if head in EXTERNAL_NAMES or hasattr(builtins, head) or token in CONSTANT_VALUES:
+    if (
+        head in EXTERNAL_NAMES
+        or hasattr(builtins, head)
+        or token in CONSTANT_VALUES
+        or token in NOT_ATTRIBUTES
+    ):
         return None
     if "." in token:
         if head in CLASSES:
@@ -137,7 +152,16 @@ def unknown_names(text: str) -> list[str]:
 def test_there_are_pages_to_check():
     # the index and the first pages exist, so the parametrized tests below run
     names = {p.name for p in PAGES}
-    assert {"index.qmd", "pipeline.qmd", "dieussaert.qmd"} <= names
+    assert {
+        "index.qmd",
+        "pipeline.qmd",
+        "dieussaert.qmd",
+        "snap.qmd",
+        "aligner-processor.qmd",
+        "postprocessing.qmd",
+        "prediction.qmd",
+        "evaluation.qmd",
+    } <= names
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.name)
