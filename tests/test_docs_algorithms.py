@@ -96,6 +96,10 @@ def _check_token(token: str, called: bool) -> str | None:
             obj = CLASSES[head]
             for part in token.split(".")[1:]:
                 if not hasattr(obj, part):
+                    # instance attributes (set in __init__) are not class
+                    # attributes: accept them when brdr assigns them somewhere
+                    if part in NAMES:
+                        return None
                     return f"{head} has no attribute {part!r}"
                 obj = getattr(obj, part)
             return None
