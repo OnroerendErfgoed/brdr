@@ -55,6 +55,12 @@ class AnchorGeometryProcessor(BaseProcessor):
        the Aligner processes several relevant distances, the network within
        the largest one is preselected once and used for all of them.
 
+    An anchor is matched to a *vertex* of the reference lines within
+    ``relevant_distance`` (not to the nearest point on a reference segment).
+    Where the reference has no vertex within reach, for example on a centreline
+    that only has vertices at its junctions, the anchors stay unmatched and the
+    line is left largely unaligned; use ``NetworkGeometryProcessor`` there.
+
     Anchors without a local match are preserved as original thematic points and
     are kept in the reconstructed route.
 

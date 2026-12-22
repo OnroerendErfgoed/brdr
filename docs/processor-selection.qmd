@@ -34,7 +34,7 @@ points. Choose another processor only for a specific reason:
 | Lines or points, or polygons on a *line* reference (roads, waterways, boundaries as lines) | `NetworkGeometryProcessor` |
 | Small or narrow polygons (a few metres wide) that cover only part of a reference polygon | `NetworkGeometryProcessor` (see its section) |
 | The same, but the reference has one-way streets that must be respected | `DirectedNetworkGeometryProcessor` |
-| Long lines (routes, trails, roads) that must follow the reference network but keep their own course and turns | `AnchorGeometryProcessor` (or `DirectedAnchorGeometryProcessor`) |
+| Long lines (routes, trails, roads) that must follow a reference network with enough vertices (not only at the junctions) but keep their own course and turns | `AnchorGeometryProcessor` (or `DirectedAnchorGeometryProcessor`); on vertex-poor centrelines use `NetworkGeometryProcessor` |
 | Every thematic vertex pulled onto the nearest reference vertex or edge, predictably | `SnapGeometryProcessor` |
 | Neighbouring thematic polygons that must keep sharing exactly the same border (no gaps, no overlaps) | `TopologyProcessor` (experimental) |
 
@@ -64,7 +64,7 @@ graph TD
 | `NetworkGeometryProcessor` | polygon, line, point | polygon or line | Shortest path over a graph of the reference borders | ★★★ (~2–3×) |
 | `DirectedNetworkGeometryProcessor` | polygon, line, point | polygon or line, with one-way attribute | As Network, on a directed graph | ★★½ (~2–4×) |
 | `SnapGeometryProcessor` | polygon, line, point | polygon or line | Pull (densified) vertices to nearby reference vertices/edges | ★★★ (~2–4×, grows with border length) |
-| `AnchorGeometryProcessor` | line, point (polygons → Network) | polygon or line | Match anchor points, route between them over the reference network | ★★★ for lines (~2–3×) |
+| `AnchorGeometryProcessor` | line, point (polygons → Network) | polygon or line | Match anchor points to reference vertices, route between them over the reference network | ★★★ for lines (~2–3×) |
 | `DirectedAnchorGeometryProcessor` | line, point (polygons → Network) | as Anchor, with one-way attribute | As Anchor, on a directed graph | ★★½ |
 | `TopologyProcessor` | polygon, line (no points) | polygon or line | Split the thematic layer in shared arcs, align each arc once with Network | ★ slowest (~10–20×) |
 
@@ -294,12 +294,14 @@ thematic line:
 1. *Anchors* are chosen on the thematic line: start and end point, sharp
    turns (angle ≤ `angle_threshold_degrees`) and extra points at most
    `max_anchor_distance` apart on long straight stretches.
-2. Each anchor is matched to the reference within the relevant distance.
+2. Each anchor is matched to a *vertex* of the reference network within the
+   relevant distance (see "Anchors are reference vertices" below). The
+   matching follows `snap_strategy`.
 3. Between consecutive anchors the best path is searched over the reference
    network (also somewhat beyond the relevant distance), within a corridor
    around the thematic line.
-4. Anchors without a match keep their original position and stay in the
-   route.
+4. Anchors without a vertex within reach keep their original position and
+   stay in the route.
 
 Polygons are passed to `NetworkGeometryProcessor`.
 
@@ -307,16 +309,32 @@ Polygons are passed to `NetworkGeometryProcessor`.
 cycling routes, roads, waterways, pipelines. The anchors stop the route from
 taking a shortcut that Network would take on a long line.
 
+**Anchors are reference vertices.** An anchor is matched to a vertex of the
+reference lines (an end, a corner or any other vertex), never to the nearest
+point on a reference segment. This is intended: the anchors are the special
+points of the reference that the route must pass through. The consequence is
+that the result depends on where the reference has vertices. On a street
+centreline that only has vertices at the junctions, a line lying 2–4 m beside
+it has no vertex within reach of its anchors (relevant distance 3–6 m), so
+only the anchors near a junction move and the rest of the line stays
+unaligned. `NetworkGeometryProcessor` routes over the reference lines
+themselves and does not have this limit. Prefer Network for vertex-poor
+centrelines (streets, pipes or cables digitised from plans, simplified
+networks); prefer Anchor when the reference has a vertex at the places the
+route must pass and Network takes shortcuts on a long line.
+
 **Speed.** Similar to Network for lines; long lines with many anchors cost
 more, but each path search is local (corridor).
 
 **Pros.** Keeps the order and turns of the thematic route; robust on long
 lines; can route over network parts slightly farther than the relevant
 distance once the anchors match.
-**Cons and risks.** A wrongly matched anchor (e.g. at a crossing of two
-reference lines) forces a detour through that point; unmatched anchors leave
-original vertices in the result. For short lines and polygons it brings
-nothing over Network.
+**Cons and risks.** Needs reference vertices within the relevant distance of
+the anchors: with a vertex-poor reference most anchors stay unmatched and the
+line stays largely unaligned (see above). A wrongly matched anchor (e.g. at a
+crossing of two reference lines) forces a detour through that point;
+unmatched anchors leave original vertices in the result. For short lines and
+polygons it brings nothing over Network.
 
 **Key parameters:** `angle_threshold_degrees`, `max_anchor_distance`, plus
 the directed parameters for `DirectedAnchorGeometryProcessor` (Anchor with
