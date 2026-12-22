@@ -1,7 +1,6 @@
 import json
 import unittest
 
-import pytest
 
 from shapely import from_wkt
 
@@ -354,37 +353,11 @@ def test_reverse_metadata_accepts_offsetless_result_time():
     assert datetime.fromisoformat(back["alignment_date"]).tzinfo is None
 
 
-def test_deprecated_aligner_aliases_still_delegate_to_brdr_metadata():
-    """Remove together with the aliases in `brdr.aligner` (0.20.0)."""
+def test_deprecated_aligner_aliases_are_removed():
+    """The `brdr.aligner` metadata aliases were removed in 0.20.0 (#476)."""
     from brdr import aligner as aligner_module
 
-    metadata = {
-        "actuation": {"result": "urn:result", "reference_geometries": []},
-        "observations": [
-            {
-                "observed_property": "brdr:area",
-                "result": {"value": 1.5, "type": "float"},
-                "has_feature_of_interest": "urn:result",
-            }
-        ],
-    }
-    with pytest.warns(DeprecationWarning, match="0.20.0"):
-        legacy = aligner_module._reverse_metadata_observations_to_brdr_observation(
-            metadata
-        )
-    assert legacy == _reverse_metadata_observations_to_brdr_observation(metadata)
-    assert legacy["area"] == 1.5
-
-    process_result = {
-        "observations": {"reference_features": {}, "full": True, "area": 2.0},
-        "metadata": {"actuation": {"result": "urn:result"}},
-    }
-    with pytest.warns(DeprecationWarning, match="0.20.0"):
-        legacy_obs = aligner_module._get_metadata_observations_from_process_result(
-            processResult=process_result, reference_lookup={}
-        )
-    new_obs = _get_metadata_observations_from_process_result(
-        processResult=process_result, reference_lookup={}
+    assert not hasattr(
+        aligner_module, "_reverse_metadata_observations_to_brdr_observation"
     )
-    key = lambda obs: sorted((o["observed_property"], str(o["result"])) for o in obs)
-    assert key(legacy_obs) == key(new_obs)
+    assert not hasattr(aligner_module, "_get_metadata_observations_from_process_result")

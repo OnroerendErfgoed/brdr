@@ -13,7 +13,6 @@ from brdr.processor import DieussaertGeometryProcessor
 from brdr.processor import NetworkGeometryProcessor
 from brdr.processor import SnapGeometryProcessor
 from brdr.typings import NO_REFERENCE_CONTEXT
-from brdr.typings import ReferenceContext
 
 PROCESSORS = [
     AlignerGeometryProcessor,
@@ -70,25 +69,3 @@ def test_empty_geometry_gets_no_preselection():
         5,
     )
     assert context is NO_REFERENCE_CONTEXT
-
-
-def test_legacy_keyword_arguments_are_deprecated_but_used():
-    aligner = _aligner(DieussaertGeometryProcessor)
-    expected = _process(aligner, reference_context=ReferenceContext(candidates=["r0"]))
-    with pytest.warns(DeprecationWarning, match="reference_context"):
-        legacy = _process(aligner, reference_candidates=["r0"])
-    assert legacy.equals(expected)
-    # only r0 was used: the rest of the geometry stays as it was
-    assert not legacy.equals(_process(aligner))
-
-
-def test_legacy_keyword_arguments_set_to_none_do_not_warn():
-    aligner = _aligner(SnapGeometryProcessor)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        _process(
-            aligner,
-            reference_candidates=None,
-            reference_elements_candidates=None,
-            reference_union_candidates=None,
-        )

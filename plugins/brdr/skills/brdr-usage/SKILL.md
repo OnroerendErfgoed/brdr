@@ -46,10 +46,9 @@ result = aligner.process(relevant_distances=[1])   # or .predict(...) / .evaluat
 gdf = result.to_gdf(aligner, profile="analysis")   # or .to_gpkg(...)/.to_geojson_file(...)
 ```
 
-Do **not** write `result.get_results_as_geojson(...)`,
-`result.get_results_as_geodataframe(...)`, `result.save_results(...)` or
-`collection.to_geojson()`/`to_geodataframe()`: they are deprecated (they emit
-a `DeprecationWarning`). Use `to_gdf`/`to_geojson`/`to_geojson_file`/
+`get_results_as_geojson`, `get_results_as_geodataframe`, `save_results` and
+`AlignerFeatureCollection.to_geojson()`/`to_geodataframe()` were removed in
+brdr 0.20.0: do not write them. Use `to_gdf`/`to_geojson`/`to_geojson_file`/
 `to_gpkg`/`to_parquet` or the unified `result.export(...)`. `to_geojson`
 returns one FeatureCollection; the old `get_results_as_geojson(...)["result"]`
 is `to_geojson(aligner)`, other result geometries via

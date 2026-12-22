@@ -47,12 +47,6 @@ from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
 from brdr.logger import feedback_scope
 from brdr.logger import mark_worker_thread
-from brdr.metadata import (
-    get_metadata_observations_from_process_result as _get_metadata_observations_core,
-)
-from brdr.metadata import (
-    reverse_metadata_observations_to_brdr_observation as _reverse_metadata_observations_core,
-)
 from brdr.predictor import AlignerPredictor
 from brdr.predictor import BasePredictor
 from brdr.processor import AlignerGeometryProcessor
@@ -62,7 +56,6 @@ from brdr.typings import ProcessResult
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresults
 from brdr.result import AlignerResult  # noqa: F401 (re-exported)
 from brdr.result import RESULT_GEOMETRY_NAMES  # noqa: F401 (re-exported)
-from brdr.utils.common import _warn_deprecated
 
 ###################
 
@@ -94,61 +87,6 @@ class _PerfCollector:
                 }
                 for key in keys
             }
-
-
-def _get_metadata_observations_from_process_result(
-    processResult: ProcessResult,
-    reference_lookup: Dict[any, any],
-) -> List[Dict]:
-    _warn_deprecated(
-        "brdr.aligner._get_metadata_observations_from_process_result()",
-        "brdr.metadata.get_metadata_observations_from_process_result()",
-    )
-    return _get_metadata_observations_core(processResult, reference_lookup)
-
-
-def _reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
-    """
-    Reconstruct a BRDR observation dictionary from a list of Linked Data observations.
-
-    This function performs a reverse transformation by aggregating individual
-    SOSA-based observations back into a nested BRDR-structured dictionary.
-    It maps RDF-style 'observed_property' URIs back to their original JSON keys
-    and reconstructs the reference features and actuation metadata.
-
-    Parameters
-    ----------
-    metadata : List[Dict]
-        A list containing observation dictionaries. Expected to have a key
-        "observations" which holds a list of dictionaries following the
-        SOSA (Sensor, Observation, Sample, and Actuator) ontology.
-
-    Returns
-    -------
-    Dict
-        A dictionary representing the reconstructed BRDR observation,
-        including 'reference_features' and global observation metrics.
-
-    Raises
-    ------
-    ValueError
-        If the reconstructed dictionary does not pass the `is_brdr_observation`
-        validation check.
-
-    Notes
-    -----
-    The function handles the de-duplication of reference geometries by tracking
-    unique IDs in the 'used' field of the observations. It distinguishes
-    between root-level properties and reference-specific properties by
-    checking for the presence of a 'ref_id' that differs from the primary
-    result interest ID.
-    """
-    _warn_deprecated(
-        "brdr.aligner._reverse_metadata_observations_to_brdr_observation()",
-        "brdr.metadata.reverse_metadata_observations_to_brdr_observation() or "
-        "descriptor.get_base_observation()",
-    )
-    return _reverse_metadata_observations_core(metadata)
 
 
 def _validate_relevant_distances(relevant_distances) -> list:

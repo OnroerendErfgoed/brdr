@@ -49,7 +49,7 @@ def write_geojson_outputs(
     output_dir: str, prefix: str, feature_collections: Dict[str, Any]
 ) -> List[str]:
     """Writes one ``{prefix}_{name}.geojson`` file per key in
-    `feature_collections` (mirroring `AlignerResult.save_results`) and returns
+    `feature_collections` and returns
     the written paths."""
 
     from brdr.utils.features import write_featurecollection_to_geojson

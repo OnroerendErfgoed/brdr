@@ -49,7 +49,6 @@ from brdr.logger import Logger
 from brdr.typings import NO_REFERENCE_CONTEXT
 from brdr.typings import ProcessResult
 from brdr.typings import ReferenceContext
-from brdr.utils.common import _warn_deprecated
 from brdr.utils.common import union_process_result
 
 
@@ -188,41 +187,10 @@ def _difference_with_part_buffers(geom, parts_geom, distance, mitre_limit=5):
 # the result is the same (see `BaseProcessor.derive_process_result`).
 RELEVANT_RESULT_KEYS = ("result_relevant_intersection", "result_relevant_diff")
 
-_LEGACY_CONTEXT_KWARGS = {
-    "reference_candidates": "candidates",
-    "reference_elements_candidates": "elements",
-    "reference_union_candidates": "union",
-}
-
 
 def _context(kwargs: dict) -> ReferenceContext:
     """The `ReferenceContext` in the keyword arguments of `_process_core`."""
     return kwargs.get("reference_context") or NO_REFERENCE_CONTEXT
-
-
-def _reference_context_from_kwargs(kwargs: dict) -> ReferenceContext:
-    """
-    Take the reference preselection out of the keyword arguments of
-    `BaseProcessor.process`: ``reference_context``, or the separate
-    arguments of brdr <= 0.18 (deprecated).
-    """
-    context = kwargs.pop("reference_context", None)
-    legacy = {
-        field: kwargs.pop(name)
-        for name, field in _LEGACY_CONTEXT_KWARGS.items()
-        if name in kwargs
-    }
-    if any(value is not None for value in legacy.values()):
-        # stacklevel 4: the caller of BaseProcessor.process
-        _warn_deprecated(
-            "reference_candidates/reference_elements_candidates/"
-            "reference_union_candidates=",
-            "reference_context=ReferenceContext(...)",
-            stacklevel=4,
-        )
-        if context is None:
-            context = ReferenceContext(**legacy)
-    return context if context is not None else NO_REFERENCE_CONTEXT
 
 
 class BaseProcessor(ABC):
@@ -326,7 +294,9 @@ class BaseProcessor(ABC):
         )
         # Set by processors of brdr <= 0.18 when calling themselves; ignored.
         kwargs.pop("_processing_area_applied", None)
-        kwargs["reference_context"] = _reference_context_from_kwargs(kwargs)
+        kwargs["reference_context"] = (
+            kwargs.pop("reference_context", None) or NO_REFERENCE_CONTEXT
+        )
 
         def core(geometry: BaseGeometry) -> ProcessResult:
             return self._process_core(
