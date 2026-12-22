@@ -1090,3 +1090,12 @@ Identical results unless stated (A/B tested).
   `slow` (the large/multipart union test, the two logger subprocess tests); the
   three mocked actualize-GRB tests are no longer marked `network`. Test-only
   change.
+- Meaningful example/integration/loader tests ([#430](https://github.com/OnroerendErfgoed/brdr/issues/430)):
+  `test_examples.py`, `test_integration.py` and `test_loader.py` aligned thematic data
+  that did not overlap the mocked GRB parcels and asserted `True`, `is not None` or
+  dict lengths. The thematic data is now moved onto the mock
+  (`tests/testdata/overlap.py`) and the tests check valid, non-empty results,
+  one result per distance, Hausdorff distance to the thematic geometry, reference
+  counts/ids and the requested GRB collections. The ADP/GBG example no longer
+  loops twice over ADP. The files carry no `slow`/`network` marker and run in the
+  fast lane. Test-only change.

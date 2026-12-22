@@ -1,5 +1,8 @@
+import json
+
 import numpy as np
 import pytest
+from shapely.geometry import mapping, shape
 
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
@@ -9,47 +12,75 @@ from brdr.configs import ProcessorConfig
 from brdr.loader import DictLoader
 from brdr.loader import GeoJsonLoader
 from brdr.processor import AlignerGeometryProcessor
+from tests.testdata.overlap import (
+    GRB_MOCK_FEATURE_COUNT,
+    move_to_grb_mock,
+    overlapping_feature_collection,
+)
 from tests.testdata.responses import mercator_responses
 
-# Whole-file marks (moved out of conftest.py by file name, #425; #430 rewrites this file).
-pytestmark = [pytest.mark.slow, pytest.mark.network]
+# Regression #430: these examples used thematic data that did not overlap the
+# mocked GRB parcels, so they aligned against nothing and asserted `True`. The
+# thematic data is now moved onto the mocked parcels (tests/testdata/overlap.py)
+# and the results are checked on their geometric properties.
+
+OE_URI = "https://id.erfgoed.net/aanduidingsobjecten/131635"
+OE_URL = (
+    "https://www.mercator.vlaanderen.be/raadpleegdienstenmercatorpubliek/wfs"
+    "?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ps:ps_aandobj"
+    "&SRSNAME=http://www.opengis.net/def/crs/EPSG/0/31370"
+    "&outputFormat=application/json&limit=10000"
+    f"&CQL_FILTER=uri+IN+('{OE_URI}')"
+)
 
 
+def _mock_oe_thematic(requests_mock):
+    """Serve the recorded OE aanduidingsobject, moved onto the mocked GRB parcels."""
+    response = overlapping_feature_collection(mercator_responses.response1)
+    requests_mock.add(requests_mock.GET, OE_URL, json=response, status=200)
+    return shape(response["features"][0]["geometry"])
+
+
+def _assert_aligned(result, thematic, rd):
+    assert result.is_valid and not result.is_empty
+    # The processor may overshoot rd by ~10% (0.804 at rd 0.8, 1.99 at rd 1.8 here).
+    assert result.hausdorff_distance(thematic) <= rd * 1.25 + 1e-6
+
+
+def _grb_requests(requests_mock):
+    return [
+        c.request.url
+        for c in requests_mock.calls
+        if "geo.api.vlaanderen.be" in c.request.url
+    ]
+
+
+@pytest.mark.usefixtures("callback_grb_response")
 class TestExamples:
 
-    @pytest.mark.usefixtures("callback_grb_response")
     def test_example_131635(self, requests_mock):
-        requests_mock.add(
-            requests_mock.GET,
-            "https://www.mercator.vlaanderen.be/raadpleegdienstenmercatorpubliek/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ps:ps_aandobj&SRSNAME=http://www.opengis.net/def/crs/EPSG/0/31370&outputFormat=application/json&limit=10000&CQL_FILTER=uri+IN+('https://id.erfgoed.net/aanduidingsobjecten/131635')",
-            json=mercator_responses.response1,
-            status=200,
-        )
-        # EXAMPLE
+        expected = _mock_oe_thematic(requests_mock)
         aligner = Aligner(crs="EPSG:31370")
-        loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
-        )
+        loader = OnroerendErfgoedLoader([OE_URI], crs="EPSG:31370")
         aligner.load_thematic_data(loader)
         loader = GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
         aligner.load_reference_data(loader)
         rel_dist = 2
-        aligner.process(relevant_distances=[rel_dist])
-        assert True
+        process_result = aligner.process(relevant_distances=[rel_dist])
 
-    @pytest.mark.usefixtures("callback_grb_response")
+        assert len(aligner.thematic_data.features) == 1
+        assert len(aligner.reference_data.features) == GRB_MOCK_FEATURE_COUNT
+        (results,) = process_result.results.values()
+        assert list(results) == [rel_dist]
+        result = results[rel_dist]["result"]
+        _assert_aligned(result, expected, rel_dist)
+        # the thematic geometry lies over the parcels, so aligning must change it
+        assert not result.equals(expected)
+
     def test_example_combined_borders_adp_gbg(self, requests_mock):
-        requests_mock.add(
-            requests_mock.GET,
-            "https://www.mercator.vlaanderen.be/raadpleegdienstenmercatorpubliek/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ps:ps_aandobj&SRSNAME=http://www.opengis.net/def/crs/EPSG/0/31370&outputFormat=application/json&limit=10000&CQL_FILTER=uri+IN+('https://id.erfgoed.net/aanduidingsobjecten/131635')",
-            json=mercator_responses.response1,
-            status=200,
-        )
+        expected = _mock_oe_thematic(requests_mock)
         aligner = Aligner(crs="EPSG:31370")
-        loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
-        )
-        aligner.load_thematic_data(loader)
+        aligner.load_thematic_data(OnroerendErfgoedLoader([OE_URI], crs="EPSG:31370"))
         adp_loader = GRBActualLoader(
             grb_type=GRBType.ADP, partition=1000, aligner=aligner
         )
@@ -58,22 +89,34 @@ class TestExamples:
         )
 
         adp_data = adp_loader.load_data()
-        gbg_loader.load_data()
-        dict_ref = {}
-        for id, f in adp_data.features.items():
-            dict_ref[id] = f.geometry
-        for id, f in adp_data.features.items():
-            dict_ref[id] = f.geometry
+        gbg_data = gbg_loader.load_data()
+        # The mock serves the same body for every GRB collection, so check the
+        # requests to prove both layers were asked for.
+        urls = _grb_requests(requests_mock)
+        assert any("/collections/ADP/items" in u for u in urls)
+        assert any("/collections/GBG/items" in u for u in urls)
 
-        # make a polygonized version of the reference data with non-overlapping polygons
+        dict_ref = {}
+        for ref_id, f in adp_data.features.items():
+            dict_ref[ref_id] = f.geometry
+        for ref_id, f in gbg_data.features.items():
+            dict_ref[ref_id] = f.geometry
+        assert set(dict_ref) == set(adp_data.features) | set(gbg_data.features)
+        assert len(dict_ref) >= GRB_MOCK_FEATURE_COUNT
+
         aligner.load_reference_data(DictLoader(dict_ref))
 
         rel_dist = 2
         process_result = aligner.process(relevant_distances=[rel_dist])
-        for process_results in process_result.results.values():
-            aligner.compare_to_reference(process_results[rel_dist]["result"])
+        (results,) = process_result.results.values()
+        result = results[rel_dist]["result"]
+        _assert_aligned(result, expected, rel_dist)
+        observation = aligner.compare_to_reference(result)
+        assert observation["area"] == pytest.approx(result.area, abs=0.01)
+        # the aligned geometry is covered by the reference parcels
+        assert observation["reference_features"]
+        assert set(observation["reference_features"]) <= set(dict_ref)
 
-    @pytest.mark.usefixtures("callback_grb_response")
     def test_example_multipolygon(self):
 
         testdata = {
@@ -183,6 +226,13 @@ class TestExamples:
             ],
         }
 
+        # the recorded geometry lies elsewhere: move it onto the mocked parcels
+        testdata["features"][0]["geometry"] = json.loads(
+            json.dumps(
+                mapping(move_to_grb_mock(shape(testdata["features"][0]["geometry"])))
+            )
+        )
+
         aligner0 = Aligner(crs="EPSG:31370")
         # Load thematic data
         aligner0.load_thematic_data(
@@ -201,33 +251,28 @@ class TestExamples:
         aligner.load_reference_data(
             GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
         )
+        assert len(aligner.reference_data.features) == GRB_MOCK_FEATURE_COUNT
 
         aligner_result = aligner.predict()
 
-        assert len(aligner_result.results) > 0
+        assert list(aligner_result.results) == ["600"]
+        thematic = dict_thematic["600"]
+        for rd, process_results in aligner_result.results["600"].items():
+            _assert_aligned(process_results["result"], thematic, rd)
         fc = aligner_result.to_geojson(aligner, include_metadata=False)
         assert fc["type"] == "FeatureCollection"
         assert len(fc["features"]) > 0
+        for feature in fc["features"]:
+            geom = shape(feature["geometry"])
+            assert geom.is_valid and not geom.is_empty
 
-    @pytest.mark.usefixtures("callback_grb_response")
     def test_example_wanted_changes(self, requests_mock):
-        requests_mock.add(
-            requests_mock.GET,
-            "https://www.mercator.vlaanderen.be/raadpleegdienstenmercatorpubliek/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ps:ps_aandobj&SRSNAME=http://www.opengis.net/def/crs/EPSG/0/31370&outputFormat=application/json&limit=10000&CQL_FILTER=uri+IN+('https://id.erfgoed.net/aanduidingsobjecten/131635')",
-            json=mercator_responses.response1,
-            status=200,
-        )
+        expected = _mock_oe_thematic(requests_mock)
         aligner = Aligner(crs="EPSG:31370")
-        loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
-        )
-        aligner.load_thematic_data(loader)
-
+        aligner.load_thematic_data(OnroerendErfgoedLoader([OE_URI], crs="EPSG:31370"))
         aligner.load_reference_data(
             GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
         )
-
-        # Example how to use the Aligner
 
         # Example how to use a series (for histogram)
         series = np.arange(0, 310, 10, dtype=int) / 100
@@ -235,29 +280,30 @@ class TestExamples:
         resulting_areas = aligner.get_difference_metrics_for_thematic_data(
             process_result.results, aligner.thematic_data
         )
-        assert isinstance(resulting_areas, dict)
 
-    @pytest.mark.usefixtures("callback_grb_response")
+        (diffs,) = resulting_areas.values()
+        assert len(diffs) == len(series)
+        # at rd 0 nothing is changed; with a larger rd the geometry does change
+        assert diffs[0.0] == 0
+        assert max(diffs.values()) > 0
+        (results,) = process_result.results.values()
+        for rd, process_results in results.items():
+            _assert_aligned(process_results["result"], expected, rd)
+
     def test_example_predictor(self, requests_mock):
-        requests_mock.add(
-            requests_mock.GET,
-            "https://www.mercator.vlaanderen.be/raadpleegdienstenmercatorpubliek/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ps:ps_aandobj&SRSNAME=http://www.opengis.net/def/crs/EPSG/0/31370&outputFormat=application/json&limit=10000&CQL_FILTER=uri+IN+('https://id.erfgoed.net/aanduidingsobjecten/131635')",
-            json=mercator_responses.response1,
-            status=200,
-        )
+        expected = _mock_oe_thematic(requests_mock)
         aligner = Aligner(crs="EPSG:31370")
-        loader = OnroerendErfgoedLoader(
-            ["https://id.erfgoed.net/aanduidingsobjecten/131635"], crs="EPSG:31370"
-        )
-        aligner.load_thematic_data(loader)
+        aligner.load_thematic_data(OnroerendErfgoedLoader([OE_URI], crs="EPSG:31370"))
         aligner.load_reference_data(
             GRBActualLoader(aligner=aligner, grb_type=GRBType.GBG, partition=1000)
         )
         series = np.arange(0, 300, 10, dtype=int) / 100
         # predict which relevant distances are interesting to propose as resulting
         # geometry
-
         prediction_result = aligner.predict(series)
-        for key in prediction_result.results.keys():
-            assert key in prediction_result.results.keys()
-            continue
+
+        (predictions,) = prediction_result.results.values()
+        assert predictions
+        assert set(predictions) <= set(series)
+        for rd, process_results in predictions.items():
+            _assert_aligned(process_results["result"], expected, rd)
