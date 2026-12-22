@@ -99,6 +99,8 @@ Marker meaning:
 - `INVALID_EMPTY_RETURNED`:
   - processor intermediate output was unusable (e.g. invalid/empty/type mismatch path);
     `brdr` returned empty geometry.
+- `OD_EXCLUDED_OUTSIDE_REFERENCE`:
+  - `od_strategy=EXCLUDE` (Network processor): (a part of) the geometry lies outside the reference polygons and was dropped; the result is empty when nothing is left.
 - `CHANGED_AMOUNT_GEOMETRIES`:
   - the resulting (multi)geometry has a different number of parts than the original.
 - `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`:

@@ -780,6 +780,12 @@ Identical results unless stated (A/B tested).
   changing feature was reported as unchanged (`NOT_CHANGED` in brdrQ). The
   feature now has no prediction and rd=0 is not flagged stable
   ([#374](https://github.com/OnroerendErfgoed/brdr/issues/374)).
+- New remark `ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE`: with
+  `od_strategy=EXCLUDE`, the Network processor now reports in `brdr_remark`
+  when a point, line or part of it outside the reference polygons is dropped.
+  The result stays as before (empty when nothing is left), but a point that is
+  excluded entirely no longer carries the misleading
+  `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
 
 ### Fixes
 
@@ -1141,6 +1147,13 @@ Identical results unless stated (A/B tested).
   `tests/test_docs_algorithm_pages_prediction_evaluation.py` checks that the
   named functions still exist. The pages are linked from the algorithms index
   when that is added.
+- Anchor processor matches vertices ([#441](https://github.com/OnroerendErfgoed/brdr/issues/441)):
+  the Processor Guide, the parameter cookbook, the utility-network use case and
+  the `AnchorGeometryProcessor` docstring now say that anchors are matched to
+  reference *vertices* (intended, no behaviour change) and when to prefer
+  `NetworkGeometryProcessor` (vertex-poor centrelines). `tests/test_anchor_vertex_matching.py`
+  pins the difference on a line 2-4 m off a centreline with vertices only at
+  the junctions.
 - Claude Code plugin ([#409](https://github.com/OnroerendErfgoed/brdr/issues/409)):
   this repository is now a Claude Code plugin marketplace
   (`.claude-plugin/marketplace.json`) with the plugin `plugins/brdr/` (skills

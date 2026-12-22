@@ -234,6 +234,9 @@ class NetworkGeometryProcessor(BaseProcessor):
 
         geometry_to_process = input_geometry
         geometry_od_as_is = GeometryCollection()
+        # Remarks about the open domain, added to the result remarks (#442).
+        od_remarks = []
+        all_excluded = False
 
         if has_polygonal_od:
             if self.config.od_strategy == OpenDomainStrategy.EXCLUDE:
@@ -241,6 +244,15 @@ class NetworkGeometryProcessor(BaseProcessor):
                 geometry_to_process = (
                     clipped if clipped is not None else GeometryCollection()
                 )
+                if self._has_excluded_part(
+                    input_geometry, polygonal_reference_union, correction_distance
+                ):
+                    # The result is empty (or smaller): tell why (#442).
+                    od_remarks.append(ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE)
+                    self.logger.feedback_warning(
+                        ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE
+                    )
+                    all_excluded = geometry_to_process.is_empty
             elif self.config.od_strategy == OpenDomainStrategy.AS_IS:
                 clipped = safe_intersection(input_geometry, polygonal_reference_union)
                 geometry_to_process = (
@@ -349,10 +361,18 @@ class NetworkGeometryProcessor(BaseProcessor):
             mitre_limit,
             correction_distance,
         )
-        if network_remarks:
+        if network_remarks or od_remarks:
             properties = result.setdefault("properties", {})
             result_remarks = list(properties.get(REMARK_FIELD_NAME) or [])
-            for remark in network_remarks:
+            if all_excluded:
+                # Nothing was left to align: the exclusion is the reason of the
+                # empty result, not an invalid processing result.
+                result_remarks = [
+                    r
+                    for r in result_remarks
+                    if r != ProcessRemark.INVALID_EMPTY_RETURNED
+                ]
+            for remark in od_remarks + network_remarks:
                 if remark not in result_remarks:
                     result_remarks.append(remark)
             properties[REMARK_FIELD_NAME] = result_remarks
@@ -362,6 +382,26 @@ class NetworkGeometryProcessor(BaseProcessor):
             )
             perf_collector.add("processor.network.total", time.perf_counter() - t_total)
         return result
+
+    @staticmethod
+    def _has_excluded_part(
+        geometry: BaseGeometry,
+        polygonal_reference_union: BaseGeometry,
+        correction_distance: float,
+    ) -> bool:
+        """
+        Whether (a part of) `geometry` lies outside the polygonal reference, so
+        that `OpenDomainStrategy.EXCLUDE` drops it. Slivers of at most
+        `correction_distance` (a vertex on the border) are not a part.
+        """
+        outside = safe_difference(geometry, polygonal_reference_union)
+        if outside is None or outside.is_empty:
+            return False
+        if outside.geom_type in ("LineString", "MultiLineString"):
+            return outside.length > correction_distance
+        if outside.geom_type in ("Polygon", "MultiPolygon"):
+            return outside.area > correction_distance**2
+        return True
 
     def _process_by_network(
         self,
