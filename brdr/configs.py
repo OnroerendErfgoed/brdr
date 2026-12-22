@@ -46,9 +46,10 @@ class ProcessorConfig:
     snap_max_segment_length : int, default 2
         The maximum segment length allowed during the snapping process. When alignment is done by 'SnapGeometryProcessor', the input geometry (line, linear ring,...) will be split up by default in parts of max X meter
     angle_threshold_degrees : float, default 120.0
-        Angle threshold used by `SnapStrategy.PREFER_ENDS_AND_ANGLES`.
-        Vertices with an interior angle smaller than or equal to this threshold
-        are considered angle-priority vertices.
+        Angle threshold used by `SnapStrategy.PREFER_ENDS_AND_ANGLES` and by
+        the AnchorGeometryProcessor for its sharp-angle anchors. Vertices with
+        an interior angle smaller than or equal to this threshold are
+        considered angle-priority vertices (or sharp-angle anchors).
     max_anchor_distance : float, default 100.0
         Maximum spacing (meters) for periodic anchor points on long, mostly
         straight thematic lines in AnchorGeometryProcessor.

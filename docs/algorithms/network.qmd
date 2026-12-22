@@ -35,7 +35,7 @@ hold points, lines and polygons (polygon rings count as lines,
 | `relevant_distance` (call argument) | | Reference lines within this distance of the geometry go into the graph; also the tolerance for finding the start and end node, and the scale of the connectors (2 · rd and 5 · rd) |
 | `buffer_multiplication_factor` | 1.01 | The search area is `factor * relevant_distance` around the geometry |
 | `snap_strategy` | `PREFER_VERTICES` | Which graph node the start and end of a line (and a point) are snapped to |
-| `angle_threshold_degrees` | 120 | Used by `PREFER_ENDS_AND_ANGLES` when choosing nodes |
+| `angle_threshold_degrees` | 120 | Used by `PREFER_ENDS_AND_ANGLES` when choosing nodes (the Anchor processor also uses it for its sharp-angle anchors) |
 | `network_max_paths` | 50 | Number of candidate paths that are compared (`None`: depth-first search of brdr 0.19) |
 | `network_corridor_factor` | 2.0 | Only nodes within `factor * rd` (at least 2 m) of the line take part in the path search (`None`: whole graph) |
 | `network_path_scoring` | `"distance"` | How candidates are compared with the line (see "Scoring") |

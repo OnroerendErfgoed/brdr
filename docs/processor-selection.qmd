@@ -310,15 +310,19 @@ thematic line:
    matching follows `snap_strategy`.
 3. Between consecutive anchors the best path is searched over the reference
    network (also somewhat beyond the relevant distance), within a corridor
-   around the thematic line.
+   around the straight segment between the two anchors (not around the
+   thematic line itself).
 4. Anchors without a vertex within reach keep their original position and
    stay in the route.
 
 Polygons are passed to `NetworkGeometryProcessor`.
 
 **Best for.** Long lines that must follow a reference network: walking and
-cycling routes, roads, waterways, pipelines. The anchors stop the route from
-taking a shortcut that Network would take on a long line.
+cycling routes, roads, waterways, pipelines, especially where the thematic
+line makes out-and-back trips (for example into a dead-end street). Network
+paths are simple (no node twice), so Network drops such a trip; Anchor keeps it,
+because every piece between two anchors is routed on its own and the route may
+pass a node again.
 
 **Anchors are reference vertices.** An anchor is matched to a vertex of the
 reference lines (an end, a corner or any other vertex), never to the nearest
@@ -332,7 +336,7 @@ unaligned. `NetworkGeometryProcessor` routes over the reference lines
 themselves and does not have this limit. Prefer Network for vertex-poor
 centrelines (streets, pipes or cables digitised from plans, simplified
 networks); prefer Anchor when the reference has a vertex at the places the
-route must pass and Network takes shortcuts on a long line.
+route must pass, or the line makes out-and-back trips that Network would drop.
 
 **Speed.** Similar to Network for lines; long lines with many anchors cost
 more, but each path search is local (corridor).
