@@ -768,10 +768,7 @@ Identical results unless stated (A/B tested).
   `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED` (before: only a log
   warning). Tests for an arc aligned to a MultiLineString (only the longest
   line is used, neighbours stay gap/overlap-free), an overshooting shared arc
-  and junction nodes far from the reference junction; the last two are
-  known failures, tracked in
-  [#420](https://github.com/OnroerendErfgoed/brdr/issues/420) and
-  [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)
+  and junction nodes far from the reference junction
   ([#204](https://github.com/OnroerendErfgoed/brdr/issues/204)).
 - `predict()` no longer presents a trivial stable stretch at the start of the
   series (a zero-streak that only spans the first step, e.g. 0.0-0.1) as a
