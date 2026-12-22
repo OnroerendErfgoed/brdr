@@ -1,0 +1,256 @@
+---
+title: "Snap processor"
+order: 3
+---
+
+## Purpose and when to use
+
+`SnapGeometryProcessor` (`ProcessorID.SNAP`, `2024:snap2024a`) aligns a
+geometry by **moving its vertices**: every vertex that lies within the relevant
+distance of the reference is pulled onto a reference vertex or onto a reference
+edge, and between two pulled vertices the result follows the reference border.
+It decides nothing per reference feature (unlike
+[Dieussaert](dieussaert.qmd)) and finds no route over a network (unlike
+Network and Anchor): it is a local, predictable "pull onto the reference".
+
+It accepts polygons, lines and points on polygon, line and point references.
+Use it for data that already lies close to the reference (digitising noise,
+a small shift) and when you want explicit rules for what a vertex snaps to
+(`snap_strategy`). The [Processor Guide](../processor-selection.qmd) compares
+it with the other processors.
+
+## Inputs and parameters that matter
+
+| Parameter (`ProcessorConfig`) | Default | Role |
+|---|---|---|
+| `relevant_distance` (call argument) | | The snap tolerance: a vertex moves only when a target lies within this distance |
+| `snap_strategy` | `PREFER_VERTICES` | What a vertex snaps to (table below) |
+| `snap_max_segment_length` | 2 | Spacing of the extra vertices that are added around reference vertices before snapping (step 5) |
+| `angle_threshold_degrees` | 120 | `PREFER_ENDS_AND_ANGLES`: a reference vertex with an interior angle up to this value counts as a corner |
+| `od_strategy` | `SNAP_ALL_SIDE` | Open domain: the part of the input outside every reference polygon (step 4) |
+| `max_outer_buffer` | 50 | With `2 · rd`: width of the border band used to look up the reference candidates (step 3) |
+| `buffer_multiplication_factor` | 1.01 | The candidates are searched within `factor * relevant_distance` |
+| `area_limit` | `None` | Larger inputs raise a `ValueError` (`check_area_limit`) |
+
+`AlignerConfig`: `correction_distance` and `mitre_limit` are used by the
+post-processing. The `partial_snap*` parameters belong to Dieussaert, not to
+this processor.
+
+## Step by step
+
+For one thematic geometry and one relevant distance *rd*,
+`SnapGeometryProcessor._process_core` does the following:
+
+1. **Check the size** (`BaseProcessor.check_area_limit`).
+2. **Polygonal reference union** (`BaseProcessor.local_polygonal_reference_union`).
+   It uses the union the Aligner preselected for the largest distance, or
+   unions only the polygons near the input. When the reference has no polygons
+   there is no open domain to handle (`has_polygonal_od` is false).
+3. **Reference candidates.** `BaseProcessor._calculate_inner_outer` cuts the
+   input into a core and a border band. Only the band is used here, to query
+   the spatial index for the reference features within
+   `rd · buffer_multiplication_factor` of it. The snapping itself works on the
+   whole input geometry. The candidates are always queried for this *rd*, not
+   taken from the preselection: the result depends on the set of snap
+   targets, so it may not depend on the other distances of the same run.
+4. **Open domain.** With a polygonal reference and an `od_strategy` other than
+   `EXCLUDE`, `BaseProcessor._create_virtual_reference` builds a *virtual
+   reference polygon*: the input buffered by `factor · rd + correction_distance`
+   minus the reference union, i.e. the open domain around the input.
+   - `AS_IS`: the part of the input inside the virtual reference is kept as it
+     is and united with the snapped geometry.
+   - every other value (the default `SNAP_ALL_SIDE`, `SNAP_INNER_SIDE`, the
+     `SNAP_*` strategies): the virtual reference is added to the snap targets,
+     so the border of the open domain attracts vertices like a real reference.
+   - `EXCLUDE`: no virtual reference; `_postprocess_preresult` finally clips
+     input and result to the polygonal reference union.
+5. **Snap** (`snap_geometry_to_reference`, tolerance *rd*, the targets as one
+   `GeometryCollection`). Depending on the geometry type:
+   - points: `_snap_point_to_reference`;
+   - lines: `_refine_multiline_near_reference_vertices`, then
+     `_snap_line_to_reference`, then `longest_linestring_from_multilinestring`
+     (removes overshoots);
+   - polygons: `_refine_multipolygon_near_reference_vertices`, then
+     `_snap_polygon_to_reference`, which snaps the **exterior ring** of every
+     part and finally cleans with `buffer_neg_pos` (0.01 m).
+
+   *Refining* adds vertices to the input line: for every reference vertex
+   within *rd* of it, the projection of that vertex on the line and one point
+   `snap_max_segment_length / 2` before and after it (`_refine_line_near_reference_vertices`).
+   The original vertices are kept. It does not densify the whole line.
+6. **Unite** the snapped parts (`safe_unary_union`): the pre-result.
+7. **Post-process** (`_postprocess_preresult`, see
+   [Post-processing](postprocessing.qmd)) with empty relevant intersection and
+   difference: `result_relevant_intersection` and `result_relevant_diff` of a
+   snap result are empty.
+
+### What one vertex does
+
+For every vertex (`_get_snapped_coordinates` calls `_get_snapped_point` per
+vertex) two candidates are looked up: the nearest point on the reference
+borders (polygon rings and lines, `_get_ref_objects`) and the nearest reference
+vertex. `_snapped_point_by_snapstrategy` then decides:
+
+| `snap_strategy` | The vertex moves to ... | otherwise |
+|---|---|---|
+| `NO_PREFERENCE` | the nearer of the two candidates, when within *rd* | stays |
+| `ONLY_VERTICES` | the nearest reference vertex, when within *rd* | stays |
+| `PREFER_VERTICES` (default) | the nearest reference vertex when within *rd*, **even if an edge point is nearer** | the nearest edge point when within *rd*, else stays |
+| `PREFER_ENDS_AND_ANGLES` | among the reference vertices within *rd*: first an end vertex of a reference line, then a corner vertex (interior angle ≤ `angle_threshold_degrees`), then any other, the nearest first in each class | as `PREFER_VERTICES` |
+
+### What happens between two vertices
+
+`_get_snapped_coordinates` walks along the (refined) ring or line; per segment
+there are three cases:
+
+- **both ends snapped:** `_get_sublinestring_coordinates` takes the reference
+  border nearest to the segment and inserts the vertices of the part of it
+  between the two snapped points, so the result follows the reference. Only the
+  vertices whose mean distance to the two segment ends is at most *rd* are
+  inserted. When the part is more than 1.5 times the segment, the other way
+  around a closed border is tried, and above 3 times the segment the two
+  snapped points are connected directly (`_get_line_substring`);
+- **neither end snapped:** the segment is kept;
+- **one end snapped:** the point where the segment enters the tolerance zone of
+  the reference is snapped as well, and the border is followed from there.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    P["BaseProcessor.process()"] --> C["_process_core()<br/>check_area_limit()"]
+    C --> U["local_polygonal_reference_union()"]
+    U --> IO["_calculate_inner_outer()"]
+    IO --> Q["spatial index query<br/>buffer_pos(outer, rd * factor)"]
+    Q --> OD{"polygonal reference<br/>and od_strategy?"}
+    OD -- "EXCLUDE or none" --> T["snap targets = candidates"]
+    OD -- AS_IS --> K["_create_virtual_reference()<br/>input inside it is kept as is"]
+    OD -- "other" --> V["_create_virtual_reference()<br/>added to the targets"]
+    K --> T
+    V --> T
+    T --> S["snap_geometry_to_reference()"]
+    S --> UN["safe_unary_union()"]
+    UN --> POST["_postprocess_preresult()"]
+    POST --> RES["ProcessResult"]
+```
+
+Inside `snap_geometry_to_reference` (here for a polygon):
+
+```{mermaid}
+flowchart TD
+    R["_refine_multipolygon_near_reference_vertices()"] --> W["_snap_polygon_to_reference()<br/>exterior ring"]
+    W --> G["_get_snapped_coordinates()"]
+    G --> PT["_get_snapped_point()<br/>_snapped_point_by_snapstrategy()"]
+    PT --> SEG{"segment ends"}
+    SEG -- "both snapped" --> SUB["_get_sublinestring_coordinates()<br/>follow the reference"]
+    SEG -- "none snapped" --> KEEP["keep segment"]
+    SEG -- "one snapped" --> MID["snap the entry point of the<br/>tolerance zone, then follow"]
+    SUB --> POLY["Polygon + make_valid()"]
+    KEEP --> POLY
+    MID --> POLY
+    POLY --> BNP["buffer_neg_pos(0.01 m)"]
+```
+
+## Worked example
+
+The scene of the [pipeline page](pipeline.qmd): references A and B (20 × 20 m),
+a thematic polygon about 0.5 m off to the south-west of A, 0.8 m into B and
+1.2 m into the open domain north of the parcels. `SnapGeometryProcessor` with
+the default `ProcessorConfig`, *rd* = 1 m.
+
+![The steps for rd = 1 m: (1) input, reference vertices (squares), tolerance
+band around the reference borders (grey) and the virtual reference of the open
+domain (orange dashes); (2) the vertices after refining; (3) the snapped
+pre-result, the arrows show the corners that move; (4) post-processed result,
+red is added, pink is removed.](_figures/snap_steps.png)
+
+1. The references A and B are found; the polygonal union is A ∪ B and the open
+   domain around the input becomes the virtual reference.
+2. *Refining* adds vertices around the reference vertices within 1 m of the
+   border: the polygon goes from 4 to 14 vertices.
+3. The south-west corner (0.5; 0.4) is 0.64 m from the reference vertex (0; 0):
+   `PREFER_VERTICES` moves it there. The south-east corner (20.8; 0.4) goes to
+   the reference vertex (20; 0), 0.89 m away. The north corners (0.5; 21.2) and
+   (20.8; 21.2) have no target within 1 m (the border of the open domain is
+   1.2 m away), so they stay. Where two neighbouring vertices are snapped, the
+   reference vertices between them are inserted: the pre-result has 8 vertices.
+4. The post-processing finds nothing wider than 1 m to undo; the result has an
+   area of 424.61 m² (input 20.3 × 20.8 m).
+
+### Strategies, and the same scene with Dieussaert
+
+![The result for rd = 1 m with three `snap_strategy` values and with the
+Dieussaert processor.](_figures/snap_strategies.png)
+
+| rd (m) | Snap (default) | Dieussaert |
+|---|---|---|
+| 0.3 | 422.24 m² | 422.24 m² |
+| 0.5 | 435.86 m² | 440.36 m² |
+| 1.0 | 424.61 m² | 424.36 m² |
+| 2.0 | 400.00 m² (parcel A) | 400.00 m² (parcel A) |
+
+At rd = 1 m `ONLY_VERTICES` gives 415.31 m² and `NO_PREFERENCE` 432.01 m²;
+`PREFER_ENDS_AND_ANGLES` gives the same as `PREFER_VERTICES` here, as the
+reference has no line ends or sharp corners that compete with a nearer vertex.
+The numbers of Snap and Dieussaert are close where the input is simple, but
+they do not follow from the same rule: Dieussaert decides per reference polygon
+from the width of what overlaps, Snap per vertex from a distance. At 0.5 m
+Dieussaert keeps the 0.8 m strip in B; Snap keeps it too, with the
+bottom edge and its corners moved onto the reference borders.
+
+### Points and lines
+
+A point snaps like a vertex: the point (0.5; 0.5) next to the reference line
+(0; 0)-(20; 0) stays for *rd* = 0.4 m and goes to the reference **vertex**
+(0; 0) for *rd* = 1 m, although the nearest point on the line (0.5; 0) is
+closer: `PREFER_VERTICES` takes a vertex within reach before an edge.
+
+## Edge cases and remarks
+
+- **Interior rings are not snapped.** `_snap_polygon_to_reference` builds the
+  new polygon from the exterior ring only. A hole that is wider than *rd* is
+  restored from the input by the post-processing (a change wider than *rd* is
+  undone), so it stays where it was, also when a reference hole lies 0.3 m
+  away (Dieussaert moves it onto the reference hole); a hole narrower than
+  *rd* is filled.
+- **Open domain only for polygon references.** Without polygons in the
+  reference there is no virtual reference, whatever the `od_strategy` is.
+- **Multi geometries** are snapped part by part (`to_multi`).
+- **Lines** are merged into one line by `longest_linestring_from_multilinestring`;
+  the result can contain repeated vertices (the post-processing only removes
+  them for polygons).
+- **Remarks.** `RESULT_UNCHANGED`, `INPUT_CIRCLE` and `INVALID_EMPTY_RETURNED`
+  come from the post-processing; Snap has no remark of its own.
+- **No distance groups.** Snap does not implement `plan_distance_groups`, so
+  every distance of `predict` or `evaluate` is a separate call.
+- `uses_reference_elements` is `False`: the Aligner does not preselect the
+  line and point elements of the reference for Snap.
+
+## Limitations
+
+- Local: neighbouring vertices can snap to different reference borders, which
+  gives spikes or self-intersections; `make_valid` and the post-processing
+  repair them, but the shape can still be odd.
+- Only vertices within *rd* of a target move, so a thematic border that runs
+  between two reference borders farther than *rd* from both stays as drawn.
+- The result depends on which reference vertices exist: a reference with few
+  vertices gives few snap targets.
+- Interior rings are not aligned (see above).
+
+## Where in the code
+
+| Step | Code |
+|---|---|
+| Processor | `SnapGeometryProcessor._process_core`, `uses_reference_elements`, `preselect_reference_union` (`brdr/processor/snap.py`) |
+| Size check, union, candidates, virtual reference | `check_area_limit`, `local_polygonal_reference_union`, `_calculate_inner_outer`, `_create_virtual_reference` (`brdr/processor/base.py`) |
+| Snap entry and geometry types | `snap_geometry_to_reference`, `_snap_point_to_reference`, `_snap_line_to_reference`, `_snap_polygon_to_reference` (`brdr/geometry_utils.py`) |
+| Refining | `_refine_multiline_near_reference_vertices`, `_refine_multipolygon_near_reference_vertices`, `_refine_line_near_reference_vertices` |
+| One vertex | `_get_snapped_point`, `_snapped_point_by_snapstrategy`, `_get_reference_vertex_priority_sets`, `_get_ref_objects` |
+| Between vertices | `_get_snapped_coordinates`, `_get_sublinestring_coordinates`, `_get_line_substring` |
+| Cleaning | `BaseProcessor._postprocess_preresult` (`base.py`) |
+
+Tests: `tests/test_snap.py`, `tests/test_clean_snap_strategy.py`.
+
+Reproduce the figures and numbers:
+`python docs/algorithms/_figures/make_snap_aligner_postprocessing_figures.py snap`
+(needs `matplotlib`).

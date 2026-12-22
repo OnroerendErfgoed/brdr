@@ -23,6 +23,8 @@ library: keep public API changes backwards compatible or deprecate them.
 - `brdr/geometry_utils.py`, `brdr/graph_utils.py`, `brdr/topo_utils.py`: geometry and graph helpers
 - `brdr/predictor.py`, `brdr/evaluator.py`, `brdr/utils/metrics.py`: prediction / stability detection
 - `brdr/ops.py`, `brdr/cli/`, `brdr/mcp_server/`: shared operations behind the CLI and MCP server
+- `.claude/skills/`: the skills (source of truth); `plugins/brdr/` is the installable
+  Claude Code plugin, its `skills/` a copy made by `python tools/sync_claude_skills.py`
 - `tests/`: pytest suite; `docs/`: Quarto + quartodoc site; `examples/`: runnable examples
 
 ## Branches and pull requests
@@ -40,6 +42,8 @@ library: keep public API changes backwards compatible or deprecate them.
 1. Merge the release PR (`release/x.y.z` -> `main`); `version` in
    `pyproject.toml` and `brdr/__init__.py` is `x.y.z`, and the
    `# x.y.z (unreleased)` heading in `CHANGES.md` loses its `(unreleased)`.
+   The plugin `version` in `plugins/brdr/.claude-plugin/plugin.json` and in
+   `.claude-plugin/marketplace.json` is bumped too (`tests/test_claude_plugin.py`).
 2. Upload the package to PyPI.
 3. Create a GitHub release with tag `x.y.z` on `main`.
 

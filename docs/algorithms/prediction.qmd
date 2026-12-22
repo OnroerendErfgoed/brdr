@@ -1,3 +1,7 @@
+---
+order: 8
+---
+
 # Prediction: how stable stretches are found
 
 Background page: what `Aligner.predict(...)` does, step by step. For *how to
