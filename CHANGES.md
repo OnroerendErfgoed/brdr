@@ -686,30 +686,6 @@ Identical results unless stated (A/B tested).
 
 # 0.20.0 (unreleased)
 
-**Upgrade notes from 0.19.0** (changes that alter the results or exceptions
-of an unchanged script; details under *Behaviour changes* and *Fixes*):
-
-- **Breaking:** the APIs deprecated for 0.20.0 are removed ([#476](https://github.com/OnroerendErfgoed/brdr/issues/476)).
-- **Breaking:** `Aligner.process` no longer swallows `BrdrConfigError` in the
-  `AlignerGeometryProcessor`; only a non-polygon reference (new
-  `BrdrReferenceTypeError`) falls back to the Network processor ([#467](https://github.com/OnroerendErfgoed/brdr/issues/467)).
-- Results change for the default processor: the Dieussaert input border keeps
-  its distance to reference borders ([#292](https://github.com/OnroerendErfgoed/brdr/issues/292)), `fill_and_remove_gaps` removes
-  all narrow parts ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)), Snap also snaps holes and uses
-  `correction_distance` ([#468](https://github.com/OnroerendErfgoed/brdr/issues/468)).
-- `predict()` no longer returns a trivial rd=0 stretch ([#374](https://github.com/OnroerendErfgoed/brdr/issues/374)); brdrQ:
-  `NOT_CHANGED` becomes "no prediction".
-- `result_time` carries a UTC offset ([#396](https://github.com/OnroerendErfgoed/brdr/issues/396)); NaN/NaT are written as
-  `null` ([#114](https://github.com/OnroerendErfgoed/brdr/issues/114)).
-- Line results are no longer empty when no path exists, and there are new
-  `ProcessRemark` members ([#404](https://github.com/OnroerendErfgoed/brdr/issues/404), [#419](https://github.com/OnroerendErfgoed/brdr/issues/419), [#442](https://github.com/OnroerendErfgoed/brdr/issues/442)); code that enumerates
-  the remarks sees new values.
-- `BeCadastralParcelLoader` raises `ReferenceServiceUnavailableError` (a
-  `ConnectionError`) instead of `requests` errors ([#372](https://github.com/OnroerendErfgoed/brdr/issues/372)).
-- **Known issue:** `predict()` can return duplicate predictions for different
-  relevant distances that give the same geometry
-  ([#485](https://github.com/OnroerendErfgoed/brdr/issues/485)).
-
 ### Behaviour changes
 
 - Loading geometries with Z and/or M values logs one warning per load (not
@@ -938,6 +914,18 @@ of an unchanged script; details under *Behaviour changes* and *Fixes*):
   removed, so the same island survived or not depending on the order of the
   parts. A geometry whose parts are all narrower is still kept as is
   ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)).
+
+- `fill_and_remove_gaps` no longer adds the holes of a removed narrow part back
+  as stray islands ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
+- The Topology arc cache compares the reference data by identity instead of
+  `id()`, so a reloaded reference can never return stale arcs
+  ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
+- `BeCadastralParcelLoader` and `check_be_cadastral_service` only report network
+  errors and unusable responses as "service unavailable"; a `ValueError` from
+  invalid input or from a bug now surfaces as itself
+  ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
 
 ### Performance
 
