@@ -164,6 +164,7 @@ class AlignerPredictor(BasePredictor):
             for rd in outliers:
                 if rd in dict_stability:
                     dict_stability[rd][STABILITY] = False
+            _drop_trivial_baseline_streak(rd_prediction, dict_stability)
             prediction_count = 0
             for rd in rd_prediction:
                 if rd not in relevant_distances:
@@ -192,6 +193,32 @@ class AlignerPredictor(BasePredictor):
                 if PREDICTION_SCORE in process_result["properties"]:
                     process_result["properties"][PREDICTION_COUNT] = prediction_count
         return AlignerResult(process_results)
+
+
+def _drop_trivial_baseline_streak(rd_prediction, dict_stability) -> None:
+    """
+    Remove a trivial stable stretch at the start of the series (#374).
+
+    A zero-streak that only spans the first step (e.g. 0.0-0.1) is no evidence
+    of a stable result when the geometry keeps changing afterwards and no other
+    stable stretch exists: presenting it as a unique prediction would report a
+    changing geometry as unchanged. The streak and its stability flag are
+    cleared in place.
+    """
+    if len(rd_prediction) < 3:
+        return
+    first, second = rd_prediction[0], rd_prediction[1]
+    streak = dict_stability[first][ZERO_STREAK]
+    if streak is None or streak[1] > second:
+        return
+    # The series must keep changing after the trivial streak: no other stable
+    # rd and no other stable stretch exist.
+    for rd in rd_prediction[1:]:
+        entry = dict_stability.get(rd)
+        if entry is not None and (entry[STABILITY] or entry[ZERO_STREAK] is not None):
+            return
+    dict_stability[first][ZERO_STREAK] = None
+    dict_stability[first][STABILITY] = False
 
 
 class ConservativeAlignerPredictor(AlignerPredictor):

@@ -773,6 +773,13 @@ Identical results unless stated (A/B tested).
   [#420](https://github.com/OnroerendErfgoed/brdr/issues/420) and
   [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)
   ([#204](https://github.com/OnroerendErfgoed/brdr/issues/204)).
+- `predict()` no longer presents a trivial stable stretch at the start of the
+  series (a zero-streak that only spans the first step, e.g. 0.0-0.1) as a
+  prediction when the geometry keeps changing afterwards and no other stable
+  stretch exists. Such an rd=0 result was marked `PREDICTION_UNIQUE`, so a
+  changing feature was reported as unchanged (`NOT_CHANGED` in brdrQ). The
+  feature now has no prediction and rd=0 is not flagged stable
+  ([#374](https://github.com/OnroerendErfgoed/brdr/issues/374)).
 
 ### Fixes
 
@@ -1105,3 +1112,12 @@ Identical results unless stated (A/B tested).
   backend is no longer compared with itself. `test_predictor_double_prediction`
   now asserts that duplicate predictions are filtered and is marked `xfail`
   because they currently are not (see the PR). Test-only change.
+- Meaningful example/integration/loader tests ([#430](https://github.com/OnroerendErfgoed/brdr/issues/430)):
+  `test_examples.py`, `test_integration.py` and `test_loader.py` aligned thematic data
+  that did not overlap the mocked GRB parcels and asserted `True`, `is not None` or
+  dict lengths. The thematic data is now moved onto the mock
+  (`tests/testdata/overlap.py`) and the tests check valid, non-empty results,
+  one result per distance, Hausdorff distance to the thematic geometry, reference
+  counts/ids and the requested GRB collections. The ADP/GBG example no longer
+  loops twice over ADP. The files carry no `slow`/`network` marker and run in the
+  fast lane. Test-only change.
