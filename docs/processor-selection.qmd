@@ -10,6 +10,9 @@ differ in *how* they decide where the new border goes.
 This guide explains what each processor does, when it is the better choice,
 how fast it is and what can go wrong.
 
+For what happens step by step inside the processors, with flow diagrams and
+worked examples, see [How the algorithms work](algorithms/index.qmd).
+
 ```python
 from brdr.aligner import Aligner
 from brdr.configs import ProcessorConfig
