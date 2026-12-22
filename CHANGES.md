@@ -786,6 +786,13 @@ Identical results unless stated (A/B tested).
   The result stays as before (empty when nothing is left), but a point that is
   excluded entirely no longer carries the misleading
   `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
+- **Anchor:** the processor reports two situations with a `ProcessRemark`
+  instead of staying silent ([#473](https://github.com/OnroerendErfgoed/brdr/issues/473)).
+  `ANCHOR_UNMATCHED_ORIGINAL_KEPT` (new): at least one anchor of a line had no
+  reference vertex within the relevant distance, so its original point stays in
+  the result. `NO_DIRECTED_PATH_ORIGINAL_RETURNED`: `DirectedAnchorGeometryProcessor`
+  found no directed path between two matched anchors and returned the line
+  unchanged. Routing and geometries are unchanged.
 
 ### Fixes
 

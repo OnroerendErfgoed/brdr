@@ -148,14 +148,18 @@ class ProcessRemark(str, Enum):
     NOT_EVALUATED_ORIGINAL_RETURNED : str
         Evaluation not possible; original returned.
     NO_DIRECTED_PATH_ORIGINAL_RETURNED : str
-        DirectedNetwork: no directed path through the network between the
-        start and end of a line; original line returned.
+        DirectedNetwork / DirectedAnchor: no directed path through the network
+        between the start and end of a line (DirectedAnchor: between two
+        matched anchors); original line returned.
     NO_NETWORK_PATH_ORIGINAL_RETURNED : str
         Network (undirected): no path through the network between the start
         and end of a line; original line returned.
     TOPOLOGY_ARC_ORIGINAL_RETURNED : str
         Topology: at least one arc of the feature had no usable aligned line
         (empty or not a line); the original arc is kept for it.
+    ANCHOR_UNMATCHED_ORIGINAL_KEPT : str
+        Anchor: at least one anchor of a line had no reference vertex within
+        the relevant distance; its original point stays in the result.
     OD_EXCLUDED_OUTSIDE_REFERENCE : str
         `OpenDomainStrategy.EXCLUDE`: (a part of) the geometry lies outside
         the reference polygons and is excluded. When nothing is left, the
@@ -178,6 +182,9 @@ class ProcessRemark(str, Enum):
     )
     TOPOLOGY_ARC_ORIGINAL_RETURNED = (
         "topology: an arc could not be aligned: original arc kept"
+    )
+    ANCHOR_UNMATCHED_ORIGINAL_KEPT = (
+        "anchor without a reference vertex in reach: original point kept"
     )
     OD_EXCLUDED_OUTSIDE_REFERENCE = (
         "open domain excluded: geometry outside the reference polygons is dropped"
