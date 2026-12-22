@@ -11,6 +11,16 @@ class BrdrConfigError(ValueError):
     """
 
 
+class BrdrReferenceTypeError(BrdrConfigError):
+    """The reference geometries are of a type the processor cannot use.
+
+    Raised by the Dieussaert processor for a non-polygon reference. Unlike
+    other :class:`BrdrConfigError` s, the default
+    :class:`brdr.processor.AlignerGeometryProcessor` handles it by falling
+    back to the Network processor.
+    """
+
+
 class BrdrServiceError(RuntimeError):
     """A remote service brdr depends on could not be reached or returned an
     unexpected response (network failure, HTTP error, invalid JSON).

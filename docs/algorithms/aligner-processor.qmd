@@ -53,9 +53,11 @@ explicitly (Snap, Anchor, ...) never reaches the dispatcher.
    3. `DieussaertGeometryProcessor.process` (so with its own
       `_validate_input`, post-processing and multipolygon handling, see
       [Dieussaert](dieussaert.qmd)).
-   4. When that raises a `ValueError` (this includes its subclass
-      `BrdrConfigError`, raised for a reference that is no polygon), a debug
-      message is logged and step 3 follows.
+   4. When that raises a `BrdrReferenceTypeError` (a reference that is no
+      polygon), a debug message is logged and step 3 follows. For any other
+      `ValueError` the same happens and the result gets the remark
+      `DIEUSSAERT_FALLBACK_NETWORK`. Any other `BrdrConfigError` is not
+      caught: it propagates and `Aligner.process` stops.
 3. **Everything else** (line, point and the polygons of step 2.4):
    `NetworkGeometryProcessor.process` with the same arguments. Its errors
    propagate.
@@ -84,7 +86,7 @@ flowchart TD
     AL --> Z{"relevant_distance == 0?"}
     Z -- yes --> U["input returned<br/>RESULT_UNCHANGED"]
     Z -- no --> D["_delegate(DieussaertGeometryProcessor)<br/>process()"]
-    D -- "ValueError<br/>(incl. BrdrConfigError)" --> N["_delegate(NetworkGeometryProcessor)<br/>process()"]
+    D -- "BrdrReferenceTypeError<br/>or ValueError" --> N["_delegate(NetworkGeometryProcessor)<br/>process()"]
     D -- ok --> R["ProcessResult"]
     N --> R
 ```
@@ -125,8 +127,9 @@ processors that ran. Dashed: input; green: result; grey: reference.](_figures/al
    runs; the result follows the road exactly (length 33.31 m).
 3. **Polygon on a line reference** (three sides of the parcel as a line, no line
    along the south side): `DieussaertGeometryProcessor` raises a
-   `BrdrConfigError` ("can only be used when all reference geometries are
-   polygons"), the dispatcher catches that `ValueError` and Network runs. The
+   `BrdrReferenceTypeError` (a `BrdrConfigError`: "can only be used when all
+   reference geometries are polygons"), the dispatcher catches it and Network
+   runs, without a remark. The
    result follows the reference line on the west, north and east sides; the
    south side stays where the input was, because there is no reference line to
    follow (area 392.00 m², that is 20 × 19.6 m).
@@ -147,11 +150,11 @@ are planned for a non-polygon reference.
 
 ## Edge cases and remarks
 
-- The fallback catches **every** `ValueError` of the Dieussaert attempt, not
-  only the reference-type error: also an error from the inside of its
-  algorithm leads to a Network result, with only a debug message. That
-  message is not part of the result: when Network is the result of a
-  fallback, nothing in `brdr_remark` says so.
+- The fallback catches every `ValueError` of the Dieussaert attempt except a
+  `BrdrConfigError` that is no `BrdrReferenceTypeError`, which propagates. An
+  error from the inside of its algorithm leads to a Network result, with the
+  remark `DIEUSSAERT_FALLBACK_NETWORK` in `brdr_remark`. The fallback for a
+  non-polygon reference is by design and has no remark.
 - A `MultiPolygon` is passed whole; Dieussaert processes its parts one by one
   (`multi_as_single_modus`). A mix of polygon and line references near one
   polygon makes Dieussaert raise for the whole feature, so the whole feature
