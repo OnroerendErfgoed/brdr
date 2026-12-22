@@ -801,6 +801,13 @@ Identical results unless stated (A/B tested).
   polygon that falls back to Network after another `ValueError` of Dieussaert
   gets the new remark `ProcessRemark.DIEUSSAERT_FALLBACK_NETWORK`
   ([#467](https://github.com/OnroerendErfgoed/brdr/issues/467)).
+- **Anchor:** the processor reports two situations with a `ProcessRemark`
+  instead of staying silent ([#473](https://github.com/OnroerendErfgoed/brdr/issues/473)).
+  `ANCHOR_UNMATCHED_ORIGINAL_KEPT` (new): at least one anchor of a line had no
+  reference vertex within the relevant distance, so its original point stays in
+  the result. `NO_DIRECTED_PATH_ORIGINAL_RETURNED`: `DirectedAnchorGeometryProcessor`
+  found no directed path between two matched anchors and returned the line
+  unchanged. Routing and geometries are unchanged.
 
 ### Fixes
 
