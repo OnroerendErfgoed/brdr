@@ -54,10 +54,6 @@ def test_evaluate_marks_non_selected_thematic_ids_as_not_evaluated():
     assert eval_theme_2 == Evaluation.NOT_EVALUATED
 
 
-def test_reverse_metadata_observation_wrapper_returns_empty_for_invalid_payload():
-    assert reverse_metadata_observations_to_brdr_observation({}) == {}
-
-
 def test_snap_processor_od_polygon_reference_changes_result_by_strategy():
     thematic = {"theme_id": from_wkt("POLYGON ((0 0,0 2,10 2,10 0,0 0))")}
     reference = {

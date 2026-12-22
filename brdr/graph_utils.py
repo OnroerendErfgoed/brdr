@@ -8,7 +8,9 @@ from shapely import length as shapely_length
 from shapely import points as shapely_points
 from shapely import get_parts
 from shapely import crosses as shapely_crosses
+from shapely import distance as shapely_distance
 from shapely import dwithin as shapely_dwithin
+from shapely import line_locate_point as shapely_line_locate_point
 from shapely import shortest_line as shapely_shortest_line
 from shapely import get_point as shapely_get_point
 from shapely import multipoints as shapely_multipoints
@@ -25,7 +27,9 @@ from shapely.geometry import (
 )
 from shapely.ops import nearest_points, split
 
+from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.logger import get_logger
+from brdr.path_scoring import get_path_scorer
 from brdr.enums import SnapStrategy
 from brdr.graph_backend import (
     DEFAULT_BACKEND,
@@ -35,6 +39,7 @@ from brdr.graph_backend import (
     NoPath,
     NodeNotFound,
     all_simple_paths,
+    all_simple_paths_within_budget,
     backend_name,
     connected_components,
     has_path,
@@ -52,6 +57,7 @@ from brdr.graph_backend import (
 from brdr.geometry_utils import (
     _angle_between_vectors_degrees,
     _point_distance,
+    multilinestring_multipoint_from_reference_intersection,
     safe_unary_union,
     total_vertex_distance,
     to_multi,
@@ -240,19 +246,69 @@ def _apply_directed_connector_penalty(G, penalty_factor):
                 continue
 
 
+# Edges along the thematic line itself (the parts farther than the relevant
+# distance from the reference), as opposed to reference and connector edges.
+_THEME_EDGE_TAGS = frozenset({"theme_lines", "connection_pseudo_theme_vertex_removed"})
+
+
 def _strip_theme_edges_for_directed_routing(G):
     if not _is_directed_graph(G):
         return G
-    removable_tags = {"theme_lines", "connection_pseudo_theme_vertex_removed"}
     edges_to_remove = [
-        (u, v) for u, v, d in G.edges(data=True) if d.get("tag") in removable_tags
+        (u, v) for u, v, d in G.edges(data=True) if d.get("tag") in _THEME_EDGE_TAGS
     ]
     if edges_to_remove:
         G.remove_edges_from(edges_to_remove)
     return G
 
 
-def _is_angle_graph_node(graph, node_id, angle_threshold_degrees=150.0):
+def _orient_theme_edges_along_line(G, line, tolerance=0.01):
+    """
+    Keep the theme edges of a directed graph only to bridge gaps along ``line``.
+
+    A theme edge is added in both directions; this removes the direction that
+    goes back along ``line`` (the end node lies before the start node on
+    ``line``), so a directed route can bridge a gap in the reference network
+    along the thematic line, but never backwards. Edges whose nodes project
+    onto the same point of ``line`` keep both directions. Theme edges whose
+    midpoint lies within ``tolerance`` of a reference edge are removed: they
+    would let a route travel that reference line against its oneway
+    direction.
+    """
+    if not _is_directed_graph(G):
+        return G
+    edges = []
+    reference_geoms = []
+    for u, v, d in G.edges(data=True):
+        tag = d.get("tag")
+        if tag in _THEME_EDGE_TAGS:
+            edges.append((u, v))
+        elif tag == "ref_lines":
+            reference_geoms.append(d.get("geometry") or LineString([u, v]))
+    if not edges:
+        return G
+    starts = np.asarray([u for u, _ in edges], dtype=float)
+    ends = np.asarray([v for _, v in edges], dtype=float)
+    start_positions = shapely_line_locate_point(line, shapely_points(starts))
+    end_positions = shapely_line_locate_point(line, shapely_points(ends))
+    remove = end_positions < start_positions
+    if reference_geoms:
+        tree = STRtree(reference_geoms)
+        midpoint_idx, _ = tree.query(
+            shapely_points((starts + ends) / 2.0),
+            predicate="dwithin",
+            distance=tolerance,
+        )
+        remove[midpoint_idx] = True
+    to_remove = [edge for edge, r in zip(edges, remove) if r]
+    if to_remove:
+        G.remove_edges_from(to_remove)
+    return G
+
+
+def _is_angle_graph_node(
+    graph, node_id, angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES
+):
     if _is_directed_graph(graph):
         neighbors = list(
             set(graph.predecessors(node_id)).union(set(graph.successors(node_id)))
@@ -310,31 +366,6 @@ def get_end_coords(geom1, geom2=None):
     coords2 = get_coordinates(geom2)
     set2 = set(map(tuple, coords2))
     return end_coords.intersection(set2)
-
-
-def multilinestring_multipoint_from_reference_intersection(reference_intersection):
-    if isinstance(reference_intersection, (LineString, MultiLineString)):
-        return to_multi(reference_intersection), MultiPoint()
-    if isinstance(reference_intersection, (Point, MultiPoint)):
-        return MultiLineString(), to_multi(reference_intersection)
-    if isinstance(reference_intersection, GeometryCollection):
-        points = []
-        lines = []
-        for geom in reference_intersection.geoms:
-            if isinstance(geom, (Point, MultiPoint)):
-                points.append(geom)
-            elif isinstance(geom, (LineString, MultiLineString)):
-                lines.append(geom)
-            elif isinstance(geom, (Polygon, MultiPolygon)):
-                lines.append(geom.boundary)
-            else:
-                TypeError("Geometrytype not valid at this stage")
-        return to_multi(safe_unary_union(lines)), to_multi(safe_unary_union(points))
-
-    if isinstance(reference_intersection, (Polygon, MultiPolygon)):
-        return to_multi(reference_intersection.boundary), MultiPoint()
-
-    raise TypeError("Reference could not be interpreted")
 
 
 def get_thematic_points(input_geometry, reference_intersection):
@@ -1041,7 +1072,7 @@ def _select_network_node_by_snap_strategy(
     graph,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=None,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     endnode_tag="is_reference_line_end",
     node_list=None,
     node_points_tree=None,
@@ -1119,7 +1150,7 @@ def _candidate_rank_for_snap_strategy(
     graph,
     node,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     endnode_tag="is_reference_line_end",
 ):
     dist = float(Point(node).distance(point))
@@ -1153,7 +1184,23 @@ def build_custom_network(
     allow_connector_edges_when_directed=True,
     directed_connector_penalty_factor=10.0,
     backend=DEFAULT_BACKEND,
+    keep_theme_edges_when_directed=False,
 ):
+    """
+    The routing graph of a thematic line over the reference near it.
+
+    The graph holds the reference lines within ``relevant_distance`` of
+    ``input_geometry``, the parts of ``input_geometry`` farther than that
+    from the reference (``theme_multiline``, the "theme edges") and the
+    connector edges between them.
+
+    In ``directed`` mode the reference edges follow their oneway direction
+    and the theme edges are removed, so a route only uses the reference
+    network. With ``keep_theme_edges_when_directed`` the theme edges stay,
+    in the direction of ``input_geometry`` only (see
+    `_orient_theme_edges_along_line`): a route can then cross the gaps in the
+    reference network along the line, as in undirected mode.
+    """
     G = new_graph(directed=directed, backend=backend)
     ref_direction_index = None
     if directed:
@@ -1236,7 +1283,10 @@ def build_custom_network(
         )
     remove_pseudonodes(G, tag="pseudo_theme_vertex", target_degrees=[1, 2])
     if directed:
-        G = _strip_theme_edges_for_directed_routing(G)
+        if keep_theme_edges_when_directed:
+            G = _orient_theme_edges_along_line(G, input_geometry, snap_dist)
+        else:
+            G = _strip_theme_edges_for_directed_routing(G)
     G = reconstruct_graph_for_intersections(G)
     _apply_directed_connector_penalty(
         G, directed_connector_penalty_factor if directed else 1.0
@@ -1270,7 +1320,7 @@ def find_best_circle_path(graph, geom_to_process, max_total_combis=1000):
                     # does not cover more than 50% of the original geometry.
                     return geom_to_process
 
-            return geom.exterior if hasattr(poly, "exterior") else None
+            return geom.exterior if hasattr(geom, "exterior") else None
         if isinstance(geom, (MultiPolygon, GeometryCollection)):
             polygons = [g for g in geom.geoms if isinstance(g, Polygon)]
             if not polygons:
@@ -1420,13 +1470,18 @@ def find_best_path_in_network(
     cutoff=1000,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=None,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
     corridor_distance=None,
     max_paths=None,
+    weight="length",
+    max_spur_searches=None,
+    max_dfs_steps=None,
+    path_scoring=None,
 ):
     """
     The path through ``graph`` between the network nodes at the start and the
-    end of ``geom_to_process`` that is closest to it (total vertex distance).
+    end of ``geom_to_process`` that is closest to it, as judged by the path
+    scorer (``path_scoring``; by default the total vertex distance).
 
     By default the simple paths are tried in depth-first order, at most
     ``cutoff`` + 1 of them. On a large meshed network that number is
@@ -1435,8 +1490,30 @@ def find_best_path_in_network(
     * ``corridor_distance``: only use the nodes within this distance of
       ``geom_to_process`` (start and end node always included);
     * ``max_paths``: try the paths from shortest to longest and stop after
-      this many (instead of ``cutoff``-limited depth-first search).
+      this many (instead of ``cutoff``-limited depth-first search);
+    * ``weight``: what "shortest" means for ``max_paths``: ``"length"`` (the
+      edge length) or ``"closeness"`` (the edge length times the distance of
+      the edge to ``geom_to_process``, see `_closeness_weight`), so the
+      paths that follow the line closely are tried first;
+    * ``max_spur_searches``: with ``max_paths``, do not search the next path
+      when that would bring the number of shortest-path searches above this
+      budget (Yen's algorithm needs one per node of the previous path, so on
+      a long line only the first few paths are affordable). The first path
+      is always tried.
+    * ``max_dfs_steps``: with ``max_paths``, first try to list all simple
+      paths depth-first, within this many steps; when that succeeds and
+      there are at most ``max_paths`` of them, they are all compared (in
+      shortest-first order, so ties go as with the shortest-first search) and
+      Yen's algorithm is skipped. Yen would have yielded the same paths, but
+      needs a shortest-path search per node of each path to prove there is no
+      other one, which dominates on long lines with few alternative routes.
+      ``max_spur_searches`` does not apply to these paths: all are compared.
+    * ``path_scoring``: how the candidate paths are compared with
+      ``geom_to_process``: the name of a strategy of `brdr.path_scoring` (or a
+      scorer function ``scorer(candidate, original)``, lower is better).
+      None is ``"distance"``: the total vertex distance, as in brdr 0.19.
     """
+    scorer = get_path_scorer(path_scoring)
     search_state = _prepare_network_path_search(
         geom_to_process,
         graph,
@@ -1460,12 +1537,25 @@ def find_best_path_in_network(
         )
         keep = {node for node, ok in zip(nodes, within) if ok}
         keep.update((start_node, end_node))
-        graph = graph.subgraph(keep)
+        if len(keep) < len(nodes):
+            # A subgraph view slows every edge lookup of the search down:
+            # only use one when the corridor removes nodes.
+            graph = graph.subgraph(keep)
 
+    budgeted = False
     if max_paths is not None:
-        paths = shortest_simple_paths(
-            graph, source=start_node, target=end_node, weight="length"
-        )
+        if weight == "closeness":
+            weight = _closeness_weight(graph, geom_to_process)
+        paths = None
+        if max_dfs_steps is not None:
+            paths = _all_paths_shortest_first(
+                graph, start_node, end_node, weight, max_paths, max_dfs_steps
+            )
+        if paths is None:
+            paths = shortest_simple_paths(
+                graph, source=start_node, target=end_node, weight=weight
+            )
+            budgeted = max_spur_searches is not None
         limit = max_paths
     else:
         paths = all_simple_paths(
@@ -1475,6 +1565,7 @@ def find_best_path_in_network(
 
     min_dist = inf
     best_line = None
+    spur_searches = 0
     try:
         for i, path in enumerate(paths):
             if i >= limit:
@@ -1487,19 +1578,99 @@ def find_best_path_in_network(
                 continue
             try:
                 line = LineString(path)
-                dist = total_vertex_distance(line, geom_to_process)
+                dist = scorer(line, geom_to_process)
                 if dist < min_dist:
                     min_dist = dist
                     best_line = line
                     if dist == 0.0:
                         return best_line
             except (ValueError, TypeError):
-                continue
+                pass
+            if max_paths is not None:
+                if i + 1 >= max_paths:
+                    # Do not search a path that will not be tried.
+                    break
+                if budgeted:
+                    # Yen's algorithm finds the next path with one shortest-path
+                    # search per node of this one: stop before the budget is
+                    # spent.
+                    spur_searches += len(path)
+                    if spur_searches > max_spur_searches:
+                        break
     except (NoPath, NodeNotFound):
         # Shortest-first search: no path at all between start and end
         if max_paths is None:
             raise
     return best_line
+
+
+def _all_paths_shortest_first(graph, source, target, weight, max_paths, max_steps):
+    """
+    All simple paths from ``source`` to ``target``, ordered by their weight
+    (``weight`` as for `shortest_simple_paths`; equal weights keep the
+    depth-first order), or None when there are more than ``max_paths`` of
+    them or the depth-first search needs more than ``max_steps`` steps.
+    """
+    try:
+        paths = all_simple_paths_within_budget(
+            graph, source, target, max_paths, max_steps
+        )
+    except NodeNotFound:
+        return None
+    if paths is None:
+        return None
+    if callable(weight):
+        weight_of = weight
+    else:
+
+        def weight_of(_u, _v, data):
+            return data.get(weight, 1)
+
+    def path_weight(path):
+        return sum(
+            weight_of(u, v, graph.get_edge_data(u, v)) for u, v in zip(path, path[1:])
+        )
+
+    return sorted(paths, key=path_weight)
+
+
+# Added to the distance of an edge in `_closeness_weight`, so that among edges
+# on the line itself (distance 0) the shorter route still wins.
+_CLOSENESS_BASE_DISTANCE = 0.01
+
+
+def _closeness_weight(graph, geom):
+    """
+    Edge weight function for a path search that should follow ``geom``:
+    ``length * (d + _CLOSENESS_BASE_DISTANCE)``, with ``d`` the mean distance
+    of the edge to ``geom`` (Simpson's rule on the end points and the
+    midpoint), so the weight of a path approximates the area between the
+    path and ``geom``. ``length`` is the edge attribute, which includes the
+    connector penalty of directed graphs.
+    """
+    edges = list(graph.edges(data="length"))
+    if not edges:
+        return "length"
+    starts = np.asarray([u for u, _, _ in edges], dtype=float)
+    ends = np.asarray([v for _, v, _ in edges], dtype=float)
+    dist_start = shapely_distance(shapely_points(starts), geom)
+    dist_end = shapely_distance(shapely_points(ends), geom)
+    dist_mid = shapely_distance(shapely_points((starts + ends) / 2.0), geom)
+    mean_dist = (dist_start + 4.0 * dist_mid + dist_end) / 6.0
+    costs = {}
+    for (u, v, length), d in zip(edges, mean_dist):
+        if length is None:
+            length = float(np.hypot(v[0] - u[0], v[1] - u[1]))
+        costs[(u, v)] = float(length) * (float(d) + _CLOSENESS_BASE_DISTANCE)
+    directed = graph.is_directed()
+
+    def weight(u, v, _data):
+        cost = costs.get((u, v))
+        if cost is None and not directed:
+            cost = costs.get((v, u))
+        return cost
+
+    return weight
 
 
 def _prepare_network_path_search(

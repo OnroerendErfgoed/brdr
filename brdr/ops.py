@@ -89,6 +89,9 @@ class ReferenceSourceInfo:
     description: str
     example: str
     requires_network: bool = False
+    # Set when the source's web service is known to be unreliable; shown by
+    # CLI `brdr sources` and MCP `list_reference_sources`.
+    availability_warning: Optional[str] = None
 
 
 # Registry of reference-source prefixes. Kept as a tuple (not a dict) so the
@@ -136,6 +139,12 @@ REFERENCE_SOURCES: Tuple[ReferenceSourceInfo, ...] = (
         ),
         example="be-cadastral",
         requires_network=True,
+        availability_warning=(
+            "The FOD Financiën service behind this source moved in 2026 and "
+            "has been intermittently unavailable since (brdr issue #372). "
+            "When it cannot be reached, loading fails with a "
+            "ReferenceServiceUnavailableError naming the endpoint."
+        ),
     ),
     ReferenceSourceInfo(
         prefix="nl-brk:",
@@ -873,18 +882,11 @@ def run_grb_actualisation(
 
 
 def summarize_grb_actualisation(featurecollections: Dict[str, Any]) -> Dict[str, Any]:
-    """Builds a small JSON-friendly summary of a `run_grb_actualisation` result:
-    feature count and a count per `Evaluation` label (parallel to
-    `AlignmentRun.summarize`, which counts `ProcessRemark` values instead --
-    this operation's output carries `EVALUATION_FIELD_NAME` properties, not
-    `REMARK_FIELD_NAME` ones)."""
+    """Builds a small JSON-friendly summary of a `run_grb_actualisation`
+    result: see `brdr.be.grb.grb.summarize_grb_actualisation` (row count and
+    count per `Evaluation` label, plus counts per input feature: total, not
+    affected by a GRB change, affected but unchanged, evaluated)."""
+    # Imported lazily: see the `grb:` branch in resolve_reference_loader.
+    from brdr.be.grb.grb import summarize_grb_actualisation as _summarize
 
-    features = featurecollections.get("result", {}).get("features", [])
-    evaluations: Dict[str, int] = {}
-    for feature in features:
-        label = feature.get("properties", {}).get(EVALUATION_FIELD_NAME)
-        if label is None:
-            continue
-        key = _label(label)
-        evaluations[key] = evaluations.get(key, 0) + 1
-    return {"feature_count": len(features), "evaluations": evaluations}
+    return _summarize(featurecollections)

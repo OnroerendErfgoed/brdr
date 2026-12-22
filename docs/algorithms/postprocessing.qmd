@@ -1,0 +1,273 @@
+---
+title: "Post-processing (common to all processors)"
+order: 10
+---
+
+## Purpose and when to read this
+
+Every processor builds a *pre-result*, the raw aligned geometry, in its own way.
+`BaseProcessor._postprocess_preresult` then turns it into the result you get.
+It is the same code for all processors that call it: Dieussaert, Network,
+DirectedNetwork, Anchor, DirectedAnchor and Snap (the default
+`AlignerGeometryProcessor` and `TopologyProcessor` delegate to processors that
+do; see the [pipeline page](pipeline.qmd)). It guarantees four things:
+
+1. the result has the **same geometry type** as the input, or is empty;
+2. it is **clean**: no slivers, no tiny holes, no small stray parts;
+3. a change of the border that is **wider than the relevant distance is
+   undone**, a narrower one is kept (this is what *relevant distance* means);
+4. it is **valid**, and the difference fields (`result_diff`,
+   `result_diff_plus`, `result_diff_min`) are filled.
+
+Read this page to understand why a result is *less* changed than the pre-result
+of a processor, what a `ProcessRemark` means, and which limits (`area_limit`,
+validity) apply to every processor. The Dieussaert page describes the same
+cleaning for polygons from the viewpoint of that processor.
+
+## Inputs and parameters that matter
+
+| Input | Source | Role |
+|---|---|---|
+| `geom_preresult` | the processor | the raw aligned geometry |
+| `geom_thematic` | the input | what the result is compared with |
+| `relevant_distance` | call argument | *h* = `relevant_distance` / 2 is the buffer that tells wide from narrow |
+| `correction_distance` (0.01) | `AlignerConfig` | technical tolerance (m): smoothing, equality, denoising of the difference fields |
+| `mitre_limit` (10) | `AlignerConfig` | mitre limit of all buffers |
+| `threshold_circle_ratio` (0.98) | `ProcessorConfig` | a polygon whose shape index is above it is a circle |
+| `od_strategy` | `ProcessorConfig` | with `EXCLUDE`, input and pre-result are clipped to the polygonal reference union first |
+| `reference_union` | the processor | the (local) reference union, used for that clipping |
+| `relevant_intersection`, `relevant_diff` | the processor | passed through to the result. Only Dieussaert fills them; Network, Anchor and Snap pass empty geometries |
+| `area_limit` | `ProcessorConfig` | not used here but by every processor *before* it (see below) |
+
+## Step by step
+
+`BaseProcessor._postprocess_preresult` has two paths. First what both share:
+
+1. **Normalise.** `_ring_as_line` turns a `LinearRing` (a closed line, e.g. a
+   closed topology arc) into a `LineString`, so it takes the line path (#402).
+   The input is made valid with `ensure_valid`.
+2. **Empty or wrong type.** A pre-result that is `None`, empty, or has another
+   geometry type than the input (`to_multi(...).geom_type` differs) is replaced
+   by an empty `GeometryCollection` and the remark `INVALID_EMPTY_RETURNED` is
+   set (and logged as a warning).
+
+Then the path depends on the type of the (possibly replaced) pre-result.
+
+### Line, point and empty results
+
+A pre-result of type `Point`, `MultiPoint`, `LineString`, `MultiLineString` or
+`GeometryCollection` (so also the empty one of step 2) is **not cleaned**: no
+circle check, no equality check, no smoothing. Only (with `od_strategy`
+`EXCLUDE` and a polygonal reference union) input and pre-result are clipped to
+that union, and then:
+
+- `result_diff_plus` = pre-result minus `buffer_pos(input, correction_distance)`,
+- `result_diff_min` = input minus `buffer_pos(pre-result, correction_distance)`,
+- `result_diff` = the union of both.
+
+A line that is aligned to the same course therefore has **no**
+`RESULT_UNCHANGED` remark; the differences are empty instead.
+
+### Polygon results
+
+Let *h* = *rd* / 2.
+
+3. **`EXCLUDE`:** input and pre-result are clipped to the polygonal reference
+   union (`safe_intersection`).
+4. **Circle.** When `get_shape_index` (4π · area / perimeter²) of the input is above
+   `threshold_circle_ratio`, the input is returned with `INPUT_CIRCLE`.
+5. **Unchanged.** When `geometric_equality` holds for the pre-result and the
+   input (the negative buffer of their symmetric difference by
+   `correction_distance` is empty), the input is returned with `RESULT_UNCHANGED`.
+   Both early returns hand back the **input** object itself and carry no
+   relevant intersection or difference (`derive_process_result` of Dieussaert
+   relies on this: `_postprocess_returns_input` mirrors these two checks).
+6. **Smooth** (`_smooth_geom`): grow by `correction_distance`, shrink by twice that,
+   grow again. This removes spikes and slivers thinner than
+   `2 · correction_distance` and closes cracks of that width.
+7. **Undo the wide changes.** `added` = what the pre-result adds to the input,
+   `removed` = what it drops from it. Of each, the parts that survive
+   `buffer_neg_pos(., h)` (those wider than *rd*) are reverted: wide additions
+   are cut off again, wide removals are filled again. What remains are the
+   changes narrower than *rd*, in a strip along the border for instance.
+8. **Clean.** Smooth again; `fill_and_remove_gaps(., h)` fills every hole and
+   drops every extra part whose width is below *rd* (an interior ring or exterior
+   that vanishes under `buffer_neg(., h)`); smooth once more; remove repeated
+   points and `ensure_valid`. When nothing is left: `INVALID_EMPTY_RETURNED`
+   and an empty result.
+9. **Difference fields.** `result_diff` (symmetric difference), `result_diff_plus`
+   (result minus input) and `result_diff_min` (input minus result) are
+   denoised (`_denoise_geom`: shrink then grow by `correction_distance`), so a
+   difference thinner than the tolerance disappears.
+
+`union_process_result` (`brdr/utils/common.py`) finally unites every geometry
+of the `ProcessResult`, makes sure it is valid and fills missing fields with
+empty values.
+
+### After the processor: the Aligner
+
+The processor is not the last step. `Aligner.process` runs
+`ensure_valid_output` on every geometry in the result (a real, uncached
+validity check, `make_valid` when needed), `descriptor.describe` adds
+observations and metadata, and `AlignerResult.get_results` adds
+`CHANGED_AMOUNT_GEOMETRIES` when the result has another number of parts than
+the input.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    PRE["geom_preresult"] --> N["_ring_as_line()<br/>ensure_valid(input)"]
+    N --> E{"empty or other<br/>geometry type?"}
+    E -- yes --> EMPTY["GeometryCollection()<br/>INVALID_EMPTY_RETURNED"]
+    E -- no --> T
+    EMPTY --> L
+    T{"point / line /<br/>collection?"}
+    T -- yes --> L["line path:<br/>safe_difference() with buffer_pos(correction_distance)<br/>result_diff, _plus, _min"]
+    T -- no --> X{"od_strategy EXCLUDE?"}
+    X -- yes --> CL["safe_intersection() with<br/>the polygonal reference union"]
+    X -- no --> CI
+    CL --> CI{"get_shape_index()<br/>> threshold_circle_ratio?"}
+    CI -- yes --> C1["input returned<br/>INPUT_CIRCLE"]
+    CI -- no --> EQ{"geometric_equality()?"}
+    EQ -- yes --> C2["input returned<br/>RESULT_UNCHANGED"]
+    EQ -- no --> S1["_smooth_geom()"]
+    S1 --> W["buffer_neg_pos(added/removed, rd/2)<br/>undo changes wider than rd"]
+    W --> S2["_smooth_geom()"]
+    S2 --> F["fill_and_remove_gaps(rd/2)"]
+    F --> S3["_smooth_geom()<br/>ensure_valid()"]
+    S3 --> D["_denoise_geom()<br/>result_diff, _plus, _min"]
+    L --> U["union_process_result()"]
+    C1 --> U
+    C2 --> U
+    D --> U
+    U --> OUT["ProcessResult"]
+```
+
+## Worked example
+
+`_postprocess_preresult` (called directly, as in the other pages) on a 20 × 20 m
+input and a made-up pre-result with five changes: a 1.5 m and a 4 m hole inside,
+a 1 m strip along the east side, and two islands outside (1.5 m and 5 m wide).
+The pre-result is 429.00 m².
+
+![The pre-result and what the steps do with it for rd = 2 m; the last panel is
+the result for rd = 0.5 m. Dotted: the input.](_figures/postprocessing_cleaning.png)
+
+For *rd* = 2 m (*h* = 1 m):
+
+1. **Undo the wide changes** (step 7). The 5 m island and the 4 m hole are wider
+   than *rd*: the island is cut off, the hole is filled. Left are the 1 m strip
+   (narrower than *rd*), the 1.5 m hole and the 1.5 m island: 420.00 m² in two
+   parts (417.75 m² and the island of 2.25 m²).
+2. **Clean** (step 8). Both 1.5 m features are narrower than *rd*: the hole is
+   filled, the island is dropped. The result is the input plus the 1 m strip:
+   **420.00 m²**.
+
+For *rd* = 0.5 m the strip (1 m), both holes and both islands are wider than
+*rd* and all are undone: the result is the input (**400.00 m²**), although the
+pre-result was the same.
+
+The rule at the boundary: with *rd* = 2 m an added strip of 1.98 m is kept
+(439.60 m²), one of 2.00 m or more is undone (400.00 m²).
+
+### Other cases
+
+| Pre-result and input | Result |
+|---|---|
+| empty pre-result for a polygon | empty `GeometryCollection`, `INVALID_EMPTY_RETURNED`, `result_diff_min` is the whole input (400 m² for the 20 × 20 m input) |
+| polygon pre-result for a line input | the same: type mismatch, empty result |
+| input a circle (radius 10 m), pre-result 1 m bigger | input returned, `INPUT_CIRCLE` |
+| pre-result 5 mm longer than the input | input returned, `RESULT_UNCHANGED` |
+| pre-result with a 1.5 cm wide spike | input returned, `RESULT_UNCHANGED` (the spike is below the tolerance) |
+| line input `(0 0.5, 10 0.7, 20 0.4)`, pre-result `(0 0, 10 0, 20 0)` | the pre-result as is; `result_diff_plus` is the new line, `result_diff_min` the old one, no remark |
+
+## `ProcessRemark`
+
+`properties["brdr_remark"]` (`REMARK_FIELD_NAME`) is a list of `ProcessRemark`
+members. Which code sets which:
+
+| Remark | Set by | Meaning |
+|---|---|---|
+| `RESULT_UNCHANGED` | `_postprocess_preresult` (step 5); `AlignerGeometryProcessor._process_core` for a polygon at distance 0; `_process_with_processing_area` for a feature outside the `processing_area` | the result is the input |
+| `INPUT_CIRCLE` | `_postprocess_preresult` (step 4) | circle-like polygon, input kept |
+| `INVALID_EMPTY_RETURNED` | `_postprocess_preresult` (steps 2 and 8); `_process_with_processing_area` when the clipped result is empty | the result is an empty geometry |
+| `CHANGED_AMOUNT_GEOMETRIES` | `AlignerResult.get_results` | the result has another number of parts than the input; not set by a processor |
+| `NO_NETWORK_PATH_ORIGINAL_RETURNED` | `NetworkGeometryProcessor` | no path through the network between start and end of a line: the line is returned |
+| `NO_DIRECTED_PATH_ORIGINAL_RETURNED` | `DirectedNetworkGeometryProcessor`; `AnchorGeometryProcessor` in directed mode (`_align_linestring_anchor_routing`) | the same for a directed network; for Anchor: no directed path between two matched anchors, the line is returned unchanged |
+| `ANCHOR_UNMATCHED_ORIGINAL_KEPT` | `AnchorGeometryProcessor` (`_align_linestring_anchor_routing`) | at least one anchor of a line had no reference vertex within *rd*: its original point stays in the result |
+| `TOPOLOGY_ARC_ORIGINAL_RETURNED` | `TopologyProcessor` (`brdr/topo_utils.py`) | an arc could not be aligned (no usable aligned line): the original arc is kept |
+| `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` | `TopologyProcessor` (`_resolve_crossing_arcs`, `_resolve_overlaps`; remark set in `_dissolve_topo`) | an arc was aligned, but is returned to its original geometry because it crossed another aligned arc or caused an invalid or overlapping feature |
+| `OD_EXCLUDED_OUTSIDE_REFERENCE` | `NetworkGeometryProcessor` (`_has_excluded_part`) | `od_strategy=EXCLUDE`: (a part of) a point or line lies outside the reference polygons and is dropped; when nothing is left the result is empty |
+| `DIEUSSAERT_FALLBACK_NETWORK` | `AlignerGeometryProcessor` | Dieussaert raised a `ValueError` (not a `BrdrConfigError`); the result is the Network result |
+| `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED` | `evaluate` | several candidates: the original is returned |
+| `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` | not evaluated: the original is returned |
+
+## Area limit
+
+`area_limit` (`ProcessorConfig`, `None` = no limit) protects against polygons
+that are too large to overlay or snap in a reasonable time. It is not part of
+the post-processing: `BaseProcessor.check_area_limit` is called at the very
+start of `_process_core` of Dieussaert, Network, Anchor, Snap and Topology and
+by the `AlignerGeometryProcessor` before it chooses a processor. It compares
+`input_geometry.area` with the limit, so a line or a point never exceeds it. A
+larger input raises a `ValueError`. `Aligner.process` catches that per feature
+and distance (`process_failed`): a warning is logged and the result for that
+distance is `None`; in `evaluate` such a feature gets
+`Evaluation.TO_CHECK_NO_PREDICTION`. The other features are processed.
+
+## Edge cases and remarks
+
+- **Slivers have two scales.** `correction_distance` (1 cm) removes numerical
+  slivers and noise (steps 5, 6, 9). *h* = *rd* / 2 decides what counts as a real
+  change (steps 7, 8). A result with a sliver of 1 cm or more that is narrower
+  than *rd* is therefore kept, a sliver wider than *rd* is undone.
+- **Everything is relative to the input.** Steps 7 and 8 compare with the input
+  geometry, so the post-processing can only undo what the processor changed;
+  it never adds a hole to an input without one.
+- **Validity.** The input and the result are made valid (`ensure_valid`) in
+  step 1 and 8, `union_process_result` unites every geometry with
+  `safe_unary_union` and checks it with `ensure_valid_output`, and the Aligner
+  runs `ensure_valid_output` once more on the final result. A processor does not have to
+  deliver a valid pre-result, but an invalid result is repaired with
+  `make_valid`, which can change the geometry type (e.g. to a collection).
+- **Early returns have no difference fields.** For `INPUT_CIRCLE` and
+  `RESULT_UNCHANGED` the `result_diff*` fields and the relevant geometries
+  are empty.
+- **Narrow parts are removed in any order.** `fill_and_remove_gaps` removes
+  every extra part (island) narrower than the cleaning width, whatever its
+  position in the multipolygon (before 0.20.0 the first part was never removed,
+  so the result depended on the part order, [#466]). The one exception: when
+  *every* part is narrower, none is removed, so the geometry is never emptied.
+
+## Limitations
+
+- In practice a result differs from the input by less than *rd* in width,
+  whatever the processor found. For a larger move, increase the relevant distance.
+- The checks assume projected coordinates in metres; the circle check
+  (`threshold_circle_ratio`) is a property of the input only.
+- For lines and points there is no cleaning at all: a processor has to deliver
+  a clean line.
+
+## Where in the code
+
+| Step | Code (`brdr/processor/base.py` unless noted) |
+|---|---|
+| The pipeline | `BaseProcessor._postprocess_preresult` and its inner functions `_smooth_geom`, `_denoise_geom` |
+| Normalise | `_ring_as_line`, `ensure_valid` (`brdr/geometry_utils.py`) |
+| Circle | `get_shape_index` (`brdr/geometry_utils.py`), `ProcessorConfig.threshold_circle_ratio` |
+| Unchanged | `_EqualityCache.equal`, `geometric_equality` (`brdr/geometry_utils.py`) |
+| Wide changes, holes | `buffer_neg_pos`, `fill_and_remove_gaps` (`brdr/geometry_utils.py`) |
+| Fields | `union_process_result` (`brdr/utils/common.py`), `ProcessResult` (`brdr/typings.py`) |
+| Derived results | `BaseProcessor._postprocess_returns_input`, `DieussaertGeometryProcessor.derive_process_result` |
+| Area limit | `BaseProcessor.check_area_limit`, `Aligner.process` (`process_failed`) |
+| After the processor | `ensure_valid_output` (`brdr/geometry_utils.py`), `AlignerResult.get_results` (`brdr/result.py`) |
+| Remarks | `ProcessRemark` (`brdr/enums.py`), `REMARK_FIELD_NAME` (`brdr/constants.py`) |
+| Callers | `DieussaertGeometryProcessor._process`, `NetworkGeometryProcessor._process_core`, `AnchorGeometryProcessor._process_core`, `SnapGeometryProcessor._process_core` |
+
+Tests: `tests/test_processor.py`, `tests/test_linearring_postprocess.py`,
+`tests/test_dieussaert_far_borders.py`.
+
+Reproduce the figure and numbers:
+`python docs/algorithms/_figures/make_snap_aligner_postprocessing_figures.py post`
+(needs `matplotlib`).

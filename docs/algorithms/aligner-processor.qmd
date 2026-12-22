@@ -1,0 +1,191 @@
+---
+title: "Aligner processor (the dispatcher)"
+order: 7
+---
+
+## Purpose and when to use
+
+`AlignerGeometryProcessor` (`ProcessorID.ALIGNER`, `2024:aligner2024a`) is the
+**default processor** of the `Aligner` (`Aligner(processor=None)`). It is not an
+algorithm of its own: for every geometry it picks one of the other processors
+and returns that processor's result. Its only logic is the choice, the fallback
+when the first choice fails, and the handling of relevant distance 0.
+
+Use it when the thematic layer mixes geometry types, when you do not want to
+choose, or when the same workflow meets polygon and line references. Choose a
+processor yourself when you want its behaviour for a geometry type it does not
+get by default (for example Network for a polygon on a polygon reference). The
+[Processor Guide](../processor-selection.qmd) helps to choose.
+
+## Inputs and parameters that matter
+
+The dispatcher has no parameters of its own. Its `ProcessorConfig` is handed
+to the processor that runs: `BaseProcessor._delegate` creates the
+`DieussaertGeometryProcessor` or `NetworkGeometryProcessor` with the **same
+config and feedback** and keeps the instance, so its caches survive between
+calls (it is created again when the config or feedback of the dispatcher was
+replaced). So `od_strategy` and the `threshold_*` parameters act through
+Dieussaert, `network_*` through Network, and every parameter of a processor
+that is not chosen is ignored. The config of a processor that is chosen
+explicitly (Snap, Anchor, ...) never reaches the dispatcher.
+
+| Input | Where | Effect |
+|---|---|---|
+| geometry type of the thematic feature | the input | decides the processor |
+| `relevant_distance` | call argument | 0 returns a polygon unchanged |
+| `area_limit` | `ProcessorConfig` | a larger polygon is not processed |
+| types of the reference geometries | reference layer | Dieussaert only accepts polygons and multipolygons |
+
+## Step by step
+
+`AlignerGeometryProcessor._process_core` (reached through
+`BaseProcessor.process`, which first runs `_validate_input` and applies a
+`processing_area`, see the [pipeline page](pipeline.qmd)):
+
+1. **`GeometryCollection`:** a `ValueError` (the Aligner logs it and the result
+   for that feature is `None`).
+2. **Polygon or multipolygon:**
+   1. `BaseProcessor.check_area_limit`: a `ValueError` when the area exceeds
+      `area_limit`. This happens *before* the `try` of step 2.4, so there is no
+      fallback to Network for a too large polygon.
+   2. Relevant distance 0: the input itself with the remark
+      `RESULT_UNCHANGED`, without calling any processor.
+   3. `DieussaertGeometryProcessor.process` (so with its own
+      `_validate_input`, post-processing and multipolygon handling, see
+      [Dieussaert](dieussaert.qmd)).
+   4. When that raises a `BrdrReferenceTypeError` (a reference that is no
+      polygon), a debug message is logged and step 3 follows. For any other
+      `ValueError` the same happens and the result gets the remark
+      `DIEUSSAERT_FALLBACK_NETWORK`. Any other `BrdrConfigError` is not
+      caught: it propagates and `Aligner.process` stops.
+3. **Everything else** (line, point and the polygons of step 2.4):
+   `NetworkGeometryProcessor.process` with the same arguments. Its errors
+   propagate.
+
+The remaining hooks of `BaseProcessor` are delegated so that the Aligner's
+optimisations also work for the default processor:
+
+| Hook | Behaviour in the dispatcher |
+|---|---|
+| `preselect_reference_union` | polygons: that of Dieussaert; others: `local_polygonal_reference_union` |
+| `uses_reference_elements` | `True` unless the geometry is a polygon or multipolygon (Dieussaert does not use the reference lines and points) |
+| `plan_distance_groups` | polygons: that of Dieussaert; others: `None` (every distance is its own call) |
+| `derive_process_result` | always that of Dieussaert; only called for the groups it planned |
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    P["BaseProcessor.process()"] --> V["_validate_input()"]
+    V --> C["AlignerGeometryProcessor._process_core()"]
+    C --> GC{"GeometryCollection?"}
+    GC -- yes --> E1["ValueError"]
+    GC -- no --> PG{"Polygon or<br/>MultiPolygon?"}
+    PG -- no --> N
+    PG -- yes --> AL["check_area_limit()"]
+    AL --> Z{"relevant_distance == 0?"}
+    Z -- yes --> U["input returned<br/>RESULT_UNCHANGED"]
+    Z -- no --> D["_delegate(DieussaertGeometryProcessor)<br/>process()"]
+    D -- "BrdrReferenceTypeError<br/>or ValueError" --> N["_delegate(NetworkGeometryProcessor)<br/>process()"]
+    D -- ok --> R["ProcessResult"]
+    N --> R
+```
+
+How the processors relate (arrows: "calls"):
+
+```{mermaid}
+flowchart LR
+    A["AlignerGeometryProcessor"] -->|"polygons"| D["DieussaertGeometryProcessor"]
+    A -->|"lines, points,<br/>fallback"| N["NetworkGeometryProcessor"]
+    DN["DirectedNetworkGeometryProcessor"] -. "subclass" .-> N
+    AN["AnchorGeometryProcessor"] -->|"polygons"| N
+    DA["DirectedAnchorGeometryProcessor"] -. "subclass" .-> AN
+    T["TopologyProcessor"] -->|"every arc"| N
+    S["SnapGeometryProcessor"]
+```
+
+| Processor | Geometry | Reference | Method | Calls |
+|---|---|---|---|---|
+| `DieussaertGeometryProcessor` | polygon | polygon | overlay: keep or drop reference polygons | |
+| `NetworkGeometryProcessor` | all | line or polygon borders | best path over the reference network | |
+| `AnchorGeometryProcessor` | line, point (polygon: Network) | line or polygon borders | routes between matched anchor points | `NetworkGeometryProcessor` for polygons |
+| `SnapGeometryProcessor` | all | all | moves vertices to reference vertices and edges | |
+| `TopologyProcessor` | the whole thematic layer | line or polygon borders | aligns shared arcs once | `NetworkGeometryProcessor` per arc |
+| `AlignerGeometryProcessor` | all | all | chooses | Dieussaert, Network |
+
+## Worked example
+
+Three inputs, each with the default processor, *rd* = 2 m. Which processor ran
+was recorded by wrapping the `process` method of the two processors.
+
+![The same dispatcher for three inputs: the title of every panel names the
+processors that ran. Dashed: input; green: result; grey: reference.](_figures/aligner_dispatch.png)
+
+1. **Polygon on polygon references** (the scene of the [pipeline page](pipeline.qmd)):
+   Dieussaert runs; the result is parcel A (400.00 m²).
+2. **Line on a line reference:** a wavy line within about 1.3 m of a road. Network
+   runs; the result follows the road exactly (length 33.31 m).
+3. **Polygon on a line reference** (three sides of the parcel as a line, no line
+   along the south side): `DieussaertGeometryProcessor` raises a
+   `BrdrReferenceTypeError` (a `BrdrConfigError`: "can only be used when all
+   reference geometries are polygons"), the dispatcher catches it and Network
+   runs, without a remark. The
+   result follows the reference line on the west, north and east sides; the
+   south side stays where the input was, because there is no reference line to
+   follow (area 392.00 m², that is 20 × 19.6 m).
+
+With several distances this works the same: `process([1, 2, 3])` on example 3
+gives the same results as three calls with one distance, as no distance groups
+are planned for a non-polygon reference.
+
+### Special cases of the dispatcher
+
+| Case | What happens |
+|---|---|
+| Polygon, *rd* = 0 | input returned, remark `RESULT_UNCHANGED` |
+| Line or point, *rd* = 0 | goes to Network like any other distance; in the test case the result is the input and there is **no** remark |
+| Polygon larger than `area_limit` | `ValueError` from `check_area_limit`, not caught: the Aligner logs a warning and the result is `None`; neither processor runs |
+| `GeometryCollection` | `ValueError`, result `None` |
+| Dieussaert alone (not through the dispatcher) with a line reference | the `BrdrConfigError` is not caught: `Aligner.process` stops the whole run |
+
+## Edge cases and remarks
+
+- The fallback catches every `ValueError` of the Dieussaert attempt except a
+  `BrdrConfigError` that is no `BrdrReferenceTypeError`, which propagates. An
+  error from the inside of its algorithm leads to a Network result, with the
+  remark `DIEUSSAERT_FALLBACK_NETWORK` in `brdr_remark`. The fallback for a
+  non-polygon reference is by design and has no remark.
+- A `MultiPolygon` is passed whole; Dieussaert processes its parts one by one
+  (`multi_as_single_modus`). A mix of polygon and line references near one
+  polygon makes Dieussaert raise for the whole feature, so the whole feature
+  goes to Network.
+- `processing_area` is applied once, by `BaseProcessor.process` of the
+  dispatcher; the delegated `process` call gets no `processing_area`.
+- Remarks come from whichever processor ran (see
+  [Post-processing](postprocessing.qmd)).
+
+## Limitations
+
+- The choice depends on the geometry type and the reference types only. The
+  dispatcher does not try several processors and compare results.
+- Small or narrow polygons on a polygon reference get the Dieussaert
+  behaviour (they can be dropped for a reference when they are narrower than
+  *rd*). Choose `NetworkGeometryProcessor` for them explicitly.
+- Which processor produced a result is not recorded in the result.
+
+## Where in the code
+
+| Step | Code |
+|---|---|
+| Dispatcher | `AlignerGeometryProcessor._process_core`, `preselect_reference_union`, `uses_reference_elements`, `plan_distance_groups`, `derive_process_result` (`brdr/processor/aligner_geometry.py`) |
+| Delegates | `BaseProcessor._delegate`, `BaseProcessor.process`, `BaseProcessor.check_area_limit` (`brdr/processor/base.py`) |
+| Reference-type error | `BrdrConfigError` (`brdr/errors.py`), raised in `DieussaertGeometryProcessor._process` |
+| Fallback processor | `NetworkGeometryProcessor` (`brdr/processor/network.py`) |
+| Default in the Aligner | `Aligner.__init__` (`brdr/aligner.py`) |
+| Other processors that delegate | `AnchorGeometryProcessor._process_core`, `TopologyProcessor` (`brdr/processor/anchor.py`, `topology.py`) |
+
+Tests: `tests/test_processor.py`, `tests/test_release_fixes.py` (area limit).
+
+Reproduce the figure and numbers:
+`python docs/algorithms/_figures/make_snap_aligner_postprocessing_figures.py dispatch`
+(needs `matplotlib`).

@@ -1,0 +1,21 @@
+{
+  "name": "brdr",
+  "owner": {
+    "name": "Onroerend Erfgoed",
+    "url": "https://github.com/OnroerendErfgoed"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for brdr, a Python library that aligns thematic geometries to reference borders."
+  },
+  "plugins": [
+    {
+      "name": "brdr",
+      "source": "./plugins/brdr",
+      "description": "Skills and MCP server so Claude Code aligns geometries to reference borders (GRB, cadastre, OSM) with brdr instead of writing ad-hoc shapely snapping code.",
+      "version": "0.20.0",
+      "homepage": "https://onroerenderfgoed.github.io/brdr/claude-code.html",
+      "license": "MIT",
+      "keywords": ["brdr", "gis", "alignment", "geometry", "grb", "cadastre", "mcp"]
+    }
+  ]
+}

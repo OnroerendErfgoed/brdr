@@ -1,10 +1,8 @@
 """Feature collections: building, converting and writing them (GeoJSON, GeoPackage, GeoDataFrame)."""
 
 import json
+import logging
 import os.path
-from datetime import datetime
-from datetime import date
-from decimal import Decimal
 
 import geopandas as gpd
 import numpy as np
@@ -32,14 +30,43 @@ from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
 from brdr.geometry_utils import from_crs
 from brdr.geometry_utils import get_shape_index
+from brdr.geometry_utils import _has_z_or_m
+from brdr.geometry_utils import _warns_zm_dropped
 from brdr.geometry_utils import normalize_geometry
 from brdr.logger import LOGGER
+from brdr.logger import report
 from brdr.typings import ProcessResult
 from brdr.utils.common import MissingIdError
+from brdr.utils.serialization import dump_json
+from brdr.utils.serialization import dumps_json
+from brdr.utils.serialization import json_default
+from brdr.utils.serialization import to_json_compatible
 
 log = get_logger(__name__)
 
 
+def _process_result_geometries(process_results, *args, **kwargs):
+    """The geometries of process results (``{id: {distance: result}}``)."""
+    for results_dict in (process_results or {}).values():
+        for process_result in (results_dict or {}).values():
+            for value in (process_result or {}).values():
+                if isinstance(value, BaseGeometry):
+                    yield value
+
+
+def _featurecollection_geometries(output_path, featurecollection, *args, **kwargs):
+    """The (readable) geometries of a GeoJSON-like FeatureCollection."""
+    for feature in (featurecollection or {}).get("features") or []:
+        geometry = feature.get("geometry")
+        if geometry is None:
+            continue
+        try:
+            yield shape(geometry)
+        except Exception:
+            continue  # reported by the export itself
+
+
+@_warns_zm_dropped("GeoJSON export", _process_result_geometries)
 def get_geojsons_from_process_results(
     process_results: dict[str | int, dict[float, ProcessResult]],
     crs: CRS,
@@ -124,7 +151,7 @@ _JSON_COLUMN_FIELDS = frozenset(
 
 
 def _json_column_value(value):
-    return json.dumps(value, ensure_ascii=False, default=geojson_serializor)
+    return dumps_json(value, ensure_ascii=False)
 
 
 def _flatten_dict(input_dict: dict, parent_key: str = "", sep: str = "__") -> dict:
@@ -148,6 +175,7 @@ def _empty_geometry_like(geometry: BaseGeometry) -> BaseGeometry:
         return GeometryCollection()
 
 
+@_warns_zm_dropped("GeoDataFrame export", _process_result_geometries)
 def get_geodataframe_from_process_results(
     process_results: dict[str | int, dict[float, ProcessResult]],
     crs: CRS,
@@ -194,11 +222,7 @@ def get_geodataframe_from_process_results(
                     elif isinstance(value, dict):
                         row.update(_flatten_dict(value, parent_key=key))
                     elif isinstance(value, list):
-                        row[key] = json.dumps(
-                            value,
-                            ensure_ascii=False,
-                            default=geojson_serializor,
-                        )
+                        row[key] = dumps_json(value, ensure_ascii=False)
                     else:
                         row[key] = value
             except ValueError as error:
@@ -320,6 +344,7 @@ def _geojson_geometry_from_shapely(geom: BaseGeometry):
     return geometry
 
 
+@_warns_zm_dropped("GeoPackage export", _featurecollection_geometries)
 def write_featurecollection_to_geopackage(
     output_path, featurecollection, layer_name="resulting_layer"
 ):
@@ -333,12 +358,12 @@ def write_featurecollection_to_geopackage(
         gdf = gpd.GeoDataFrame(geometry=gpd.GeoSeries([], crs=crs_name), crs=crs_name)
 
     if "geometry" in gdf.columns:
-        # Only invalid or 3D geometries need repair: find them in one
-        # vectorized pass instead of normalizing row by row.
+        # Only invalid geometries or those with Z/M values need repair: find
+        # them in one vectorized pass instead of normalizing row by row.
         geometries = np.asarray(gdf.geometry.values, dtype=object)
         present = ~shapely.is_missing(geometries)
         to_repair = np.flatnonzero(
-            present & (~shapely.is_valid(geometries) | shapely.has_z(geometries))
+            present & (~shapely.is_valid(geometries) | _has_z_or_m(geometries))
         )
         if len(to_repair):
             id_field = next(
@@ -379,7 +404,11 @@ def write_featurecollection_to_geopackage(
         sample = gdf[col].dropna().iloc[0] if not gdf[col].dropna().empty else None
         if isinstance(sample, (dict, list)):
             gdf[col] = gdf[col].apply(
-                lambda x: json.dumps(x, ensure_ascii=False) if x is not None else None
+                lambda x: (
+                    json.dumps(x, ensure_ascii=False, default=json_default)
+                    if x is not None
+                    else None
+                )
             )
 
     # Write to geopackage
@@ -397,13 +426,17 @@ def write_featurecollection_to_geopackage(
 
 
 def geojson_serializor(obj):
-    if isinstance(obj, (datetime, date)):
-        return obj.isoformat()
-    if isinstance(obj, Decimal):
-        return float(obj)
-    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+    """``default`` hook for ``json.dump(s)``; alias of
+    :func:`brdr.utils.serialization.json_default`.
+
+    Kept for backwards compatibility. Since 0.20.0 it no longer raises
+    ``TypeError`` for unknown types but writes them as ``str(obj)`` with a
+    warning, like every brdr JSON export.
+    """
+    return json_default(obj)
 
 
+@_warns_zm_dropped("GeoJSON file export", _featurecollection_geometries)
 def write_featurecollection_to_geojson(output_path, featurecollection):
     features = featurecollection.get("features", [])
     valid_features = []
@@ -454,21 +487,25 @@ def write_featurecollection_to_geojson(output_path, featurecollection):
                 keys_to_stringify.add(k)
 
     # Serializes these columns
+    warned = set()
     for feature in features:
         props = feature["properties"]
         for key in keys_to_stringify:
             if props[key] is not None:
-                props[key] = json.dumps(props[key], ensure_ascii=False)
+                props[key] = dumps_json(
+                    to_json_compatible(props[key], name=str(key), warned=warned),
+                    ensure_ascii=False,
+                )
 
     # create/write file
     parent = os.path.dirname(output_path)
     os.makedirs(parent, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(
+        dump_json(
             featurecollection,
             f,
+            warned=warned,
             indent=2,
-            default=geojson_serializor,
             ensure_ascii=False,
         )
 
@@ -553,7 +590,13 @@ def geojson_to_dicts(collection, id_property=None):
             # A missing (null) geometry becomes an empty polygon; anything
             # else that can't be read is reported.
             if f.get("geometry") is not None:
-                log.warning(f"Invalid geometry for feature {key!r}: {exc}")
+                report(
+                    log,
+                    logging.WARNING,
+                    "Invalid geometry for feature %r: %s",
+                    key,
+                    exc,
+                )
             geom = Polygon()
         if key in data_dict and not _same_geometry(data_dict[key], geom):
             raise ValueError(

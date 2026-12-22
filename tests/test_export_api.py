@@ -1,14 +1,13 @@
 import importlib.util
 import json
 import warnings
-from types import SimpleNamespace
 
 import pytest
 from shapely import from_wkt
+from shapely.geometry import shape
 
 from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.aligner import Aligner
-from brdr.aligner import AlignerResult
 from brdr.loader import DictLoader
 
 
@@ -52,31 +51,6 @@ def test_feature_collection_export_profiles_and_shortcuts(tmp_path):
     with out_geojson.open("r", encoding="utf-8") as fp:
         payload = json.load(fp)
     assert payload["type"] == "FeatureCollection"
-
-
-def test_aligner_result_export_shortcuts_smoke():
-    thematic = _build_feature_collection()
-    aligner_stub = SimpleNamespace(thematic_data=thematic, crs=thematic.crs)
-    process_results = {
-        "a": {
-            1.0: {
-                "result": thematic.features["a"].geometry,
-                "result_diff": thematic.features["a"].geometry,
-                "properties": {"score": 1.0},
-            }
-        }
-    }
-    result = AlignerResult(process_results=process_results)
-
-    gdf = result.to_gdf(aligner_stub, profile="minimal")
-    assert thematic.id_fieldname in gdf.columns
-    assert "result" in gdf.columns or "geometry" in gdf.columns
-
-    geojson_payload = result.to_geojson(aligner_stub, profile="minimal")
-    assert geojson_payload["type"] == "FeatureCollection"
-
-    exported = result.export(aligner_stub, format="gdf", profile="full")
-    assert thematic.id_fieldname in exported.columns
 
 
 # --------------------------------------------------------------------------
@@ -126,11 +100,16 @@ def test_to_geojson_geometry_selects_result_geometry(aligned, geometry):
 
     fc = result.to_geojson(aligner, geometry=geometry)
 
-    expected = result.results["t1"][1]
     assert fc["type"] == "FeatureCollection"
     assert len(fc["features"]) == 2
-    if not expected[geometry].is_empty:
-        assert fc["features"][0]["geometry"] is not None
+    # Catches: `geometry=` being ignored and the default geometry exported.
+    # Features come in relevant-distance order (1, 2).
+    for feature, distance in zip(fc["features"], (1, 2)):
+        expected = result.results["t1"][distance][geometry]
+        if expected.is_empty:
+            assert feature["geometry"] is None or shape(feature["geometry"]).is_empty
+        else:
+            assert shape(feature["geometry"]).equals(expected)
 
 
 def test_to_geojson_rejects_unknown_geometry(aligned):
@@ -210,35 +189,29 @@ def test_feature_collection_geojson_without_geometry_has_valid_features():
 
 
 # --------------------------------------------------------------------------
-# Deprecated methods: still work, but warn
+# Methods removed in 0.20.0 (#476)
 # --------------------------------------------------------------------------
 
 
-def test_deprecated_result_methods_warn_and_match_new_api(aligned, tmp_path):
-    aligner, result = aligned
+@pytest.mark.parametrize(
+    "name",
+    [
+        "get_results_as_geojson",
+        "get_results_as_geodataframe",
+        "save_results",
+    ],
+)
+def test_deprecated_result_methods_are_removed(name):
+    from brdr.result import AlignerResult
 
-    with pytest.warns(DeprecationWarning, match="to_geojson"):
-        old = result.get_results_as_geojson(aligner)
-    for name in RESULT_GEOMETRY_NAMES:
-        assert old[name] == result.to_geojson(
-            aligner, geometry=name, include_metadata=False
-        )
-
-    with pytest.warns(DeprecationWarning, match="to_gdf"):
-        old_gdf = result.get_results_as_geodataframe(aligner)
-    assert list(old_gdf.columns) == list(result.to_gdf(aligner).columns)
-
-    with pytest.warns(DeprecationWarning, match="to_geojson_file"):
-        result.save_results(aligner, str(tmp_path))
+    assert not hasattr(AlignerResult, name)
 
 
-def test_deprecated_feature_collection_methods_warn():
-    collection = _build_feature_collection()
+@pytest.mark.parametrize("name", ["to_geojson", "to_geodataframe"])
+def test_deprecated_feature_collection_methods_are_removed(name):
+    from brdr.feature_data import AlignerFeatureCollection
 
-    with pytest.warns(DeprecationWarning, match="to_geojson_dict"):
-        collection.to_geojson()
-    with pytest.warns(DeprecationWarning, match="to_gdf"):
-        collection.to_geodataframe()
+    assert not hasattr(AlignerFeatureCollection, name)
 
 
 def test_tabular_export_keeps_metadata_in_one_json_column(tmp_path):

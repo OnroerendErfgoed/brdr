@@ -1,4 +1,8 @@
+import contextlib
+import contextvars
+import functools
 import json
+import logging
 import os
 import tempfile
 import weakref
@@ -22,6 +26,7 @@ from shapely import force_2d
 from shapely import from_wkt
 from shapely import get_exterior_ring
 from shapely import get_interior_ring
+from shapely import remove_repeated_points
 from shapely import get_num_interior_rings
 from shapely import get_parts
 from shapely import intersection
@@ -48,9 +53,11 @@ from shapely.lib import line_merge
 from shapely.ops import nearest_points
 from shapely.ops import substring
 
+from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.logger import get_logger
 from brdr.enums import SnapStrategy
 from brdr.logger import LOGGER
+from brdr.logger import report
 
 log = get_logger(__name__)
 
@@ -137,29 +144,17 @@ ShapelyGeometry = Union[
 ]
 
 
-def _json_default(value):
-    """Fallback for ``json.dumps`` on values that geopandas leaves untouched.
-
-    Newer pyogrio/pandas versions return date/datetime attributes (e.g. GML
-    ``LastUpdDTS``) as ``pandas.Timestamp`` instead of strings; serialize
-    those as ISO 8601 strings and unwrap numpy scalars to plain Python values.
-    """
-    if hasattr(value, "isoformat"):
-        return value.isoformat()
-    if isinstance(value, np.generic):
-        return value.item()
-    raise TypeError(
-        f"Object of type {value.__class__.__name__} is not JSON serializable"
-    )
-
-
 def geodataframe_to_geojson(gdf: gpd.GeoDataFrame) -> dict:
     """Convert a GeoDataFrame to a GeoJSON FeatureCollection ``dict``.
 
-    Unlike ``json.loads(gdf.to_json())`` this also handles date/datetime
-    columns, which are serialized as ISO 8601 strings.
+    Unlike ``json.loads(gdf.to_json())`` this also handles date/datetime and
+    other non-JSON attribute values, following the rules of
+    ``brdr.utils.serialization`` (e.g. ISO 8601 strings, NaN/NaT as ``None``).
     """
-    return json.loads(gdf.to_json(default=_json_default))
+    # imported here: brdr.utils imports this module
+    from brdr.utils.serialization import dumps_json
+
+    return json.loads(dumps_json(gdf.to_geo_dict(na="null")))
 
 
 def _geometry_family(geometry: BaseGeometry) -> str | None:
@@ -249,6 +244,113 @@ def _restore_geometry_family(
     return kept_parts[0] if kept_parts else Point(), discarded_types
 
 
+def _has_z_or_m(geometry):
+    """
+    Whether a geometry (or each geometry of an array) has Z and/or M values.
+
+    Vectorized: accepts a geometry or a numpy array of geometries (missing
+    geometries give False).
+    """
+    return np.logical_or(shapely.has_z(geometry), shapely.has_m(geometry))
+
+
+def _warn_zm_dropped(has_z, has_m, *, context: str) -> bool:
+    """
+    Logs one warning when any geometry has Z and/or M values, which brdr drops.
+
+    Parameters
+    ----------
+    has_z, has_m : numpy.ndarray of bool
+        Per geometry: whether it has Z values, M values.
+    context : str
+        The operation that drops them, e.g. ``"loading"``.
+
+    Returns
+    -------
+    bool
+        Whether any geometry had Z or M values (and a warning was logged).
+    """
+    n_z, n_m = int(np.count_nonzero(has_z)), int(np.count_nonzero(has_m))
+    if not (n_z or n_m):
+        return False
+    dropped = " and ".join(name for name, n in (("Z", n_z), ("M", n_m)) if n)
+    report(
+        LOGGER,
+        logging.WARNING,
+        "%s values dropped during %s: brdr works in 2D and its output is "
+        "always 2D (%d of %d geometries had Z values, %d had M values).",
+        dropped,
+        context,
+        n_z,
+        len(has_z),
+        n_m,
+    )
+    return True
+
+
+# True while an export function runs: the export functions call each other
+# (e.g. ``to_gpkg`` -> ``to_gdf``), and only the outermost one checks for Z/M
+# values, so that one export logs at most one warning.
+_export_running = contextvars.ContextVar("brdr_export_running", default=False)
+
+
+@contextlib.contextmanager
+def _outermost_export():
+    """Yields True for the outermost export call, False for nested ones."""
+    if _export_running.get():
+        yield False
+        return
+    token = _export_running.set(True)
+    try:
+        yield True
+    finally:
+        _export_running.reset(token)
+
+
+def _check_export_zm(geometries_of, args, kwargs, context):
+    try:
+        geometries = list(geometries_of(*args, **kwargs))
+        array = np.empty(len(geometries), dtype=object)
+        array[:] = geometries
+        has_z, has_m = shapely.has_z(array), shapely.has_m(array)
+    except (TypeError, ValueError, AttributeError, GEOSException):
+        # Input the export itself reports on (or rejects): no Z/M check.
+        return
+    _warn_zm_dropped(has_z, has_m, context=context)
+
+
+def _warns_zm_dropped(context: str, geometries_of):
+    """
+    Decorator for an export function: logs one warning per export when the
+    geometries it exports have Z and/or M values, which the export drops
+    (brdr writes 2D geometries).
+
+    Geometries that went through a brdr loader are 2D already; this catches
+    those built or changed by hand. Nested export calls (an export function
+    that calls another one) log no second warning.
+
+    Parameters
+    ----------
+    context : str
+        Name of the export in the message, e.g. ``"GeoPackage export"``.
+    geometries_of : callable
+        Called with the arguments of the decorated function; returns the
+        input geometries (an iterable, missing geometries allowed).
+    """
+
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            with _outermost_export() as outermost:
+                if outermost:
+                    _check_export_zm(geometries_of, args, kwargs, context)
+                return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 def normalize_geometry(
     geometry: BaseGeometry,
     *,
@@ -256,13 +358,18 @@ def normalize_geometry(
     feature_id: str | int | None = None,
     context: str = "geometry processing",
 ) -> BaseGeometry:
-    """Return a valid 2D geometry, preserving the source geometry family."""
+    """
+    Return a valid 2D geometry, preserving the source geometry family.
+
+    Z and M values are dropped (brdr works in 2D). This happens silently per
+    feature; :func:`normalize_geometries` logs one warning per load.
+    """
     if geometry is None:
         raise ValueError(f"Feature {feature_id!r} has no geometry during {context}.")
 
     if (
         (source_geometry is None or source_geometry is geometry)
-        and not shapely.has_z(geometry)
+        and not _has_z_or_m(geometry)
         and is_valid_cached(geometry)
     ):
         # Already valid and 2D: repairing would return an equal geometry of
@@ -296,7 +403,9 @@ def normalize_geometry(
         )
 
     if input_was_invalid or discarded_types or repaired.geom_type != geometry.geom_type:
-        LOGGER.warning(
+        report(
+            LOGGER,
+            logging.WARNING,
             "Feature %r during %s: repaired %s to valid %s; "
             "discarded nonmatching component types: %s",
             feature_id,
@@ -383,14 +492,22 @@ def normalize_geometries(
 
     Valid 2D geometries of a single family (the bulk of real data) are checked
     with a few vectorized calls and returned unchanged; only the others
-    (invalid, 3D, GeometryCollection, missing) go through the per-feature
-    repair of :func:`normalize_geometry`, including its warnings and errors.
+    (invalid, with Z/M values, GeometryCollection, missing) go through the
+    per-feature repair of :func:`normalize_geometry`, including its warnings
+    and errors.
+
+    Z and M values are dropped: brdr works in 2D. When any geometry has Z
+    and/or M values, one warning is logged for the whole batch (not one per
+    feature).
     """
     array = np.empty(len(geometries), dtype=object)
     array[:] = list(geometries)
     feature_ids = list(feature_ids)
     fast = np.isin(shapely.get_type_id(array), _SINGLE_FAMILY_TYPE_IDS)
-    fast &= ~shapely.has_z(array)
+    has_z = shapely.has_z(array)
+    has_m = shapely.has_m(array)
+    if _warn_zm_dropped(has_z, has_m, context=context):
+        fast &= ~(has_z | has_m)
     fast[fast] = shapely.is_valid(array[fast])
     for geometry in array[fast]:
         _remember_validity(geometry, True)
@@ -398,7 +515,69 @@ def normalize_geometries(
         array[i] = normalize_geometry(
             array[i], feature_id=feature_ids[i], context=context
         )
-    return array.tolist()
+    return drop_fixed_precision(array, context=context).tolist()
+
+
+def drop_fixed_precision(geometries, *, context: str = "geometry processing"):
+    """
+    The geometries with a fixed precision model as floating-precision copies.
+
+    A geometry with a fixed precision model (e.g. from
+    ``shapely.set_precision``) belongs to its own GEOS geometry factory, and
+    so does every geometry GEOS derives from it. GEOS counts the geometries
+    of a factory with a counter that is not thread-safe: creating and
+    deleting such geometries in several threads at once (as the worker
+    threads of `Aligner.process` do with the shared reference geometries)
+    corrupts the counter, which deletes the factory while it is still in use
+    (crashes, or ``TopologyException`` from overlays). See issue #407.
+
+    The copies have the same coordinates and use the default (floating
+    precision) factory, which is never deleted. Geometries without a fixed
+    precision model are returned as is.
+
+    Parameters
+    ----------
+    geometries : BaseGeometry or array_like of BaseGeometry
+        One geometry, or an array of geometries (missing ones allowed).
+    context : str, optional
+        Description of the operation, used in the log message.
+
+    Returns
+    -------
+    BaseGeometry or numpy.ndarray
+        Same shape as the input.
+    """
+    if geometries is None:
+        return None
+    if isinstance(geometries, BaseGeometry):
+        if not shapely.get_precision(geometries) > 0:
+            return geometries
+        return drop_fixed_precision(
+            np.array([geometries], dtype=object), context=context
+        )[0]
+    originals = np.asarray(geometries, dtype=object)
+    # nan (missing geometry) > 0 is False
+    fixed = np.flatnonzero(shapely.get_precision(originals) > 0)
+    if fixed.size == 0:
+        return originals
+    # WKB keeps the coordinates exactly; the reader uses the default factory
+    copies = shapely.from_wkb(shapely.to_wkb(originals[fixed]))
+    array = originals.copy()
+    array[fixed] = copies
+    for original, copy_ in zip(originals[fixed], copies):
+        # same coordinates: same validity (the check is skipped when cached)
+        _remember_validity(copy_, is_valid_cached(original))
+    report(
+        LOGGER,
+        logging.INFO,
+        "%d of %d geometries had a fixed precision model during %s; brdr uses "
+        "them with floating precision (same coordinates), as GEOS cannot "
+        "share fixed-precision geometries between threads.",
+        fixed.size,
+        len(array),
+        context,
+    )
+    return array
 
 
 def buffer_neg_pos(geometry, buffer_value, mitre_limit=5):
@@ -880,8 +1059,15 @@ def snap_geometry_to_reference(
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     max_segment_length=-1,
     tolerance=1,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
+    correction_distance=0.01,
 ):
+    """
+    Snap a geometry to a reference. Interior rings of polygons are snapped like
+    the exterior. `correction_distance` is the clean-up tolerance: polygon
+    results are cleaned with `buffer_neg_pos`, and repeated vertices of line
+    results within this distance are removed.
+    """
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
     geometry = to_multi(geometry, geomtype=None)
@@ -906,6 +1092,7 @@ def snap_geometry_to_reference(
             reference=reference,
             snap_strategy=snap_strategy,
             tolerance=tolerance,
+            correction_distance=correction_distance,
             angle_threshold_degrees=angle_threshold_degrees,
         )
     elif geometry.geom_type == "MultiPolygon":
@@ -921,6 +1108,7 @@ def snap_geometry_to_reference(
             reference=reference,
             snap_strategy=snap_strategy,
             tolerance=tolerance,
+            correction_distance=correction_distance,
             angle_threshold_degrees=angle_threshold_degrees,
         )
 
@@ -934,6 +1122,7 @@ def snap_geometry_to_reference(
                 max_segment_length=max_segment_length,
                 tolerance=tolerance,
                 angle_threshold_degrees=angle_threshold_degrees,
+                correction_distance=correction_distance,
             )
             results.append(result)
         result = safe_unary_union(results)
@@ -1094,7 +1283,7 @@ def _snap_point_to_reference(
     reference,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=1,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ):
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
@@ -1146,7 +1335,8 @@ def _snap_line_to_reference(
     reference,
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=1,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
+    correction_distance=0.01,
 ):
     from brdr.graph_utils import longest_linestring_from_multilinestring
 
@@ -1182,7 +1372,9 @@ def _snap_line_to_reference(
     result = longest_linestring_from_multilinestring(
         result
     )  # Solves overshoots in multilinestrings to return a linestring
-    return result
+    # Snapping several vertices onto one reference vertex leaves repeated
+    # (numerically equal) vertices; remove them as the polygon path does.
+    return remove_repeated_points(result, correction_distance)
 
 
 def _snap_polygon_to_reference(
@@ -1191,7 +1383,7 @@ def _snap_polygon_to_reference(
     snap_strategy=SnapStrategy.PREFER_VERTICES,
     tolerance=1,
     correction_distance=0.01,
-    angle_threshold_degrees=150.0,
+    angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ):
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
@@ -1202,18 +1394,22 @@ def _snap_polygon_to_reference(
         snap_strategy = SnapStrategy.NO_PREFERENCE
     polygons = []
     for geom in geometry.geoms:
-        coords = list(geom.exterior.coords)
-        coordinates = _get_snapped_coordinates(
-            coords,
-            ref_border,
-            ref_borders,
-            ref_coords,
-            snap_strategy,
-            tolerance,
-            angle_threshold_degrees=angle_threshold_degrees,
-        )
-        # convert coordinates back to a polygon
-        polygon = make_valid(Polygon(coordinates))
+        rings = []
+        for ring in [geom.exterior, *geom.interiors]:
+            rings.append(
+                _get_snapped_coordinates(
+                    list(ring.coords),
+                    ref_border,
+                    ref_borders,
+                    ref_coords,
+                    snap_strategy,
+                    tolerance,
+                    angle_threshold_degrees=angle_threshold_degrees,
+                )
+            )
+        # convert coordinates back to a polygon; a snapped hole that collapses
+        # or leaves the exterior is dropped by make_valid
+        polygon = make_valid(Polygon(rings[0], rings[1:]))
         polygons.append(polygon)
     return buffer_neg_pos(safe_unary_union(polygons), correction_distance)
 
@@ -1285,7 +1481,7 @@ def _get_snapped_coordinates(
     ref_coords: List[Tuple[float, float]],
     snap_strategy: str,
     tolerance: float,
-    angle_threshold_degrees: float = 150.0,
+    angle_threshold_degrees: float = DEFAULT_ANGLE_THRESHOLD_DEGREES,
 ) -> List[Tuple[float, float]]:
     """
     Snaps a sequence of coordinates to reference geometries using optimized spatial lookups.
@@ -1801,20 +1997,42 @@ def get_shape_index(area, perimeter):
 
 
 def fill_and_remove_gaps(input_geometry, buffer_value):
+    """
+    Fill the holes and remove the narrow parts of a (multi)polygon.
+
+    Every hole that is narrower than ``buffer_value`` (it vanishes under a negative
+    buffer of that size) is filled. Every part whose exterior is narrower than
+    ``buffer_value`` is removed, whatever its position in the multipolygon: the
+    result does not depend on the order of the parts.
+
+    Exception: when every part is narrower than ``buffer_value`` (f.e. a single
+    narrow polygon), no part is removed, so the geometry is never emptied.
+
+    Parameters
+    ----------
+    input_geometry : shapely.geometry.base.BaseGeometry
+        Polygon or MultiPolygon.
+    buffer_value : float
+        Width limit (in CRS units): holes and parts narrower than this are cleaned.
+
+    Returns
+    -------
+    shapely.geometry.base.BaseGeometry
+        The cleaned geometry.
+    """
     cleaned_geometry = input_geometry
-    ix_part = 1
-    for part in get_parts(input_geometry):
-        exterior_ring = get_exterior_ring(part)
-        exterior_polygon = polygons([exterior_ring])[0]
-        empty_buffered_exterior_polygon = buffer_neg(
-            exterior_polygon, buffer_value
-        ).is_empty
-        if (
-            ix_part > 1
-            and empty_buffered_exterior_polygon
-            and not exterior_polygon.is_empty
-        ):
+    parts = list(get_parts(input_geometry))
+    exteriors = [polygons([get_exterior_ring(part)])[0] for part in parts]
+    is_narrow = [
+        not exterior.is_empty and buffer_neg(exterior, buffer_value).is_empty
+        for exterior in exteriors
+    ]
+    remove_narrow_parts = not all(is_narrow)
+    for part, exterior_polygon, narrow in zip(parts, exteriors, is_narrow):
+        if remove_narrow_parts and narrow:
             cleaned_geometry = safe_difference(cleaned_geometry, exterior_polygon)
+            # Its holes are gone with it: do not add them back as islands.
+            continue
         num_interior_rings = get_num_interior_rings(part)
         if num_interior_rings > 0:
             ix = 0
@@ -1828,7 +2046,6 @@ def fill_and_remove_gaps(input_geometry, buffer_value):
                 if empty_buffered_interior_ring:
                     cleaned_geometry = safe_union(cleaned_geometry, interior_polygon)
                 ix = ix + 1
-        ix_part = ix_part + 1
     return cleaned_geometry
 
 
@@ -1868,113 +2085,134 @@ def geojson_to_multi(geojson):
     return geojson
 
 
+def _iter_collection_members(geometry):
+    """Yield the members of a ``GeometryCollection``, flattening nested collections.
+
+    Multi-part members (``MultiPoint``, ``MultiLineString``, ``MultiPolygon``)
+    are yielded as-is; only (nested) ``GeometryCollection`` members are
+    descended into.
+    """
+    for geom in geometry.geoms:
+        if type(geom) is GeometryCollection:
+            yield from _iter_collection_members(geom)
+        else:
+            yield geom
+
+
+_TO_MULTI_TYPES = {
+    "Point": (Point, MultiPoint),
+    "MultiPoint": (Point, MultiPoint),
+    "LineString": (LineString, MultiLineString),
+    "MultiLineString": (LineString, MultiLineString),
+    "Polygon": (Polygon, MultiPolygon),
+    "MultiPolygon": (Polygon, MultiPolygon),
+}
+
+
 def to_multi(geometry, geomtype=None):
     """
     Converts a Shapely geometry to its corresponding multi-variant.
 
-    Parameters:
-    geometry (shapely.geometry.base.BaseGeometry): The input geometry to be converted.
-    geomtype (str, optional): The type of geometry to extract and convert.
-                              Possible values are 'Point', 'LineString', 'Polygon', or None.
-                              If None, all geometries are converted to their multi-variant.
+    Parameters
+    ----------
+    geometry : shapely.geometry.base.BaseGeometry or None
+        The input geometry to be converted.
+    geomtype : str, optional
+        The type of geometry to extract and convert: 'Point', 'LineString',
+        'Polygon' (or their 'Multi...' names). If None (default), the geometry
+        is converted to its own multi-variant.
 
-    Returns:
-    shapely.geometry.base.BaseGeometry: The converted multi-geometry or an empty multi-geometry of the specified type.
+    Returns
+    -------
+    shapely.geometry.base.BaseGeometry or None
+        The converted multi-geometry; None if `geometry` is None.
 
-    Raises:
-    TypeError: If an unknown geometry type is provided.
+    Notes
+    -----
+    Behaviour for mixed-type input (a ``GeometryCollection``):
 
-    Examples:
+    - Nested ``GeometryCollection`` members are flattened recursively, so no
+      member is lost because of nesting.
+    - With a `geomtype`, only the members of that type are kept (single and
+      multi-part members alike, e.g. both ``LineString`` and
+      ``MultiLineString`` for 'LineString'); all other members are dropped.
+      The result is a (possibly empty) multi-geometry of that type. A
+      non-collection geometry of another type also gives an empty
+      multi-geometry of the requested type.
+    - With `geomtype` None, the result is a flat ``GeometryCollection`` in
+      which every point, line and polygon member is replaced by its
+      multi-variant; member order is kept.
+
+    Raises
+    ------
+    TypeError
+        If `geomtype` is None and the geometry type is not supported, or if
+        `geomtype` is not one of the supported names.
+
+    Examples
+    --------
     >>> from shapely.geometry import Point, LineString, Polygon, GeometryCollection
     >>> point = Point(1, 1)
     >>> line = LineString([(0, 0), (1, 1)])
     >>> polygon = Polygon([(0, 0), (1, 1), (1, 0)])
     >>> collection = GeometryCollection([point, line, polygon])
-    >>> to_multi(point, 'Point')
-    <shapely.geometry.multipoint.MultiPoint object at 0x...>
-    >>> to_multi(line, 'LineString')
-    <shapely.geometry.multilinestring.MultiLineString object at 0x...>
-    >>> to_multi(polygon, 'Polygon')
-    <shapely.geometry.multipolygon.MultiPolygon object at 0x...>
-    >>> to_multi(collection, 'Point')
-    <shapely.geometry.multipoint.MultiPoint object at 0x...>
-    >>> to_multi(collection)
-    <shapely.geometry.collection.GeometryCollection object at 0x...>
+    >>> to_multi(point, 'Point').geom_type
+    'MultiPoint'
+    >>> to_multi(line, 'LineString').geom_type
+    'MultiLineString'
+    >>> to_multi(polygon, 'Polygon').geom_type
+    'MultiPolygon'
+    >>> to_multi(collection, 'Point').geom_type
+    'MultiPoint'
+    >>> nested = GeometryCollection([point, GeometryCollection([line])])
+    >>> len(to_multi(nested, 'LineString').geoms)
+    1
+    >>> to_multi(collection).geom_type
+    'GeometryCollection'
     """
     if geometry is None:
         return geometry
-    if geomtype in ["Point", "MultiPoint"]:
-        if isinstance(geometry, Point):
-            return MultiPoint([geometry])
-        elif isinstance(geometry, MultiPoint):
+    if geomtype is not None:
+        if geomtype not in _TO_MULTI_TYPES:
+            raise TypeError("Geometry type not supported: {}".format(geomtype))
+        single_cls, multi_cls = _TO_MULTI_TYPES[geomtype]
+        if isinstance(geometry, single_cls):
+            return multi_cls([geometry])
+        if isinstance(geometry, multi_cls):
             return geometry
-        elif isinstance(geometry, GeometryCollection):
-            points = [geom for geom in geometry.geoms if isinstance(geom, Point)]
-            return MultiPoint(points)
-        else:
-            return MultiPoint()
-    elif geomtype in ["LineString", "MultiLineString"]:
-        if isinstance(geometry, LineString):
-            return MultiLineString([geometry])
-        elif isinstance(geometry, MultiLineString):
-            return geometry
-        elif isinstance(geometry, GeometryCollection):
-            lines = [geom for geom in geometry.geoms if isinstance(geom, LineString)]
-            return MultiLineString(lines)
-        else:
-            return MultiLineString()
-    elif geomtype in ["Polygon", "MultiPolygon"]:
-        if isinstance(geometry, Polygon):
-            return MultiPolygon([geometry])
-        elif isinstance(geometry, MultiPolygon):
-            return geometry
-        elif isinstance(geometry, GeometryCollection):
-            polygons = [geom for geom in geometry.geoms if isinstance(geom, Polygon)]
-            return MultiPolygon(polygons)
-        else:
-            return MultiPolygon()
-    elif geomtype is None:
-        if isinstance(geometry, Point):
-            if not geometry.is_empty:
-                return MultiPoint([geometry])
-            else:
-                return MultiPoint()
-        elif isinstance(geometry, LineString):
-            if not geometry.is_empty:
-                return MultiLineString([geometry])
-            else:
-                return MultiLineString()
-        elif isinstance(geometry, Polygon):
-            if not geometry.is_empty:
-                return MultiPolygon([geometry])
-            else:
-                return MultiPolygon()
-        elif (
-            isinstance(geometry, MultiPoint)
-            or isinstance(geometry, MultiLineString)
-            or isinstance(geometry, MultiPolygon)
-        ):
-            return geometry  # Already a multi-variant
-        elif isinstance(geometry, GeometryCollection):
-            multi_geoms = []
-            for geom in geometry.geoms:
-                if isinstance(geom, Point):
-                    multi_geoms.append(MultiPoint([geom]))
-                elif isinstance(geom, LineString):
-                    multi_geoms.append(MultiLineString([geom]))
-                elif isinstance(geom, Polygon):
-                    multi_geoms.append(MultiPolygon([geom]))
-                elif (
-                    isinstance(geom, MultiPoint)
-                    or isinstance(geom, MultiLineString)
-                    or isinstance(geom, MultiPolygon)
-                ):
-                    multi_geoms.append(geom)
-            return GeometryCollection(multi_geoms)
-        else:
-            raise TypeError("Geometry type not supported: {}".format(type(geometry)))
-    else:
-        raise TypeError("Geometry type not supported: {}".format(type(geometry)))
+        if isinstance(geometry, GeometryCollection):
+            parts = []
+            for geom in _iter_collection_members(geometry):
+                if isinstance(geom, single_cls):
+                    parts.append(geom)
+                elif isinstance(geom, multi_cls):
+                    parts.extend(geom.geoms)
+            return multi_cls(parts)
+        return multi_cls()
+
+    if isinstance(geometry, Point):
+        return MultiPoint([geometry]) if not geometry.is_empty else MultiPoint()
+    if isinstance(geometry, LineString):
+        return (
+            MultiLineString([geometry]) if not geometry.is_empty else MultiLineString()
+        )
+    if isinstance(geometry, Polygon):
+        return MultiPolygon([geometry]) if not geometry.is_empty else MultiPolygon()
+    if isinstance(geometry, (MultiPoint, MultiLineString, MultiPolygon)):
+        return geometry  # Already a multi-variant
+    if isinstance(geometry, GeometryCollection):
+        multi_geoms = []
+        for geom in _iter_collection_members(geometry):
+            if isinstance(geom, Point):
+                multi_geoms.append(MultiPoint([geom]))
+            elif isinstance(geom, LineString):
+                multi_geoms.append(MultiLineString([geom]))
+            elif isinstance(geom, Polygon):
+                multi_geoms.append(MultiPolygon([geom]))
+            elif isinstance(geom, (MultiPoint, MultiLineString, MultiPolygon)):
+                multi_geoms.append(geom)
+        return GeometryCollection(multi_geoms)
+    raise TypeError("Geometry type not supported: {}".format(type(geometry)))
 
 
 def _get_snapped_point(
@@ -2274,27 +2512,58 @@ def from_crs(crs, format="uri"):
 
 
 def multilinestring_multipoint_from_reference_intersection(reference_intersection):
+    """
+    Split a reference intersection into its linear and its point parts.
+
+    Parameters
+    ----------
+    reference_intersection : shapely.geometry.base.BaseGeometry
+        Intersection of the reference with the (buffered) thematic geometry.
+        Polygonal parts contribute their boundary. Members of a
+        ``GeometryCollection`` are handled recursively, so nested (and empty)
+        collections are supported.
+
+    Returns
+    -------
+    tuple[shapely.geometry.base.BaseGeometry, shapely.geometry.base.BaseGeometry]
+        The linear part (multi-variant) and the point part (multi-variant).
+
+    Raises
+    ------
+    TypeError
+        If the geometry (or a member of a collection) is of a type that is not
+        a point, line, polygon or collection.
+    """
     if isinstance(reference_intersection, (LineString, MultiLineString)):
         return to_multi(reference_intersection), MultiPoint()
     if isinstance(reference_intersection, (Point, MultiPoint)):
         return MultiLineString(), to_multi(reference_intersection)
+    if isinstance(reference_intersection, (Polygon, MultiPolygon)):
+        return to_multi(reference_intersection.boundary), MultiPoint()
     if isinstance(reference_intersection, GeometryCollection):
-        points = []
         lines = []
+        points = []
         for geom in reference_intersection.geoms:
-
-            if isinstance(geom, (Point, MultiPoint)):
+            if isinstance(geom, GeometryCollection):
+                # Nested collection (e.g. a GeometryCollection passed in
+                # directly): flatten it instead of dropping its parts.
+                geom_lines, geom_points = (
+                    multilinestring_multipoint_from_reference_intersection(geom)
+                )
+                lines.append(geom_lines)
+                points.append(geom_points)
+            elif isinstance(geom, (Point, MultiPoint)):
                 points.append(geom)
             elif isinstance(geom, (LineString, MultiLineString)):
                 lines.append(geom)
             elif isinstance(geom, (Polygon, MultiPolygon)):
                 lines.append(geom.boundary)
             else:
-                TypeError("Geometrytype not valid at this stage")
+                raise TypeError(
+                    f"Geometry type {geom.geom_type} not valid in a reference "
+                    "intersection"
+                )
         return to_multi(safe_unary_union(lines)), to_multi(safe_unary_union(points))
-
-    if isinstance(reference_intersection, (Polygon, MultiPolygon)):
-        return to_multi(reference_intersection.boundary), MultiPoint()
 
     raise TypeError("Reference could not be interpreted")
 
@@ -2382,21 +2651,31 @@ def gml_response_to_geojson(url, params, timeout=60):
 
 
 def total_vertex_distance(geom1, geom2, bidirectional=True) -> float:
+    """
+    Mean distance of the vertices of ``geom1`` to ``geom2`` (and, when
+    ``bidirectional``, of the vertices of ``geom2`` to ``geom1``).
+
+    The distances of all vertices are computed in one vectorised call; they
+    are added one by one, in vertex order, so the result is the same float as
+    with a distance call per vertex.
+    """
     vertices1 = get_coordinates(geom1)
-    total_distance_1 = 0.0
-    len_vertices_1 = len(vertices1)
-    for pt in vertices1:
-        total_distance_1 += Point(pt).distance(geom2)
-    total_distance = total_distance_1
-    len_vertices = len_vertices_1
+    total_distance = _sum_in_order(shapely.distance(shapely.points(vertices1), geom2))
+    len_vertices = len(vertices1)
 
     if bidirectional:
-        total_distance_2 = 0.0
         vertices2 = get_coordinates(geom2)
-        len_vertices_2 = len(vertices2)
-        for pt in vertices2:
-            total_distance_2 += Point(pt).distance(geom1)
-        total_distance = total_distance + total_distance_2
-        len_vertices = len_vertices + len_vertices_2
+        total_distance = total_distance + _sum_in_order(
+            shapely.distance(shapely.points(vertices2), geom1)
+        )
+        len_vertices = len_vertices + len(vertices2)
 
     return total_distance / len_vertices
+
+
+def _sum_in_order(values) -> float:
+    # Left-to-right float addition from 0.0 (not numpy's pairwise sum).
+    total = 0.0
+    for value in values.tolist():
+        total += value
+    return total

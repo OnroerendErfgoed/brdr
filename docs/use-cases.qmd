@@ -1,0 +1,582 @@
+---
+title: "Use cases"
+description: "Recipes per domain: which processor, relevant distance and reference to use, with runnable examples from outside Flanders"
+jupyter: python3
+---
+
+brdr is not tied to Flanders or Belgium. It aligns any thematic layer to any
+reference layer, as long as both are in the **same projected CRS in metres**
+(brdr does not reproject). The reference can be a national cadastre, an
+INSPIRE or other WFS / OGC API Features service, OpenStreetMap, or your own
+GeoJSON, GeoPackage or Shapefile.
+
+This page gives one recipe per domain: the problem, the processor and why,
+a relevant-distance range to start from, a reference source and a short
+runnable example. Each example is set in another country, to show the CRS and
+sources you would use there.
+
+| Use case | Typical thematic data | Processor | Distances to sweep | Reference outside Flanders |
+|---|---|---|---|---|
+| [Cadastral cleaning](#cadastral-cleaning) | own plot or land register | Dieussaert, `od_strategy=EXCLUDE` | 0–3 m | national cadastre (WFS / OGC API), `BRKLoader` (NL) |
+| [Utility networks](#utility-networks) | pipes, cables (lines) | Network | 0–6 m | OSM `highway`, national road network |
+| [Land-use alignment](#land-use-alignment) | adjacent zones of a plan | Topology | 1–3 m (one or a few values) | cadastre, OSM `landuse` |
+| [Environmental boundaries](#environmental-boundaries) | protected areas, habitats | Network on a line reference | 0–15 m | OSM `waterway`, `barrier=hedge`; hydrography |
+| [Permits](#permits) | applicant sketches (GeoJSON) | default, with `evaluate` | 0–3 m | cadastre via WFS / OGC API |
+| [Asset management](#asset-management) | buildings and point assets | default (Dieussaert + Network) | 0–4 m | OSM `building`, national building register |
+
+The distance ranges are starting points. Sweep them with `predict(...)` or
+`evaluate(...)` and let brdr find the stable results (see
+[Predict & Evaluate](prediction-and-evaluation.qmd)); widen the range when
+your data is less precise.
+
+::: {.callout-note}
+## How the examples run
+
+The examples below run when these docs are built. They use small inline
+reference data, so they need no network and always give the same result.
+Each recipe also shows a **live** variant with a real reference service.
+Those live snippets are *not* run in the docs build (services can be slow or
+unavailable); they were checked by hand against the service when this page
+was written. The example scripts are in the repository as
+`examples/use_case_*.py`.
+:::
+
+```{python}
+#| echo: false
+# Small plotting helper for the figures on this page (needs brdr[viz]).
+import geopandas as gpd
+import matplotlib.pyplot as plt
+from shapely.geometry import shape
+
+
+def _draw(ax, geometries, crs, color, fill=None, **style):
+    series = gpd.GeoSeries(list(geometries), crs=crs).explode(index_parts=False)
+    kind = series.geom_type.str.replace("Multi", "")
+    polygons, lines, points = (series[kind == k] for k in ("Polygon", "LineString", "Point"))
+    if not polygons.empty:
+        if fill:
+            polygons.plot(ax=ax, facecolor=fill, edgecolor="none", alpha=0.6)
+        polygons.boundary.plot(ax=ax, color=color, **style)
+    if not lines.empty:
+        lines.plot(ax=ax, color=color, **style)
+    if not points.empty:
+        points.plot(ax=ax, color=color, markersize=60)
+
+
+def plot_case(title, reference, thematic, aligned, crs):
+    """Reference in grey, input in red (dashed), aligned result in blue."""
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    _draw(ax, reference.values(), crs, "#555555", fill="#eeeeee", linewidth=1)
+    _draw(ax, aligned, crs, "#1f5fa8", fill="#4c9be8", linewidth=3)
+    _draw(ax, thematic.values(), crs, "#d62728", linestyle="--", linewidth=1.5)
+    ax.set_title(title + "\ngrey: reference, red dashed: input, blue: aligned")
+    ax.set_axis_off()
+    plt.show()
+```
+
+## Cadastral cleaning
+
+**Problem.** An own plot or land register (digitised from older maps, or
+kept by another organisation) no longer matches the official cadastral
+parcels. Every plot should become an exact set of whole parcels.
+
+**Processor.** The default processor, which uses
+`DieussaertGeometryProcessor` for polygons: it decides per parcel whether it
+belongs to the plot, so the result consists of real parcel geometries. Set
+`od_strategy=OpenDomainStrategy.EXCLUDE` when plots may only contain parcels:
+in many countries (France, for example) public roads and water are not
+cadastral parcels, and the default `SNAP_ALL_SIDE` would keep those parts.
+
+**Relevant distance.** 0–3 m in 0.1 m steps for plots digitised at large
+scale; up to 5–10 m for plots drawn on small-scale maps.
+
+**Reference.** The national cadastre, often available as INSPIRE Cadastral
+Parcels through a WFS: `WFSReferenceLoader` or
+`OGCFeatureAPIReferenceLoader`. Ready-made loaders exist for the Netherlands
+(`BRKLoader`) and Belgium (`BeCadastralParcelLoader`).
+
+**Example** (France, Lambert-93). `evaluate(...)` with
+`FullReferenceStrategy.PREFER_FULL_REFERENCE` and `max_predictions=1` returns
+one candidate per plot and prefers a result made of whole parcels:
+
+```{python}
+{{< include ../examples/use_case_cadastral_cleaning.py >}}
+```
+
+```{python}
+#| echo: false
+plot_case(
+    "Cadastral cleaning",
+    parcels,
+    plots,
+    [shape(f["geometry"]) for f in cleaned["features"]],
+    CRS,
+)
+```
+
+Both plots become whole parcels (`brdr_full_actual` is `True`). The label is
+still `to_check_prediction_full`: the unaligned input was also a stable
+result of the sweep, so brdr picked the best of two candidates and leaves the
+decision to a person. See [Permits](#permits) for when brdr accepts a
+result itself.
+
+**Live variant: the French cadastre (Parcellaire Express) through the
+Géoplateforme WFS.**
+
+```python
+from shapely.geometry import box
+
+from brdr.aligner import Aligner
+from brdr.configs import ProcessorConfig
+from brdr.enums import AlignerResultType, FullReferenceStrategy, OpenDomainStrategy
+from brdr.loader import DictLoader, WFSReferenceLoader
+from brdr.processor import DieussaertGeometryProcessor
+
+aligner = Aligner(
+    crs="EPSG:2154",
+    processor=DieussaertGeometryProcessor(
+        ProcessorConfig(od_strategy=OpenDomainStrategy.EXCLUDE)
+    ),
+)
+# Your own plots, e.g. GeoDataFrameLoader(data=gpd.read_file(...), id_property=...)
+aligner.load_thematic_data(
+    DictLoader({"plot-1": box(351500, 6789500, 351560, 6789540)})
+)
+aligner.load_reference_data(
+    WFSReferenceLoader(
+        url="https://data.geopf.fr/wfs/ows",
+        typename="CADASTRALPARCELS.PARCELLAIRE_EXPRESS:parcelle",
+        id_property="idu",
+        aligner=aligner,
+    )
+)
+result = aligner.evaluate(
+    relevant_distances=[d / 10 for d in range(31)],
+    full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
+    max_predictions=1,
+)
+cleaned = result.to_gdf(aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS)
+```
+
+The loader downloads only the parcels around your thematic data. It checks
+that the service offers your CRS (here EPSG:2154) and raises an error when it
+does not.
+
+## Utility networks
+
+**Problem.** A pipe or cable network was digitised from scanned plans and
+lies a few metres next to the street centrelines it follows. Aligned to the
+street network, it can be linked to road segments and analysed along them.
+
+**Processor.** `NetworkGeometryProcessor` (the default processor uses it for
+lines as well). It builds a graph of the reference lines and replaces each
+thematic line by the best path through it, so the result follows the streets
+segment by segment and keeps its start and end. Use
+`DirectedNetworkGeometryProcessor` when one-way streets or flow directions
+must be respected. `AnchorGeometryProcessor` is not a good fit here: it
+matches its anchor points to reference *vertices*, and street centrelines
+often only have vertices at the junctions, so a main lying 2–4 m beside such
+a centreline stays largely unaligned. Consider it only when the reference
+has vertices along the streets (see the [Processor Guide](processor-selection.qmd)).
+
+**Relevant distance.** At least the offset between the line and the
+reference, plus a margin: 0–6 m for lines drawn along street centrelines.
+Larger distances make shortcuts over other reference lines more likely.
+
+**Reference.** OpenStreetMap `highway` ways with `OSMLoader`, or a national
+road network (INSPIRE Transport Networks) via `WFSReferenceLoader` or
+`OGCFeatureAPIReferenceLoader`.
+
+**Example** (Germany, ETRS89 / UTM 32N):
+
+```{python}
+{{< include ../examples/use_case_utility_network.py >}}
+```
+
+```{python}
+#| echo: false
+plot_case(
+    "Utility networks",
+    streets,
+    mains,
+    [predictions["main-17"][max(predictions["main-17"])]["result"]],
+    CRS,
+)
+```
+
+`predict(...)` proposes two candidates: the input itself (distance 0) and,
+from 3.5 m on, the route along the street centrelines (within a few
+centimetres of it). With real data, check the predicted distance against what
+you know about the source: a candidate at a very large distance often means
+the line jumped to another street.
+
+**Live variant: OpenStreetMap streets.**
+
+```python
+from shapely.geometry import LineString
+
+from brdr.aligner import Aligner
+from brdr.configs import ProcessorConfig
+from brdr.loader import DictLoader
+from brdr.osm.loader import OSMLoader
+from brdr.processor import NetworkGeometryProcessor
+
+aligner = Aligner(
+    crs="EPSG:25832", processor=NetworkGeometryProcessor(ProcessorConfig())
+)
+aligner.load_thematic_data(
+    DictLoader({"main-17": LineString([(405200, 5757400), (405400, 5757450)])})
+)
+aligner.load_reference_data(
+    OSMLoader(
+        osm_tags={"highway": True},
+        aligner=aligner,
+        included_attributes=("osm_id", "highway", "name"),
+    )
+)
+result = aligner.predict(relevant_distances=[d / 2 for d in range(13)])
+```
+
+`OSMLoader` (part of `pip install brdr`, through `osmnx`) queries the
+Overpass API around the thematic data and projects the features to the CRS
+of the aligner. Add `include_directional_attributes=True` to keep the
+`oneway` tags for `DirectedNetworkGeometryProcessor`. The public Overpass API
+can be slow or busy: when you run the same area more than once, save the
+downloaded reference and load the file next time:
+
+```python
+import geopandas as gpd
+
+from brdr.loader import GeoDataFrameLoader
+
+aligner.reference_data.to_gpkg("osm_streets.gpkg")
+# next run:
+aligner.load_reference_data(
+    GeoDataFrameLoader(
+        data=gpd.read_file("osm_streets.gpkg"), id_property="brdr_ref_id"
+    )
+)
+```
+
+## Land-use alignment
+
+**Problem.** The zones of a land-use or zoning plan must follow the cadastral
+parcels, and neighbouring zones must keep sharing exactly the same border:
+no gaps or overlaps in the plan after alignment.
+
+**Processor.** `TopologyProcessor` (experimental). It splits the plan into
+arcs, one per shared border, aligns each arc once (with the Network
+processor) and rebuilds the zones from them, so a shared border moves the
+same way for both neighbours. Per-feature processors align each zone on its
+own and can leave slivers or overlaps where a zone border does not follow a
+parcel border. `TopologyProcessor` is the slowest processor (about 10–20×
+Dieussaert): run it on a few relevant distances rather than a fine sweep, and
+on one plan or area at a time.
+
+**Relevant distance.** 1–3 m for plans drawn on a large-scale base map. Pick
+the value with `predict(...)` on a sample with a faster processor, then run
+the topology for that value.
+
+**Reference.** The cadastre (`BRKLoader` in the Netherlands, a WFS or OGC API
+elsewhere) or OpenStreetMap `landuse` polygons (`OSMLoader`).
+
+**Example** (the Netherlands, RD New). The same two zones aligned per feature
+with Dieussaert and with `TopologyProcessor`:
+
+```{python}
+{{< include ../examples/use_case_land_use.py >}}
+```
+
+```{python}
+#| echo: false
+plot_case("Land-use alignment (TopologyProcessor)", parcels, zones, aligned.values(), CRS)
+```
+
+Both results follow the parcels. Dieussaert leaves a small gap between the
+zones where their border leaves the parcel row and cuts into parcel P9;
+`TopologyProcessor` leaves none. The example only measures it: in real plans
+such slivers are what breaks a topology check.
+
+**Live variant: Dutch cadastral parcels (BRK) from PDOK.**
+
+```python
+from shapely.geometry import box
+
+from brdr.aligner import Aligner
+from brdr.configs import ProcessorConfig
+from brdr.loader import DictLoader
+from brdr.nl.enums import BRKType
+from brdr.nl.loader import BRKLoader
+from brdr.processor import TopologyProcessor
+
+aligner = Aligner(crs="EPSG:28992", processor=TopologyProcessor(ProcessorConfig()))
+aligner.load_thematic_data(
+    DictLoader(
+        {
+            "residential": box(113600, 404530, 113665, 404720),
+            "agricultural": box(113665, 404530, 113730, 404720),
+        }
+    )
+)
+aligner.load_reference_data(BRKLoader(brk_type=BRKType.perceel, aligner=aligner))
+result = aligner.process(relevant_distances=[2])
+```
+
+## Environmental boundaries
+
+**Problem.** Boundaries of protected areas, habitats or nature reserves were
+often drawn on small-scale maps and lie 5–15 m off the rivers, hedgerows,
+field boundaries or shorelines they are meant to follow.
+
+**Processor.** `NetworkGeometryProcessor`. The reference here is a set of
+*lines* (rivers, hedgerows), and Network aligns polygons to line references:
+it routes each ring of the polygon over the reference lines. Dieussaert needs
+reference polygons. When the reference *is* polygons (water bodies, land
+cover), use the default processor and choose an `od_strategy` for the parts
+that no reference polygon covers.
+
+**Relevant distance.** Larger than for parcel data: 0–15 m (1 m steps) for
+1:10 000 maps, more for smaller scales. Large distances make shortcuts over
+other lines (a hedge across the site, a parallel ditch) more likely: compare
+the predictions with the map.
+
+**Reference.** OpenStreetMap `waterway`, `natural=water`, `barrier=hedge` or
+`landuse` with `OSMLoader`; national hydrography or INSPIRE Hydrography
+through `WFSReferenceLoader`.
+
+**Example** (Ireland, Irish Transverse Mercator). The reference lines must
+connect: here the hedgerows cross the river, as they would after a small
+overshoot in the source data.
+
+```{python}
+{{< include ../examples/use_case_environmental_boundaries.py >}}
+```
+
+```{python}
+#| echo: false
+plot_case(
+    "Environmental boundaries",
+    features,
+    site,
+    [predictions["site-IE0001"][max(predictions["site-IE0001"])]["result"]],
+    CRS,
+)
+```
+
+Up to 6 m not every side of the site reaches its line and the input is kept;
+at 7 m the ring cannot be closed and brdr returns an empty result (the
+warning `INVALID_EMPTY_RETURNED` above, never proposed as a prediction). From
+10 m the result is stable: the site follows the river and the outer hedges,
+and the middle hedge, which runs across the site, is not used.
+
+**Live variant: rivers and hedgerows from OpenStreetMap.**
+
+```python
+from shapely.geometry import box
+
+from brdr.aligner import Aligner
+from brdr.configs import ProcessorConfig
+from brdr.loader import DictLoader
+from brdr.osm.loader import OSMLoader
+from brdr.processor import NetworkGeometryProcessor
+
+aligner = Aligner(
+    crs="EPSG:2157", processor=NetworkGeometryProcessor(ProcessorConfig())
+)
+aligner.load_thematic_data(
+    DictLoader({"site-IE0001": box(603800, 741400, 604100, 741600)})  # River Shannon, Athlone
+)
+# Several tags: OSM features that have any of them
+aligner.load_reference_data(
+    OSMLoader(
+        osm_tags={"waterway": True, "barrier": "hedge"},
+        aligner=aligner,
+        included_attributes=("osm_id", "waterway", "barrier"),
+    )
+)
+result = aligner.predict(relevant_distances=list(range(16)))
+```
+
+## Permits
+
+**Problem.** Applicants sketch the area of a permit application on a base map
+and submit it (for example as GeoJSON). Before the permit is registered the
+sketch should match the parcels, and most applications should go through
+without manual work.
+
+**Processor.** The default processor. The key here is `evaluate(...)`: it
+labels every result, and the label tells a pipeline whether the result can
+be accepted automatically or needs a person.
+
+**Relevant distance.** 0–3 m in 0.1 m steps (`evaluate` needs 0 in the
+series).
+
+**Reference.** The cadastre through `WFSReferenceLoader` or
+`OGCFeatureAPIReferenceLoader`; the submission itself through
+`GeoJsonLoader` (a dict), `GeoJsonFileLoader` (a file) or `GeoJsonUrlLoader`
+(a URL).
+
+**Example** (Spain, ETRS89 / UTM 30N). Three applications, triaged with the
+labels that [Predict & Evaluate](prediction-and-evaluation.qmd#reading-an-evaluation-label)
+lists as safe to automate:
+
+```{python}
+{{< include ../examples/use_case_permits.py >}}
+```
+
+```{python}
+#| echo: false
+plot_case(
+    "Permits",
+    parcels,
+    sketches,
+    [shape(f["geometry"]) for f in evaluated["features"]],
+    CRS,
+)
+```
+
+- `PRM-001`, a freehand sketch, has only one stable result: the parcel.
+  brdr labels it `prediction_unique_full` and it can be registered.
+- `PRM-002` is a clean rectangle 1 m beside the parcel. Both the sketch
+  itself and the parcel are stable results, so brdr cannot tell which one the
+  applicant meant: review.
+- `PRM-003` covers a parcel and half of its neighbour: review.
+
+**Live variant: any OGC API Features service that serves your CRS**, here
+the Dutch cadastral map on PDOK (`OGCFeatureAPIReferenceLoader`; for a WFS,
+see [Cadastral cleaning](#cadastral-cleaning)).
+
+```python
+from shapely.geometry import box
+
+from brdr.aligner import Aligner
+from brdr.enums import FullReferenceStrategy
+from brdr.loader import DictLoader, OGCFeatureAPIReferenceLoader
+
+aligner = Aligner(crs="EPSG:28992")
+# The submissions, e.g. GeoJsonFileLoader("submission.geojson", id_property="permit_id")
+aligner.load_thematic_data(DictLoader({"PRM-001": box(113600, 404530, 113730, 404720)}))
+aligner.load_reference_data(
+    OGCFeatureAPIReferenceLoader(
+        url="https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1",
+        collection="perceel",
+        id_property="identificatie_lokaal_id",
+        aligner=aligner,
+    )
+)
+result = aligner.evaluate(
+    relevant_distances=[d / 10 for d in range(31)],
+    full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
+    max_predictions=1,
+)
+```
+
+## Asset management
+
+**Problem.** An organisation keeps a register of its buildings (drawn from
+as-built plans) and of assets attached to them, such as meters or signs.
+The register should match the building footprints on the map.
+
+**Processor.** The default processor: Dieussaert for the building polygons,
+Network for point assets (a point moves onto the nearest reference border
+within the relevant distance). For buildings, use
+`od_strategy=OpenDomainStrategy.EXCLUDE` so that yards and the space between
+buildings are dropped. Run the point assets separately with the default
+`od_strategy`: with `EXCLUDE`, a point outside every building is dropped too
+(empty result, with the remark `OD_EXCLUDED_OUTSIDE_REFERENCE`).
+
+**Relevant distance.** 0–4 m in 0.5 m steps for registers drawn from plans;
+less for surveyed data.
+
+**Reference.** OpenStreetMap `building` with `OSMLoader`, or a national
+building register (INSPIRE Buildings) through `WFSReferenceLoader` or
+`OGCFeatureAPIReferenceLoader`.
+
+**Example** (Portugal, PT-TM06 / ETRS89):
+
+```{python}
+{{< include ../examples/use_case_asset_management.py >}}
+```
+
+```{python}
+#| echo: false
+plot_case(
+    "Asset management",
+    buildings,
+    {**building_assets, **point_assets},
+    [c[max(c)]["result"] for c in predictions.values()],
+    CRS,
+)
+```
+
+The school snaps to its building at 2 m. The sports hall, drawn as one block,
+becomes the two buildings it covers (a `MultiPolygon`). The meter is
+proposed twice: as recorded (0 m) and on the school's east wall (1.5 m).
+
+**Live variant: OpenStreetMap buildings.**
+
+```python
+from shapely.geometry import box
+
+from brdr.aligner import Aligner
+from brdr.configs import ProcessorConfig
+from brdr.enums import OpenDomainStrategy
+from brdr.loader import DictLoader
+from brdr.osm.loader import OSMLoader
+from brdr.processor import AlignerGeometryProcessor
+
+aligner = Aligner(
+    crs="EPSG:3763",
+    processor=AlignerGeometryProcessor(
+        ProcessorConfig(od_strategy=OpenDomainStrategy.EXCLUDE)
+    ),
+)
+aligner.load_thematic_data(
+    DictLoader({"school-A": box(-88200, -104300, -88150, -104260)})
+)
+aligner.load_reference_data(
+    OSMLoader(
+        osm_tags={"building": True},
+        aligner=aligner,
+        included_attributes=("osm_id", "building", "name"),
+    )
+)
+result = aligner.predict(relevant_distances=[d / 2 for d in range(9)])
+```
+
+## Your own reference data
+
+Every recipe works with a reference you have yourself. Load it in the CRS of
+the aligner (reproject it first when needed, for example with GeoPandas):
+
+```python
+import geopandas as gpd
+
+from brdr.aligner import Aligner
+from brdr.loader import GeoDataFrameLoader, GeoJsonFileLoader
+
+CRS = "EPSG:25832"
+aligner = Aligner(crs=CRS)
+aligner.load_thematic_data(...)  # first the thematic data, then the reference
+
+# A GeoPackage or Shapefile, reprojected to the aligner CRS
+reference = gpd.read_file("reference.gpkg").to_crs(CRS)
+aligner.load_reference_data(GeoDataFrameLoader(data=reference, id_property="id"))
+
+# A GeoJSON file that is already in the aligner CRS
+aligner.load_reference_data(GeoJsonFileLoader("reference.geojson", id_property="id"))
+```
+
+| Source | Loader |
+|---|---|
+| GeoPackage, Shapefile, PostGIS, ... (through GeoPandas) | `GeoDataFrameLoader` |
+| GeoJSON dict, file or URL | `GeoJsonLoader`, `GeoJsonFileLoader`, `GeoJsonUrlLoader` |
+| WFS 2.0 (INSPIRE download services, GeoServer, ...) | `WFSReferenceLoader` |
+| OGC API Features | `OGCFeatureAPIReferenceLoader` |
+| OpenStreetMap | `OSMLoader` |
+| Shapely geometries in Python | `DictLoader` |
+| Flanders (GRB), Belgian cadastre, Dutch cadastre | `GRBActualLoader`, `BeCadastralParcelLoader`, `BRKLoader` |
+
+See [Data In & Out](data-guide.qmd) for the CRS and id rules, and the
+[Processor Guide](processor-selection.qmd) and
+[Parameter Guide](parameter-cookbook.qmd) to fine-tune a recipe.

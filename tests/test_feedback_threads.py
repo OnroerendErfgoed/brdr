@@ -46,6 +46,8 @@ def test_worker_messages_are_pushed_from_the_calling_thread():
     caller = threading.get_ident()
     assert {thread for thread, _ in feedback.messages} == {caller}
     warnings = [text for _, text in feedback.messages if text.startswith("warn")]
+    # one warning per feature (6) x distance (3): exactly this because
+    # reuse_equal_results=False above; with reuse, equal results are not recomputed
     assert len(warnings) == 6 * 3
 
 

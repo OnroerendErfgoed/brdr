@@ -1,3 +1,4 @@
+import copy
 import json
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from brdr.constants import EVALUATION_FIELD_NAME
 from brdr.enums import AlignerResultType
 from brdr.enums import Evaluation
+from brdr.enums import FullReferenceStrategy
 from brdr.enums import PredictionStrategy
 from brdr.enums import ProcessorID
 from brdr.ops import AlignmentRun
@@ -29,6 +31,9 @@ from brdr.be.be import BeCadastralParcelLoader
 from brdr.be.grb.loader import GRBFiscalParcelLoader
 from brdr.processor import AlignerGeometryProcessor
 from brdr.processor import SnapGeometryProcessor
+from tests.base_result_data import ID_PROPERTY
+from tests.base_result_data import METADATA_FIELD
+from tests.base_result_data import write_base_result
 
 THEMATIC_FC = {
     "type": "FeatureCollection",
@@ -63,6 +68,32 @@ REFERENCE_FC = {
 }
 
 
+def _two_feature_thematic():
+    fc = copy.deepcopy(THEMATIC_FC)
+    other = copy.deepcopy(fc["features"][0])
+    other["properties"] = {"id": "t2"}
+    fc["features"].append(other)
+    return fc
+
+
+@pytest.fixture
+def spy(monkeypatch):
+    """Records the keyword arguments of an `Aligner` method and calls through."""
+
+    def install(method_name):
+        calls = []
+        original = getattr(Aligner, method_name)
+
+        def wrapper(self, *args, **kwargs):
+            calls.append(kwargs)
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(Aligner, method_name, wrapper)
+        return calls
+
+    return install
+
+
 @pytest.fixture
 def thematic_path(tmp_path):
     path = tmp_path / "thematic.geojson"
@@ -75,12 +106,6 @@ def reference_path(tmp_path):
     path = tmp_path / "reference.geojson"
     path.write_text(json.dumps(REFERENCE_FC), encoding="utf-8")
     return str(path)
-
-
-def test_list_reference_sources_has_geojson_and_grb():
-    prefixes = {src.prefix for src in list_reference_sources()}
-    assert "geojson:" in prefixes
-    assert "grb:" in prefixes
 
 
 def test_resolve_thematic_loader_plain_path(thematic_path):
@@ -174,30 +199,53 @@ def test_run_alignment_with_inline_geojson_dicts():
     assert run.summarize()["thematic_feature_count"] == 1
 
 
-def test_run_evaluation_returns_alignment_run(thematic_path, reference_path):
+def test_run_evaluation_passes_distances_and_default_strategy_to_evaluate(
+    thematic_path, reference_path, spy
+):
+    # Catches: relevant_distances / the documented defaults of
+    # full_reference_strategy, max_predictions and multi_to_best_prediction
+    # being dropped or changed on the way to Aligner.evaluate.
+    calls = spy("evaluate")
     run = run_evaluation(
         thematic_path,
         f"geojson:{reference_path}",
         relevant_distances=[0.0, 0.5, 1.0],
         crs="EPSG:31370",
     )
-    assert isinstance(run, AlignmentRun)
+    assert calls == [
+        {
+            "relevant_distances": [0.0, 0.5, 1.0],
+            "thematic_ids": None,
+            "full_reference_strategy": FullReferenceStrategy.NO_FULL_REFERENCE,
+            "max_predictions": -1,
+            "multi_to_best_prediction": True,
+        }
+    ]
     geojson = run.to_geojson(result_type=AlignerResultType.EVALUATED_PREDICTIONS)
-    assert "result" in geojson
+    assert geojson["result"]["features"]
 
 
-def test_run_evaluation_accepts_max_predictions_and_multi_to_best(
-    thematic_path, reference_path
+def test_run_evaluation_passes_max_predictions_and_multi_to_best(
+    thematic_path, reference_path, spy
 ):
-    run = run_evaluation(
+    # Catches: the prediction-strategy parameters being silently dropped.
+    calls = spy("evaluate")
+    run_evaluation(
         thematic_path,
         f"geojson:{reference_path}",
         relevant_distances=[0.0, 0.5, 1.0],
         max_predictions=1,
-        multi_to_best_prediction=True,
+        multi_to_best_prediction=False,
+        full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
         crs="EPSG:31370",
     )
-    assert isinstance(run, AlignmentRun)
+    assert len(calls) == 1
+    assert calls[0]["max_predictions"] == 1
+    assert calls[0]["multi_to_best_prediction"] is False
+    assert (
+        calls[0]["full_reference_strategy"]
+        == FullReferenceStrategy.PREFER_FULL_REFERENCE
+    )
 
 
 def test_run_prediction_returns_alignment_run(thematic_path, reference_path):
@@ -214,10 +262,14 @@ def test_run_prediction_returns_alignment_run(thematic_path, reference_path):
     assert summary["thematic_feature_count"] == 1
 
 
-def test_run_prediction_default_distances(thematic_path, reference_path):
-    # Aligner.predict() falls back to its own 0.0-3.0m/0.1m range when None.
+def test_run_prediction_default_distances(thematic_path, reference_path, spy):
+    # Without distances, run_prediction hands None to Aligner.predict, which
+    # falls back to its own range. Catches: a different default (e.g. [])
+    # replacing it, which would predict nothing.
+    calls = spy("predict")
     run = run_prediction(thematic_path, f"geojson:{reference_path}", crs="EPSG:31370")
-    assert isinstance(run, AlignmentRun)
+    assert calls[0]["relevant_distances"] is None
+    assert len(run.result.results["t1"]) > 1
 
 
 def test_run_alignment_with_processor_id(thematic_path, reference_path):
@@ -232,15 +284,16 @@ def test_run_alignment_with_processor_id(thematic_path, reference_path):
     assert isinstance(run.aligner.processor, SnapGeometryProcessor)
 
 
-def test_run_alignment_with_thematic_ids(thematic_path, reference_path):
+def test_run_alignment_with_thematic_ids(reference_path):
+    # Catches: thematic_ids being ignored (all features would be processed).
     run = run_alignment(
-        thematic_path,
+        _two_feature_thematic(),
         f"geojson:{reference_path}",
         relevant_distances=[1.0],
         thematic_ids=["t1"],
         crs="EPSG:31370",
     )
-    assert isinstance(run, AlignmentRun)
+    assert set(run.result.results) == {"t1"}
 
 
 def test_build_processor_default_is_aligner_geometry_processor():
@@ -330,57 +383,13 @@ def test_resolve_reference_loader_osm_unknown_preset_raises():
         resolve_reference_loader("osm:bogus", aligner)
 
 
-@pytest.mark.network
 def test_run_grb_actualisation(tmp_path, callback_grb_response):
-    base_result = {
-        "crs": {"properties": {"name": "EPSG:31370"}, "type": "name"},
-        "features": [
-            {
-                "geometry": {
-                    "coordinates": [
-                        [
-                            [138541.4173, 194007.7292],
-                            [138539.3263, 193994.1382],
-                            [138529.3663, 193995.5664],
-                            [138522.0997, 193996.6084],
-                            [138514.9844, 193997.6287],
-                            [138505.8261, 193996.615],
-                            [138498.8406, 193996.4314],
-                            [138492.9442, 193996.2895],
-                            [138491.2246, 193996.2481],
-                            [138491.4111, 194004.8147],
-                            [138514.3685, 194005.1297],
-                            [138520.2585, 194004.5753],
-                            [138520.3946, 194005.5833],
-                            [138520.5426, 194009.732],
-                            [138541.4173, 194007.7292],
-                        ]
-                    ],
-                    "type": "Polygon",
-                },
-                "properties": {
-                    "brdr_base_formula": (
-                        '{"alignment_date": "2024-09-19", "brdr_version": "0.2.1",'
-                        ' "reference_source": {"source": "Adpf", "version_date":'
-                        ' "2022-01-01"}, "full": true, "reference_features":'
-                        ' {"12034A0181/00K000": {"full": true, "area": 503.68,'
-                        ' "percentage": 100, "version_date": "2019-08-30"}},'
-                        ' "reference_od": null, "last_version_date": "2019-08-30"}'
-                    ),
-                    "theme_identifier": "206285",
-                },
-                "type": "Feature",
-            }
-        ],
-        "type": "FeatureCollection",
-    }
-    path = tmp_path / "base_result.geojson"
-    path.write_text(json.dumps(base_result), encoding="utf-8")
+    path = write_base_result(tmp_path)
 
     featurecollections = run_grb_actualisation(
-        str(path),
-        id_property="theme_identifier",
-        base_metadata_field="brdr_base_formula",
+        path,
+        id_property=ID_PROPERTY,
+        base_metadata_field=METADATA_FIELD,
         crs="EPSG:31370",
     )
 
@@ -390,6 +399,13 @@ def test_run_grb_actualisation(tmp_path, callback_grb_response):
     summary = summarize_grb_actualisation(featurecollections)
     assert summary["feature_count"] == 1
     assert sum(summary["evaluations"].values()) == 1
+    assert summary["input_count"] == 1
+    assert (
+        summary["not_affected"]
+        + summary["affected_unchanged"]
+        + summary["affected_evaluated"]
+        == 1
+    )
 
 
 def test_resolve_reference_loader_be_cadastral_rejects_suffix():

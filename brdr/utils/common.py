@@ -3,6 +3,7 @@
 import hashlib
 import uuid
 import warnings
+from datetime import datetime
 
 from shapely import GeometryCollection
 from shapely import make_valid
@@ -17,6 +18,25 @@ from brdr.geometry_utils import safe_unary_union
 from brdr.typings import ProcessResult
 
 log = get_logger(__name__)
+
+
+def local_timestamp() -> str:
+    """Return the current local time as a timezone-aware ISO 8601 timestamp.
+
+    Use this for every date+time value brdr creates itself (e.g. the
+    ``result_time`` of the provenance metadata), so the value always carries
+    an offset. Date-only values keep using ``brdr.constants.DATE_FORMAT``.
+
+    Returns
+    -------
+    str
+        The current local time of the machine running brdr, with second
+        precision and the UTC offset in effect at that moment (daylight
+        saving included), e.g. ``"2026-12-18T10:30:00+01:00"``. The value is
+        unambiguous on any machine or server, is a valid ``xsd:dateTime`` and
+        is readable with ``datetime.fromisoformat``.
+    """
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class MissingIdError(KeyError, ValueError):
@@ -78,24 +98,7 @@ def polygonize_reference_data(dict_ref):
 
 #: Every deprecated API: (deprecated since, removed in). The single place
 #: of the removal schedule; a test fails once a removal is due.
-DEPRECATIONS = {
-    "brdr.aligner._get_metadata_observations_from_process_result()": (
-        "0.17.1",
-        "0.20.0",
-    ),
-    "brdr.aligner._reverse_metadata_observations_to_brdr_observation()": (
-        "0.17.1",
-        "0.20.0",
-    ),
-    "AlignerFeatureCollection.to_geojson()": ("0.18.0", "0.20.0"),
-    "AlignerFeatureCollection.to_geodataframe()": ("0.18.0", "0.20.0"),
-    "AlignerResult.get_results_as_geojson()": ("0.18.0", "0.20.0"),
-    "AlignerResult.get_results_as_geodataframe()": ("0.18.0", "0.20.0"),
-    "AlignerResult.save_results()": ("0.18.0", "0.20.0"),
-    "_input=": ("0.18.0", "0.20.0"),
-    "reference_candidates/reference_elements_candidates/"
-    "reference_union_candidates=": ("0.19.0", "0.20.0"),
-}
+DEPRECATIONS: dict[str, tuple[str, str]] = {}
 
 
 def _warn_deprecated(old: str, new: str, stacklevel: int = 3) -> None:

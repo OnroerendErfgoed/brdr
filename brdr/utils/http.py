@@ -32,6 +32,41 @@ log = get_logger(__name__)
 DEFAULT_REQUEST_TIMEOUT = 60
 
 
+class ReferenceServiceUnavailableError(ConnectionError):
+    """
+    Raised when reference data cannot be loaded because the web service that
+    provides it is unavailable (unreachable, timing out, returning an HTTP
+    error or a response that is not the expected data).
+
+    It is a `ConnectionError` (so also an `OSError`): code that already
+    handles network errors keeps working. The message names the data source
+    and the endpoint, so the user knows the problem lies with the external
+    service and not with their input.
+
+    Attributes
+    ----------
+    source : str
+        Human-readable name of the data source.
+    url : str
+        The endpoint that could not be used.
+    """
+
+    def __init__(self, source: str, url: str, reason: str):
+        self.source = source
+        self.url = url
+        self.reason = reason
+        super().__init__(
+            f"Reference data could not be loaded: the data source endpoint of "
+            f"{source} is unavailable ({url}): {reason}. This is a problem "
+            f"with the external service, not with your input; try again "
+            f"later or use another reference source."
+        )
+
+    def __reduce__(self):
+        # Keeps the error picklable (e.g. across process pools).
+        return type(self), (self.source, self.url, self.reason)
+
+
 _HTTP_SESSION: Session | None = None
 _HTTP_SESSION_LOCK = threading.Lock()
 

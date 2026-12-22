@@ -1,3 +1,5 @@
+import contextlib
+import contextvars
 import logging
 import sys
 import threading
@@ -136,3 +138,71 @@ class Logger:
             pending, self._pending = self._pending, []
         for text in pending:
             self.feedback.pushInfo(text)
+
+
+# The `Logger` of the Aligner that is loading data, if any (see
+# `feedback_scope`). A context variable: every thread (and asyncio task) has
+# its own, so a load in one thread never reports to another Aligner.
+_active_feedback_logger = contextvars.ContextVar(
+    "brdr_active_feedback_logger", default=None
+)
+
+
+@contextlib.contextmanager
+def feedback_scope(logger):
+    """
+    Sends brdr's log messages of the code in the ``with`` block (e.g. the
+    load-time warnings of the loaders and of `normalize_geometries`) to the
+    feedback object of `logger`, as `report` does.
+
+    `Aligner.load_thematic_data` and `Aligner.load_reference_data` wrap the
+    loader with it, so these messages reach the Aligner's feedback (in brdrQ:
+    the Processing log) in the same way as the Aligner's own messages.
+
+    Parameters
+    ----------
+    logger : Logger or None
+        The `Logger` to send to. None: no change (messages go to the "BRDR"
+        logger).
+    """
+    if logger is None:
+        yield
+        return
+    token = _active_feedback_logger.set(logger)
+    try:
+        yield
+    finally:
+        _active_feedback_logger.reset(token)
+
+
+def report(log: logging.Logger, level: int, msg: str, *args) -> None:
+    """
+    Logs a message to `log`, or, inside a `feedback_scope` with a feedback
+    object, sends it to that feedback object instead (as
+    `Logger.feedback_info` / `Logger.feedback_warning` do).
+
+    Use it instead of ``log.warning(...)`` for messages a user should see
+    while loading data: one message per load, not one per feature.
+
+    Parameters
+    ----------
+    log : logging.Logger
+        Logger to use without a feedback object (a logger of `get_logger`).
+    level : int
+        Logging level, e.g. ``logging.WARNING``.
+    msg : str
+        Message, with ``%``-style placeholders for `args`.
+    *args
+        Values for the placeholders.
+    """
+    logger = _active_feedback_logger.get()
+    if logger is None or logger.feedback is None:
+        log.log(level, msg, *args)
+        return
+    text = msg % args if args else msg
+    if level >= logging.WARNING:
+        logger.feedback_warning(text)
+    elif level >= logging.INFO:
+        logger.feedback_info(text)
+    else:
+        logger.feedback_debug(text)

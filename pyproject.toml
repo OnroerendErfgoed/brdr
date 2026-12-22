@@ -1,7 +1,25 @@
 [project]
 name = "brdr"
-version = "0.19.0"
-description = "BRDR - a Python library to assist in realigning geometries (OGC Simple Features) to reference borders "
+version = "0.20.0"
+description = "Align polygons, lines and points to reference borders (cadastral parcels, GRB, OSM, ...): snap misaligned boundaries to a reference layer and predict the most stable result"
+keywords = [
+    "align polygons to reference borders",
+    "boundary alignment",
+    "snap parcels to cadastral boundaries",
+    "snap geometries",
+    "conflation",
+    "geometry alignment",
+    "reference layer",
+    "cadastral parcels",
+    "GRB",
+    "OpenStreetMap",
+    "topology",
+    "GIS",
+    "geospatial",
+    "shapely",
+    "geopandas",
+    "MCP",
+]
 readme = { file = "README.md", content-type = "text/markdown" }
 license = { file = "LICENSE" }
 authors = [

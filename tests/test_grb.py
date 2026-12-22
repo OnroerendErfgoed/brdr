@@ -1,9 +1,9 @@
 from datetime import date
-from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
-import numpy as np
 from shapely import Polygon
 from shapely import from_wkt
+from shapely.geometry import box, mapping
 
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
@@ -19,12 +19,40 @@ from brdr.loader import DictLoader
 from tests.testdata.responses import grb_responses
 
 
+def _requested_collections(requests_mock):
+    """Names of the OGC collections (e.g. ``Adpf2023``) requested so far."""
+    return {
+        call.request.url.split("/collections/")[1].split("/")[0]
+        for call in requests_mock.calls
+    }
+
+
+def _square(x, y, size):
+    """Square of ``size`` m with its lower-left corner at (x + 100000, y + 100000)."""
+    return box(x + 100000, y + 100000, x + 100000 + size, y + 100000 + size)
+
+
+def _parcel(parcel_id, geometry, versdatum="2024-03-01"):
+    """Minimal GRB parcel feature, as served by the OGC API."""
+    return {
+        "type": "Feature",
+        "id": f"ADP.{parcel_id}",
+        "geometry": mapping(geometry),
+        "geometry_name": "SHAPE",
+        "properties": {"CAPAKEY": str(parcel_id), "VERSDATUM": versdatum},
+    }
+
+
 class TestGrb:
 
     def test_grbtype_enum(self):
-        print(GRBType)
-        for item in GRBType:
-            print(f"{item.name} = {item.value}")
+        # the member names are the OGC collection names used in the request URL
+        assert GRBType.ADP.name == "ADP"
+        assert GRBType["GBG"].name == "GBG"
+        assert {"ADP", "GBG", "KNW", "WBN"} <= {item.name for item in GRBType}
+        # names are unique and every member has a value
+        assert len({item.name for item in GRBType}) == len(list(GRBType))
+        assert all(item.value for item in GRBType)
 
     def test_get_last_version_date(self, callback_grb_response):
         geom = Polygon(
@@ -45,7 +73,10 @@ class TestGrb:
         )
 
         out = get_last_version_date(geom, crs="EPSG:31370")
-        assert isinstance(out, date)
+        # 2024-06-11 is the newest VERSDATUM of the features of `grb_response`
+        # that intersect `geom` (the other one is 2018-12-01). Guards a wrong
+        # max/sort (oldest or first feature instead of the newest).
+        assert out == date(2024, 6, 11)
 
     def test_is_grb_changed(self, callback_grb_response):
         # Check if the result of the _buffer_neg_pos gives an equal geometry
@@ -78,72 +109,56 @@ class TestGrb:
         assert out
 
     def test_is_grb_changed_outerborder(self, callback_grb_response):
-        geom = Polygon(
-            [
-                [171778.79554631, 171796.04172135],
-                [171780.54140231, 171797.88044135],
-                [171740.01385028, 171836.32306538],
-                [171739.78799428, 171836.13202538],
-                [171739.78005828, 171836.12530538],
-                [171737.61788228, 171834.29663338],
-                [171723.46709827, 171822.32882537],
-                [171726.93359427, 171819.40389737],
-                [171753.40873029, 171797.06514535],
-                [171761.2615303, 171790.43916135],
-                [171768.0429703, 171784.71724134],
-                [171778.79554631, 171796.04172135],
-            ]
-        )
-        out = is_grb_changed(
-            geom,
-            border_distance=0,
+        """``border_distance`` restricts the check to a ring along the border.
+
+        A parcel changed in the interior only counts with ``border_distance=0``;
+        a parcel changed at the border counts for both. Guards the donut logic
+        of ``get_last_version_date`` (the bare dates do not matter here).
+        """
+        geom = _square(0, 0, 100)
+        callback_grb_response["features"] = [_parcel("interior", _square(40, 40, 20))]
+        kwargs = dict(
             grb_type=GRBType.ADP,
-            date_start=date(2021, 7, 1),
+            date_start=date(2024, 1, 1),
+            date_end=date(2024, 12, 31),
             crs="EPSG:31370",
         )
-        assert out
-        out = is_grb_changed(
-            geom,
-            border_distance=10,
-            grb_type=GRBType.ADP,
-            date_start=date(2021, 7, 1),
-            crs="EPSG:31370",
-        )
-        assert out
+        assert is_grb_changed(geom, border_distance=0, **kwargs)
+        assert not is_grb_changed(geom, border_distance=10, **kwargs)
+
+        callback_grb_response["features"] = [_parcel("edge", _square(-20, 40, 30))]
+        assert is_grb_changed(geom, border_distance=0, **kwargs)
+        assert is_grb_changed(geom, border_distance=10, **kwargs)
 
     def test_get_geoms_affected_by_grb_change_outerborder(self, callback_grb_response):
-        thematic_dict = {
-            "theme_id_1": Polygon(
-                [(170000, 170000), (170000, 172000), (172000, 172000), (172000, 170000)]
-            )
-        }
-        aligner = Aligner(crs="EPSG:31370")
-        aligner.load_thematic_data(DictLoader(thematic_dict))
-        affected = get_affected_ids_by_grb_change(
+        """Bulk variant of the border test: only a changed border parcel is
+        affected when ``border_distance > 0``."""
+        thematic_dict = {"theme_id_1": _square(0, 0, 100)}
+        kwargs = dict(
             thematic_geometries=thematic_dict,
             grb_type=GRBType.ADP,
-            date_start=date(2025, 1, 1),
-            date_end=date.today(),
+            date_start=date(2024, 1, 1),
+            date_end=date(2024, 12, 31),
             one_by_one=False,
-            border_distance=0,
             crs="EPSG:31370",
         )
-        affected_1 = len(affected)
-        assert affected_1 > 0
+        callback_grb_response["features"] = [_parcel("interior", _square(40, 40, 20))]
+        assert get_affected_ids_by_grb_change(border_distance=0, **kwargs) == [
+            "theme_id_1"
+        ]
+        assert get_affected_ids_by_grb_change(border_distance=10, **kwargs) == []
 
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date(2025, 1, 1),
-            date_end=date.today(),
-            one_by_one=False,
-            border_distance=10,
-            crs="EPSG:31370",
-        )
-        affected_2 = len(affected)
-        assert affected_2 == affected_1
+        callback_grb_response["features"] = [_parcel("edge", _square(-20, 40, 30))]
+        assert get_affected_ids_by_grb_change(border_distance=10, **kwargs) == [
+            "theme_id_1"
+        ]
 
     def test_get_geoms_affected_by_grb_change(self, callback_grb_response):
+        # Fixed dates relative to the recorded mock (#423): never compare
+        # date.today() with recorded data, that is a time bomb.
+        # Newest VERSDATUM of the mocked parcels intersecting each geometry:
+        #   theme_id_1: 2018-12-01, theme_id_2: 2024-04-15
+        callback_grb_response.update(grb_responses.grb_response4)
         thematic_dict = {
             "theme_id_1": from_wkt(
                 "MultiPolygon (((174184.09476602054201066 171899.68933439542888664, "
@@ -152,32 +167,7 @@ class TestGrb:
                 "174182.10876987033407204 171836.13745758961886168, "
                 "174184.88916448061354458 171873.07698598300339654, "
                 "174184.09476602054201066 171899.68933439542888664)))"
-            )
-        }
-        aligner = Aligner(crs="EPSG:31370")
-        aligner.load_thematic_data(DictLoader(thematic_dict))
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) == 0
-
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) == 0
-
-        callback_grb_response.update(grb_responses.grb_response4)
-        thematic_dict2 = {
+            ),
             "theme_id_2": from_wkt(
                 "MultiPolygon (((174180.20077791667426936 171966.14649116666987538, "
                 "174415.60530965600628406 171940.9636807945498731, "
@@ -185,55 +175,68 @@ class TestGrb:
                 "174182.10876987033407204 171836.13745758961886168, "
                 "174184.88916448061354458 171873.07698598300339654, "
                 "174180.20077791667426936 171966.14649116666987538)))"
-            )
+            ),
         }
-        aligner2 = Aligner(crs="EPSG:31370")
-        aligner2.load_thematic_data(DictLoader(thematic_dict2))
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict2,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=True,
-            crs="EPSG:31370",
-        )
-        assert len(affected) > 0
 
-    def test_get_geoms_affected_by_grb_change_bulk(self, callback_grb_response):
-        thematic_dict = {
-            "theme_id_1": from_wkt(
-                "MultiPolygon (((174180.20077791667426936 171966.14649116666987538, "
-                "174415.60530965600628406 171940.9636807945498731, "
-                "174388.65236948925303295 171770.99678386366576888, "
-                "174182.10876987033407204 171836.13745758961886168, "
-                "174184.88916448061354458 171873.07698598300339654, "
-                "174180.20077791667426936 171966.14649116666987538)))"
+        def affected(date_start, date_end):
+            return get_affected_ids_by_grb_change(
+                thematic_geometries=thematic_dict,
+                grb_type=GRBType.ADP,
+                date_start=date_start,
+                date_end=date_end,
+                one_by_one=True,
+                crs="EPSG:31370",
             )
-        }
-        aligner = Aligner(crs="EPSG:31370")
-        aligner.load_thematic_data(DictLoader(thematic_dict))
+
+        # window contains the newest version date of theme_id_2 (2024-04-15)
+        assert affected(date(2024, 1, 1), date(2024, 12, 31)) == ["theme_id_2"]
+        # both geometries intersect the mock, but their newest version date is
+        # before the window start: not affected
+        assert affected(date(2024, 5, 1), date(2024, 12, 31)) == []
+        # ... or after the window end: not affected
+        assert affected(date(2024, 1, 1), date(2024, 4, 14)) == []
+        # window bounds are inclusive
+        assert affected(date(2024, 4, 15), date(2024, 4, 15)) == ["theme_id_2"]
+        # window containing the version date of theme_id_1 only (2018-12-01)
+        assert affected(date(2018, 1, 1), date(2018, 12, 31)) == ["theme_id_1"]
+
+    def test_get_geoms_affected_by_grb_change_bulk(
+        self, callback_grb_response, requests_mock
+    ):
+        """The bulk path filters on VERSDATUM on the server (CQL), so the mock
+        cannot apply the dates: assert that the request carries them."""
+        thematic_dict = {"theme_id_1": _square(0, 0, 100)}
+        callback_grb_response["features"] = [_parcel("p1", _square(40, 40, 20))]
         affected = get_affected_ids_by_grb_change(
             thematic_geometries=thematic_dict,
             grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1),
-            date_end=date.today(),
+            date_start=date(2024, 1, 1),
+            date_end=date(2024, 12, 31),
             one_by_one=False,
             crs="EPSG:31370",
         )
-        assert len(affected) == 0
+        assert affected == ["theme_id_1"]
+        queries = [parse_qs(urlparse(c.request.url).query) for c in requests_mock.calls]
+        assert queries
+        for query in queries:
+            assert query["filter"] == ["VERSDATUM>2024-01-01 AND VERSDATUM<2024-12-31"]
+            assert query["filter-lang"] == ["cql-text"]
 
-        callback_grb_response.update(grb_responses.grb_response4)
-        affected = get_affected_ids_by_grb_change(
-            thematic_geometries=thematic_dict,
-            grb_type=GRBType.ADP,
-            date_start=date.today() - timedelta(days=1000),
-            date_end=date.today(),
-            one_by_one=False,
-            crs="EPSG:31370",
+        # no parcel returned for the window: nothing affected
+        callback_grb_response["features"] = []
+        assert (
+            get_affected_ids_by_grb_change(
+                thematic_geometries=thematic_dict,
+                grb_type=GRBType.ADP,
+                date_start=date(2024, 1, 1),
+                date_end=date(2024, 12, 31),
+                one_by_one=False,
+                crs="EPSG:31370",
+            )
+            == []
         )
-        assert len(affected) > 0
 
-    def test_grbfiscalparcelloader(self, callback_grb_response):
+    def test_grbfiscalparcelloader(self, callback_grb_response, requests_mock):
         callback_grb_response.update(grb_responses.grb_response5)
         thematic_dict = {
             "theme_id_1": from_wkt(
@@ -245,9 +248,12 @@ class TestGrb:
         aligner.load_thematic_data(loader)
         loader = GRBFiscalParcelLoader(year="2023", aligner=aligner)
         aligner.load_reference_data(loader)
-        assert len(aligner.reference_data.features) == 52
+        expected = len(grb_responses.grb_response5["features"])
+        assert len(aligner.reference_data.features) == expected
+        # the requested collection must be the one of the requested year
+        assert _requested_collections(requests_mock) == {"Adpf2023"}
 
-    def test_grbspecificdateparcelloader(self, callback_grb_response):
+    def test_grbspecificdateparcelloader(self, callback_grb_response, requests_mock):
         callback_grb_response.update(grb_responses.grb_response5)
         thematic_dict = {
             "theme_id_1": from_wkt(
@@ -257,15 +263,31 @@ class TestGrb:
         aligner = Aligner(crs="EPSG:31370")
         loader = DictLoader(thematic_dict)
         aligner.load_thematic_data(loader)
+        expected = len(grb_responses.grb_response5["features"])
         loader = GRBSpecificDateParcelLoader(date="2023-01-03", aligner=aligner)
         aligner.load_reference_data(loader)
-        assert len(aligner.reference_data.features) == 52
+        assert len(aligner.reference_data.features) == expected
+        # the year of the date is requested; the year before is only used to
+        # look up parcels that are newer than the date
+        collections = _requested_collections(requests_mock)
+        assert "Adpf2023" in collections
+        assert collections <= {"Adpf2022", "Adpf2023"}
 
-        callback_grb_response["features"].pop()
-        callback_grb_response["numberReturned"] = 51
+        # a later request that returns one feature less (slice, never mutate
+        # the shared mock data)
+        callback_grb_response["features"] = callback_grb_response["features"][:-1]
+        callback_grb_response["numberReturned"] = expected - 1
         loader = GRBSpecificDateParcelLoader(date="2023-08-03", aligner=aligner)
         aligner.load_reference_data(loader)
-        assert len(aligner.reference_data.features) == 51
+        assert len(aligner.reference_data.features) == expected - 1
+
+        # the collection follows the year of the requested date
+        requests_mock.calls.reset()
+        loader = GRBSpecificDateParcelLoader(date="2022-05-03", aligner=aligner)
+        aligner.load_reference_data(loader)
+        collections = _requested_collections(requests_mock)
+        assert "Adpf2022" in collections
+        assert "Adpf2023" not in collections
 
     def test_update_to_actual_grb(self, callback_grb_response):
         # Create a featurecollection (aligned on 2022), to use for the 'update_to_actual_grb'
@@ -323,7 +345,11 @@ class TestGrb:
         for feature in featurecollections["result"]["features"]:
             assert isinstance(feature["properties"][EVALUATION_FIELD_NAME], Evaluation)
 
-    def test_wegbaan_reference(self, callback_grb_response):
+    def test_wegbaan_reference(self, callback_grb_response, requests_mock):
+        """The WBN loader requests the WBN collection.\n\n        The mock serves ADP parcels whatever collection is asked, so only the
+        request and the loading of the served features can be checked here, not
+        an alignment against road segments.
+        """
         aligner = Aligner(crs="EPSG:31370")
         # Load thematic data & reference data
         thematic_dict = {
@@ -336,8 +362,7 @@ class TestGrb:
         aligner.load_reference_data(
             GRBActualLoader(aligner=aligner, grb_type=GRBType.WBN, partition=1000)
         )
-        series = np.arange(0, 1010, 100, dtype=int) / 100
-        # predict which relevant distances are interesting to propose as resulting
-        # geometry
-        prediction_result = aligner.predict(series)
-        assert len(prediction_result.results) == len(thematic_dict)
+        assert _requested_collections(requests_mock) == {"WBN"}
+        assert len(aligner.reference_data.features) == len(
+            callback_grb_response["features"]
+        )

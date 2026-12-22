@@ -1,6 +1,5 @@
 """The result of an alignment run: `AlignerResult` and its export helpers."""
 
-import json
 import os
 from collections import defaultdict
 from typing import Any
@@ -31,11 +30,12 @@ from brdr.enums import ProcessRemark
 from brdr.typings import InputId
 from brdr.typings import ProcessResult
 from brdr.utils.common import _require_pyarrow
-from brdr.utils.common import _warn_deprecated
+from brdr.utils.features import _process_result_geometries
 from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import get_geojsons_from_process_results
-from brdr.utils.features import write_featurecollection_to_geojson
+from brdr.geometry_utils import _warns_zm_dropped
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresult
+from brdr.utils.serialization import dump_json
 
 log = get_logger(__name__)
 
@@ -71,6 +71,13 @@ RESULT_GEOMETRY_NAMES = (
     "result_relevant_intersection",
     "result_relevant_diff",
 )
+
+
+def _result_geometries(result, *args, include_geometry=True, **kwargs):
+    """The geometries an AlignerResult export writes (of all results)."""
+    if not include_geometry:
+        return []
+    return _process_result_geometries(result.results)
 
 
 class AlignerResult:
@@ -245,31 +252,6 @@ class AlignerResult:
         else:
             raise ValueError(f"Unknown result type: {result_type}")
 
-    def get_results_as_geojson(
-        self,
-        aligner: "Aligner",
-        result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
-        add_metadata: bool = False,
-        add_original_attributes: bool = False,
-    ) -> Dict[str, Any]:
-        """
-        Deprecated: use ``to_geojson(aligner, geometry=...)``.
-
-        Returns a dict with one GeoJSON FeatureCollection per result geometry
-        (``result``, ``result_diff``, ...). ``to_geojson`` returns one
-        FeatureCollection; pick the geometry with its ``geometry`` argument.
-        """
-        _warn_deprecated(
-            "AlignerResult.get_results_as_geojson()",
-            "AlignerResult.to_geojson(aligner, geometry=...)",
-        )
-        return self._geojson_collections(
-            aligner=aligner,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
-
     def _geojson_collections(
         self,
         aligner: "Aligner",
@@ -346,27 +328,6 @@ class AlignerResult:
         )
         self._geojson_cache[cache_key] = output
         return output
-
-    def get_results_as_geodataframe(
-        self,
-        aligner: "Aligner",
-        result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
-        add_metadata: bool = False,
-        add_original_attributes: bool = False,
-    ):
-        """
-        Deprecated: use ``to_gdf(aligner, ...)``.
-        """
-        _warn_deprecated(
-            "AlignerResult.get_results_as_geodataframe()",
-            "AlignerResult.to_gdf(aligner, ...)",
-        )
-        return self._results_geodataframe(
-            aligner=aligner,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
 
     def _results_geodataframe(
         self,
@@ -450,6 +411,7 @@ class AlignerResult:
             f"Unknown profile '{profile}'. Expected one of: minimal, full, analysis."
         )
 
+    @_warns_zm_dropped("GeoDataFrame export", _result_geometries)
     def to_gdf(
         self,
         aligner: "Aligner",
@@ -512,6 +474,7 @@ class AlignerResult:
             gdf = gdf.drop(columns=[gdf.geometry.name])
         return gdf
 
+    @_warns_zm_dropped("GeoJSON export", _result_geometries)
     def to_geojson(
         self,
         aligner: "Aligner",
@@ -604,6 +567,7 @@ class AlignerResult:
         output["features"] = features
         return output
 
+    @_warns_zm_dropped("GeoJSON file export", _result_geometries)
     def to_geojson_file(
         self,
         aligner: "Aligner",
@@ -635,9 +599,10 @@ class AlignerResult:
         )
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fp:
-            json.dump(payload, fp, ensure_ascii=False)
+            dump_json(payload, fp, ensure_ascii=False)
         return {"path": path, "format": "geojson"}
 
+    @_warns_zm_dropped("GeoParquet export", _result_geometries)
     def to_parquet(
         self,
         aligner: "Aligner",
@@ -669,6 +634,7 @@ class AlignerResult:
         _geometry_columns_as_geoseries(gdf).to_parquet(path)
         return {"path": path, "format": "parquet", "feature_count": len(gdf)}
 
+    @_warns_zm_dropped("GeoPackage export", _result_geometries)
     def to_gpkg(
         self,
         aligner: "Aligner",
@@ -804,51 +770,3 @@ class AlignerResult:
         raise ValueError(
             f"Unknown export format '{format}'. Supported: gdf, geojson, json, parquet, gpkg."
         )
-
-    def save_results(
-        self,
-        aligner: "Aligner",
-        path: str,
-        result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
-        add_metadata: bool = False,
-        add_original_attributes: bool = False,
-    ) -> None:
-        """
-        Exports the results as multiple GeoJSON files to a directory.
-
-        Creates separate files for original results, differences, and specific
-        area changes (added/removed).
-
-        Parameters
-        ----------
-        aligner : Aligner
-            The 'Aligner' object for spatial context.
-        path : str
-            Target directory path where files will be created.
-        result_type : AlignerResultType
-            Type of results to export. Defaults to PROCESSRESULTS.
-        add_metadata : bool
-            Whether to include alignment observations in the output.
-        add_original_attributes : bool
-            Whether to include original feature attributes.
-
-        Notes
-        -----
-        The output files follow the naming convention: `{result_type}_{name}.geojson`.
-
-        Deprecated: use ``to_geojson_file(aligner, path, geometry=...)`` (one
-        file per call) or ``to_gpkg``.
-        """
-        _warn_deprecated(
-            "AlignerResult.save_results()",
-            "AlignerResult.to_geojson_file(aligner, path, geometry=...) or to_gpkg()",
-        )
-        fcs = self._geojson_collections(
-            aligner=aligner,
-            result_type=result_type,
-            add_metadata=add_metadata,
-            add_original_attributes=add_original_attributes,
-        )
-        for name, fc in fcs.items():
-            file_name = f"{result_type.value}_{name}.geojson"
-            write_featurecollection_to_geojson(os.path.join(path, file_name), fc)

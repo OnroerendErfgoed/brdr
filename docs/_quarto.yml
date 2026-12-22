@@ -1,11 +1,26 @@
 project:
   type: website
-  resources: figures
+  resources:
+    - figures
+    # Served at the site root for LLMs/agents (https://llmstxt.org)
+    - llms.txt
 
 website:
   repo-url: https://github.com/OnroerendErfgoed/brdr
   repo-actions: [ source, issue ]
   title: "BRDR - Aligning borders"
+  # The in-depth algorithm pages (docs/algorithms/) have a sidebar of their own,
+  # reached from the Processor Guide; they are not in the navbar. Pages in that
+  # folder pick it up through docs/algorithms/_metadata.yml.
+  sidebar:
+    - id: algorithms
+      title: "Algorithms"
+      style: docked
+      contents:
+        - algorithms/index.qmd
+        # the other pages, in the order of their `order:` front matter (the
+        # number of the algorithm in issue #455)
+        - auto: "algorithms/*.qmd"
   navbar:
     logo: "static/logo.svg"
     left:
@@ -22,6 +37,8 @@ website:
         href: metadata-guide.qmd
       - text: How-to
         href: how-to.qmd
+      - text: Use cases
+        href: use-cases.qmd
       - text: CLI
         href: cli.qmd
       - text: MCP Server
@@ -150,6 +167,14 @@ quartodoc:
       contents:
         - ProcessorConfig
         - AlignerConfig
+    - title: Path scoring
+      package: brdr.path_scoring
+      desc: Scoring strategies for the candidate paths of the network processors
+      contents:
+        - register_path_scorer
+        - combine_scorers
+        - available_path_scorers
+        - get_path_scorer
     - title: GRB (Flanders-specific)
       package: brdr.be.grb
       desc: GRB (Flanders-specific) classes, methods, enumerators,...
@@ -158,8 +183,10 @@ quartodoc:
         - name: loader.GRBFiscalParcelLoader
         - name: loader.GRBSpecificDateParcelLoader
         - name: grb.update_featurecollection_to_actual_grb
+        - name: grb.summarize_grb_actualisation
         - name: utils.is_grb_changed
         - name: utils.get_affected_ids_by_grb_change
+        - name: utils.get_available_fiscal_parcel_years
         - name: enums.GRBType
     - title: Belgium
       package: brdr.be
@@ -167,6 +194,7 @@ quartodoc:
       contents:
         - name: be.BeCadastralParcelLoader
         - name: be.BeAdministrativeBoundaryLoader
+        - name: be.check_be_cadastral_service
         - name: oe.loader.OnroerendErfgoedLoader
     - title: Netherlands
       package: brdr.nl
@@ -188,9 +216,19 @@ quartodoc:
         - name: ops.run_grb_actualisation
         - name: ops.AlignmentRun
         - name: ops.list_reference_sources
+        - name: ops.ReferenceSourceInfo
+        - name: utils.http.ReferenceServiceUnavailableError
         - name: config_schema.describe_processor_config
         - name: config_schema.describe_aligner_config
         - name: config_schema.generate_example_config_yaml
+    - title: Serialization
+      package: brdr
+      desc: JSON serialization of attribute values, shared by all JSON exports.
+      contents:
+        - name: utils.serialization.to_json_compatible
+        - name: utils.serialization.json_default
+        - name: utils.serialization.dumps_json
+        - name: utils.serialization.dump_json
     - title: Visualization-functions (optional by pip install brdr[viz])
       package: brdr.viz
       desc: Functions to plot and animate alignment results.

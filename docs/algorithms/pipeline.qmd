@@ -1,0 +1,197 @@
+---
+title: "The alignment pipeline"
+order: 1
+---
+
+## Purpose and when to read this
+
+What happens between `aligner.process(...)` and the `AlignerResult` you get
+back: which step does what, where a processor plugs in, and which steps are the
+same for every processor. Read it to understand (or debug) a result. To *choose*
+a processor see the [Processor Guide](../processor-selection.qmd).
+
+## Inputs and parameters that matter
+
+| Input | Where | Effect on the pipeline |
+|---|---|---|
+| `relevant_distances` | `Aligner.process(...)` | One result per distance; sorted, without duplicates, each a finite number ≥ 0 (`_validate_relevant_distances`) |
+| `processor` | `Aligner(processor=...)` | The algorithm that moves the border (default `AlignerGeometryProcessor`) |
+| `ProcessorConfig` | the processor | Thresholds and strategies of the processor (`od_strategy`, `threshold_*`, ...) |
+| `correction_distance` (0.01), `mitre_limit` (10) | `AlignerConfig` | Technical tolerances for cleaning slivers and for buffering |
+| `reuse_equal_results` (True) | `AlignerConfig` | Compute consecutive distances with the same outcome once |
+| `max_workers` | `AlignerConfig` / `process(max_workers=)` | Threads over (feature, distance) pairs; `-1` = serial |
+| `processing_area` | `Aligner.process(...)` | Only the part inside the area is aligned; the rest is kept |
+
+All geometries are in a projected CRS in metres; brdr does not reproject.
+
+## Step by step
+
+`Aligner.process` turns every (thematic feature, relevant distance) pair into
+one `ProcessResult`:
+
+1. **Validate.** `_validate_relevant_distances` sorts and de-duplicates the
+   distances and rejects missing, negative or non-finite values; unknown
+   `thematic_ids` raise a `ValueError`. A `processing_area` is made valid
+   first (`ensure_valid`).
+2. **Preselect references** (only for more than one distance and without a
+   `processing_area`). `BaseProcessor.build_reference_context` finds the
+   reference features near the thematic geometry once, for the *largest*
+   distance, so that every smaller distance reuses them.
+3. **Plan distance groups.** With `reuse_equal_results`,
+   `BaseProcessor.plan_distance_groups` asks the processor which consecutive
+   distances are guaranteed to give the same result. Only the Dieussaert
+   processor (and the default processor, for polygons) plans groups; for the
+   others every distance is its own group (see [Dieussaert](dieussaert.qmd)).
+4. **Run the tasks** over a thread pool (`ThreadPoolExecutor`). The first
+   distance of every group is processed by `BaseProcessor.process`; the other
+   distances of the group are derived from that raw result with
+   `BaseProcessor.derive_process_result`.
+5. **`BaseProcessor.process`** is the same for all processors: it calls
+   `_validate_input` (e.g. Dieussaert only accepts polygons), applies the
+   `processing_area` (`_process_with_processing_area`: process the area plus a
+   context band, clip back, keep the rest) and then calls the processor's
+   `_process_core`.
+6. **`_process_core`** is where the processors differ: it builds a *pre-result*,
+   the raw aligned geometry.
+7. **Post-processing.** `BaseProcessor._postprocess_preresult` cleans the
+   pre-result and fills the difference fields. Dieussaert, Network, Anchor and
+   Snap call it themselves; `AlignerGeometryProcessor` and `TopologyProcessor`
+   delegate to processors that do.
+8. **Finish in the Aligner.** Every geometry in the result goes through
+   `ensure_valid_output`, then `descriptor.describe` adds observations
+   (`add_observations`) and metadata (`log_metadata`).
+9. **Collect.** The results are returned as an `AlignerResult`:
+   `results[thematic_id][relevant_distance]` is a `ProcessResult` with
+   `result`, `result_diff`, `result_diff_plus`, `result_diff_min`,
+   `result_relevant_intersection`, `result_relevant_diff` and `properties`
+   (including the `brdr_remark` list), `metadata` and `observations`.
+
+`Aligner.predict` and `Aligner.evaluate` do not align differently: they call
+`process` for a series of distances and then analyse the results (see below).
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    A["Aligner.process()"] --> V["_validate_relevant_distances()"]
+    V --> P{"more than 1 distance,<br/>no processing_area?"}
+    P -- yes --> CTX["BaseProcessor.build_reference_context()"]
+    CTX --> PLAN["BaseProcessor.plan_distance_groups()<br/>(if reuse_equal_results)"]
+    P -- no --> T
+    PLAN --> T["tasks per (feature, distance)<br/>ThreadPoolExecutor"]
+    T --> F{"first distance of its group?"}
+    F -- yes --> PROC["BaseProcessor.process()"]
+    F -- no --> DER["BaseProcessor.derive_process_result()"]
+    PROC --> VAL["_validate_input()"]
+    VAL --> AREA{"processing_area?"}
+    AREA -- yes --> SCOPE["_process_with_processing_area()"]
+    AREA -- no --> CORE
+    SCOPE --> CORE["_process_core()<br/>processor-specific pre-result"]
+    CORE --> POST["_postprocess_preresult()"]
+    POST --> OUT["ensure_valid_output()"]
+    DER --> OUT
+    OUT --> DESC["descriptor.describe()"]
+    DESC --> RES["AlignerResult"]
+```
+
+Where each processor plugs in: only at `_process_core` (and, for the
+Dieussaert processor, at the two group hooks `plan_distance_groups` and
+`derive_process_result`).
+
+| Processor | `_process_core` builds the pre-result by... |
+|---|---|
+| `DieussaertGeometryProcessor` | overlaying polygons: keep or drop each reference polygon (see [Dieussaert](dieussaert.qmd)) |
+| `NetworkGeometryProcessor`, `AnchorGeometryProcessor` | routing over a graph of the reference lines |
+| `SnapGeometryProcessor` | moving vertices to nearby reference vertices/edges |
+| `TopologyProcessor` | aligning shared arcs once with Network |
+| `AlignerGeometryProcessor` | choosing: Dieussaert for polygons, Network otherwise (below) |
+
+The [Processor Guide](../processor-selection.qmd) describes the processors
+that have no page of their own yet.
+
+`AlignerGeometryProcessor._process_core` is a dispatcher: a
+`GeometryCollection` raises, a polygon with relevant distance 0 returns the input unchanged
+(`RESULT_UNCHANGED`; this shortcut is for polygons only), any other polygon goes
+to Dieussaert, and a line or point, with any relevant distance including 0, goes to Network.
+A polygon also goes to Network when Dieussaert raised a `BrdrReferenceTypeError`
+(a reference that is no polygon) or another `ValueError` (remark
+`DIEUSSAERT_FALLBACK_NETWORK`). Any other `BrdrConfigError` is raised.
+
+## Worked example
+
+The same small scene is used on all algorithm pages: two reference parcels A
+and B (20 × 20 m, side by side) and one thematic polygon that was drawn about
+0.5 m off to the south-west of A, 0.8 m into B and 1.2 m into the open
+domain north of the parcels (no reference there). The default
+`AlignerGeometryProcessor` with default settings is run for the distances
+0.0, 0.1, ..., 3.0 m.
+
+![Results for four relevant distances (top) and the difference between input
+and result for all 31 distances (bottom). The dashed line is the input, the
+green outline the result.](_figures/pipeline_example.png)
+
+- **rd = 0:** for this polygon `AlignerGeometryProcessor._process_core` returns
+  the input itself with the remark `RESULT_UNCHANGED`. A line or point does not
+  get this shortcut.
+- **rd = 0.5 m:** the 0.8 m strip in B and the 1.2 m open-domain strip are wider
+  than the relevant distance, so they are kept; the south-west offset is aligned
+  to parcel A (result area 440.4 m²).
+- **rd = 1 m:** the strip in B is narrower than the relevant distance and
+  dropped; the open-domain strip is kept (424.4 m²).
+- **rd = 2 m:** both strips are dropped: the result is parcel A (400.0 m²).
+
+`Aligner.get_difference_metrics_for_thematic_data` measures, per distance, the
+symmetric difference in m² between input and result
+(`DiffMetric.SYMMETRICAL_AREA_CHANGE`). It is flat where the result does not
+change; `Aligner.predict` finds those flat stretches
+(`determine_stability`) and gives each a `brdr_prediction_score`. In this
+example the stretch from 1.3 m on, where the result is parcel A, gets the
+highest score (67.5). `Aligner.evaluate` then compares these predictions with
+the observation stored with the thematic feature to pick the result to use. See
+[Predict & Evaluate](../prediction-and-evaluation.qmd) for how to use them.
+
+Reproduce the numbers and the figure:
+`python docs/algorithms/_figures/make_figures.py pipeline`.
+
+## Edge cases and remarks
+
+`properties["brdr_remark"]` lists `ProcessRemark` values for what happened:
+
+| Remark | Set by |
+|---|---|
+| `RESULT_UNCHANGED` | `_postprocess_preresult` (result equals input within `correction_distance`), or `AlignerGeometryProcessor` for a polygon at distance 0, or a feature outside the `processing_area` |
+| `INPUT_CIRCLE` | `_postprocess_preresult`: the polygon is circle-like (`get_shape_index` above `threshold_circle_ratio`, 0.98); the input is kept |
+| `INVALID_EMPTY_RETURNED` | `_postprocess_preresult`: pre-result empty or of another geometry type, or the cleaning removed everything; the result is an empty geometry |
+| `CHANGED_AMOUNT_GEOMETRIES` | `AlignerResult.get_results`, when the result has another number of parts than the input; added when the results are read, not by a processor |
+| `NO_NETWORK_PATH_ORIGINAL_RETURNED`, `NO_DIRECTED_PATH_ORIGINAL_RETURNED`, `TOPOLOGY_ARC_ORIGINAL_RETURNED`, `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` | Network, DirectedNetwork and Topology processors |
+| `DIEUSSAERT_FALLBACK_NETWORK` | `AlignerGeometryProcessor`: Dieussaert raised a `ValueError` (not a `BrdrConfigError`) and Network gave the result |
+| `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`, `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` |
+
+- **Errors are per result.** A `ValueError` for one (feature, distance) is
+  logged as a warning and that result is `None` (`process_failed`). A
+  `BrdrConfigError` (e.g. Dieussaert with line references) stops the whole run.
+  An input larger than `area_limit` is such a `ValueError`.
+- **Derived results.** A result derived with `derive_process_result` is not
+  recomputed: only `result_relevant_intersection` and `result_relevant_diff`
+  are calculated for its own distance.
+
+## Limitations
+
+- The pipeline works on one thematic feature at a time (the Topology processor
+  is the exception: it first builds the topology of the whole thematic layer).
+- Results of different distances are independent. Nothing in `process`
+  guarantees that a larger distance gives a "larger" change.
+- Distance groups are only planned for polygons; `predict`/`evaluate` on lines
+  or points process every distance.
+
+## Where in the code
+
+| Step | Code |
+|---|---|
+| `Aligner.process` and its inner functions `preselect`, `process_geom_for_rd`, `run_tasks` | `brdr/aligner.py` |
+| `BaseProcessor.process`, `build_reference_context`, `plan_distance_groups`, `derive_process_result`, `_process_with_processing_area`, `_postprocess_preresult` | `brdr/processor/base.py` |
+| `AlignerGeometryProcessor._process_core` | `brdr/processor/aligner_geometry.py` |
+| `ensure_valid_output` | `brdr/geometry_utils.py` |
+| `descriptor.describe` | `brdr/descriptor.py` (`AlignerDescriptor`) |
+| `determine_stability`, `get_geometry_difference_metrics_from_processresults` | `brdr/utils/metrics.py` |
+| `AlignerResult` | `brdr/result.py` |

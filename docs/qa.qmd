@@ -39,6 +39,8 @@ Recommendation: start with the default `AlignerGeometryProcessor`. For polygon-t
 
 - Short answer: no, processing is 2D.
 - Long answer: alignment is computed on X/Y coordinates. Any Z or M values are not used by the core alignment logic.
+- Z and M values are dropped when geometries are loaded: output geometries are always 2D. When input geometries have Z and/or M values, `brdr` logs one warning per load (not one per feature).
+- Keeping Z or M values on the aligned output is not supported: aligned vertices move or are new, so there is no reliable Z/M value for them.
 
 ## Is topology preserved between thematic input features?
 
@@ -97,12 +99,22 @@ Marker meaning:
 - `INVALID_EMPTY_RETURNED`:
   - processor intermediate output was unusable (e.g. invalid/empty/type mismatch path);
     `brdr` returned empty geometry.
+- `OD_EXCLUDED_OUTSIDE_REFERENCE`:
+  - `od_strategy=EXCLUDE` (Network processor): (a part of) the geometry lies outside the reference polygons and was dropped; the result is empty when nothing is left.
 - `CHANGED_AMOUNT_GEOMETRIES`:
   - the resulting (multi)geometry has a different number of parts than the original.
 - `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`:
   - `evaluate` found several predictions and could not choose one; the original geometry is returned.
 - `NOT_EVALUATED_ORIGINAL_RETURNED`:
   - the feature was not evaluated (e.g. not in `thematic_ids`, or no prediction); the original geometry is returned.
+- `NO_DIRECTED_PATH_ORIGINAL_RETURNED`:
+  - DirectedNetwork processor: no directed path through the network between the start and end of a line, not even along the line itself; the original line is returned.
+- `NO_NETWORK_PATH_ORIGINAL_RETURNED`:
+  - Network processor (undirected graph): no path through the network between the start and end of a line; the original line is returned.
+- `TOPOLOGY_ARC_ORIGINAL_RETURNED`:
+  - Topology processor: an arc (a part of the boundary, possibly shared with neighbours) had no usable aligned line (empty, or not a line); the original arc is kept for it. Check the result: the kept arc may no longer meet the aligned arcs next to it.
+- `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`:
+  - Topology processor: an arc was aligned, but is returned to its original geometry because it crossed another aligned arc or caused an invalid or overlapping feature. The alignment of the arc did not fail; that part of the border is simply not aligned.
 
 A feature whose processing fails (e.g. larger than `ProcessorConfig.area_limit`)
 gets a warning and no result (`None`) in `process`, and

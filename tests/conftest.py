@@ -2,57 +2,56 @@ import json
 import os
 import re
 import ctypes
-from copy import copy
+from copy import deepcopy
 
+import pyogrio
 import pytest
 import responses
 
-from tests.testdata.responses import grb_responses, osm_responses
+from brdr.be.constants import BE_CADASTRAL_WFS_URL
+from tests.testdata.responses import grb_responses
 from tests.testdata.responses import inventaris_responses
 
 here = os.path.dirname(os.path.abspath(__file__))
 
+# The tests must run without network access. `requests` is blocked by the
+# autouse `requests_mock` fixture below, but GDAL (used by GeoPandas/pyogrio to
+# read GML) has its own HTTP client. When a GML document references an
+# application schema through `xsi:schemaLocation`, GDAL may download it
+# (DescribeFeatureType). Disable that download and route any other GDAL HTTP
+# traffic to a dead local proxy, so an unmocked GDAL request fails instead of
+# silently hitting the internet.
+GDAL_OFFLINE_CONFIG = {
+    "GML_DOWNLOAD_WFS_SCHEMA": "NO",
+    "GDAL_HTTP_PROXY": "http://127.0.0.1:9",
+    "GDAL_HTTP_TIMEOUT": "5",
+    "GDAL_HTTP_MAX_RETRY": "0",
+}
+os.environ.update(GDAL_OFFLINE_CONFIG)
+pyogrio.set_gdal_config_options(GDAL_OFFLINE_CONFIG)
+
 
 def pytest_configure(config):
+    # Markers are set explicitly on the test, class or module that needs them,
+    # never by file name (#425). Unmarked tests run in the CI fast lane.
     config.addinivalue_line("markers", "native: native/GEOS-heavy tests")
     config.addinivalue_line(
-        "markers", "network: tests that rely on external network services"
+        "markers", "network: tests that call real external network services"
     )
-    config.addinivalue_line("markers", "slow: slower end-to-end or integration tests")
+    config.addinivalue_line(
+        "markers", "slow: tests that take more than a few seconds (subprocess, stress)"
+    )
 
 
-def pytest_collection_modifyitems(items):
-    for item in items:
-        nodeid = item.nodeid.lower()
-        if any(
-            key in nodeid
-            for key in (
-                "test_examples.py",
-                "test_topology.py",
-                "test_integration.py",
-            )
-        ):
-            item.add_marker(pytest.mark.slow)
-        if any(
-            key in nodeid
-            for key in (
-                "test_topology.py",
-                "test_processor.py",
-                "test_network_directed.py",
-            )
-        ):
-            item.add_marker(pytest.mark.native)
-        # The autouse `requests_mock` fixture blocks real HTTP, so tests that
-        # register mocked responses (loader, GRB, BE, OSM) are not network
-        # tests and run in the fast lane too.
-        if "test_examples.py" in nodeid:
-            item.add_marker(pytest.mark.network)
-
-
-@pytest.fixture(autouse=True, scope="session")
+@pytest.fixture(autouse=True)
 def requests_mock():
-    """Block all requests calls."""
-    with responses.RequestsMock() as rsps:
+    """Block all requests calls.
+
+    Function-scoped: registrations never leak into other tests, so a missing
+    mock fails in the test that makes the call, whatever the test order (#424).
+    Not every test fires all of its registrations, hence the relaxed check.
+    """
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         yield rsps
 
 
@@ -82,7 +81,7 @@ def multi_url_pattern(*urls):
 
 @pytest.fixture
 def callback_grb_response(requests_mock):
-    response = copy(grb_responses.grb_response)
+    response = deepcopy(grb_responses.grb_response)
 
     def callback(request):
         json_response = json.dumps(response)
@@ -100,12 +99,12 @@ def callback_grb_response(requests_mock):
 
 @pytest.fixture
 def mock_grb_response2(callback_grb_response):
-    callback_grb_response.update(grb_responses.grb_response2)
+    callback_grb_response.update(deepcopy(grb_responses.grb_response2))
 
 
 @pytest.fixture
 def mock_grb_response3(callback_grb_response):
-    callback_grb_response.update(grb_responses.grb_response3)
+    callback_grb_response.update(deepcopy(grb_responses.grb_response3))
 
 
 @pytest.fixture
@@ -125,54 +124,22 @@ def mock_inventaris_responses(requests_mock):
 def mock_be_cadastral_responses(requests_mock):
     with open(f"{here}/testdata/be_cadastral.xml", "r") as f:
         body = f.read()
-    requests_mock.add(
+
+    def callback(request):
+        # The loader first probes the service with GetCapabilities (#372).
+        if "GETCAPABILITIES" in request.url.upper():
+            return 200, {"Content-Type": "application/xml"}, BE_CADASTRAL_CAPABILITIES
+        return 200, {"Content-Type": "application/xml"}, body
+
+    requests_mock.add_callback(
         requests_mock.GET,
-        multi_url_pattern(
-            "https://ccff02.minfin.fgov.be/geoservices/arcgis/services/WMS/Cadastral_LayersWFS/MapServer/WFSServer?"
-            # SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&TYPENAMES=CL%3ACadastral_parcel&SRSNAME=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F3812&BBOX=672847.835033453%2C671446.8842659479%2C672933.7305729307%2C671548.5887240643%2Chttp%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F3812"
-        ),
-        body=body,
-        status=200,
-        content_type="application/xml",
+        multi_url_pattern(BE_CADASTRAL_WFS_URL),
+        callback=callback,
     )
 
 
-@pytest.fixture
-def mock_grb_wfs_capabilities_responses(requests_mock):
-    with open(f"{here}/testdata/grb_wfs_capabilities.xml", "r") as f:
-        body = f.read()
-    requests_mock.add(
-        requests_mock.GET,
-        multi_url_pattern(
-            "https://geo.api.vlaanderen.be/GRB/wfs?service=WFS&version=2.0.0&request=GetCapabilities"
-        ),
-        body=body,
-        status=200,
-        content_type="application/xml",
-    )
-
-
-@pytest.fixture
-def mock_grb_wfs_responses(requests_mock):
-    with open(f"{here}/testdata/grb_wfs_response.xml", "r") as f:
-        body = f.read()
-    requests_mock.add(
-        requests_mock.GET,
-        multi_url_pattern(
-            "https://geo.api.vlaanderen.be/GRB/wfs?SERVICE=WFS&REQUEST=GetFeature"
-        ),
-        body=body,
-        status=200,
-        content_type="application/xml",
-    )
-
-
-@pytest.fixture
-def mock_osm_responses(requests_mock):
-    requests_mock.add(
-        requests_mock.POST,
-        "https://overpass-api.de/api/interpreter",
-        json=osm_responses.osm_buildings,
-        status=200,
-        content_type="application/json",
-    )
+BE_CADASTRAL_CAPABILITIES = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<wfs:WFS_Capabilities xmlns:wfs="http://www.opengis.net/wfs/2.0" '
+    'version="2.0.0"/>'
+)

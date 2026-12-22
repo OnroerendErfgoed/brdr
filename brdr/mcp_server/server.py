@@ -567,6 +567,7 @@ def list_reference_sources() -> Dict[str, Any]:
                 "description": src.description,
                 "example": src.example,
                 "requires_network": src.requires_network,
+                "availability_warning": src.availability_warning,
             }
             for src in _list_reference_sources()
         ],

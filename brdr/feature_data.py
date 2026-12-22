@@ -18,6 +18,7 @@ from brdr.geometry_utils import (
     from_crs,
     normalize_geometry,
 )
+from brdr.geometry_utils import _warns_zm_dropped
 from brdr.geometry_utils import geodataframe_to_geojson
 from brdr.geometry_utils import safe_unary_union
 from brdr.logger import LOGGER
@@ -27,7 +28,8 @@ from brdr.utils.features import _empty_geometry_like
 from brdr.utils.features import _feature_from_geom
 from brdr.utils.common import _require_pyarrow
 from brdr.utils.features import _same_geometry
-from brdr.utils.common import _warn_deprecated
+from brdr.utils.serialization import dump_json
+from brdr.utils.serialization import dumps_json
 
 
 class AlignerFeature:
@@ -90,6 +92,13 @@ class AlignerFeature:
         self.brdr_id = brdr_id
         self.geometry = geometry
         self.properties = properties
+
+
+def _collection_geometries(collection, *args, include_geometry=True, **kwargs):
+    """The geometries an AlignerFeatureCollection export writes."""
+    if not include_geometry:
+        return []
+    return [feature.geometry for feature in collection.features.values()]
 
 
 class AlignerFeatureCollection:
@@ -366,16 +375,6 @@ class AlignerFeatureCollection:
             lambda: {f.data_id: f.brdr_id for f in self.features.values()},
         )
 
-    def to_geojson(self, geom_attributes=False):
-        """
-        Deprecated: use ``to_geojson_dict(...)``.
-        """
-        _warn_deprecated(
-            "AlignerFeatureCollection.to_geojson()",
-            "AlignerFeatureCollection.to_geojson_dict()",
-        )
-        return self._to_geojson(geom_attributes=geom_attributes)
-
     def _to_geojson(self, geom_attributes=False):
         """
         Converts the collection into a GeoJSON FeatureCollection format.
@@ -436,16 +435,6 @@ class AlignerFeatureCollection:
             f"Unknown profile '{profile}'. Expected one of: minimal, full, analysis."
         )
 
-    def to_geodataframe(self) -> "gpd.GeoDataFrame":
-        """
-        Deprecated: use ``to_gdf(...)``.
-        """
-        _warn_deprecated(
-            "AlignerFeatureCollection.to_geodataframe()",
-            "AlignerFeatureCollection.to_gdf()",
-        )
-        return self._to_geodataframe()
-
     def _to_geodataframe(self) -> "gpd.GeoDataFrame":
         """
         Convert this collection to a GeoDataFrame.
@@ -488,6 +477,7 @@ class AlignerFeatureCollection:
         self._gdf_cache = gdf
         return gdf.copy()
 
+    @_warns_zm_dropped("GeoDataFrame export", _collection_geometries)
     def to_gdf(
         self,
         *,
@@ -519,6 +509,7 @@ class AlignerFeatureCollection:
             gdf = gdf.drop(columns=["geometry"])
         return gdf
 
+    @_warns_zm_dropped("GeoJSON export", _collection_geometries)
     def to_geojson_dict(
         self,
         *,
@@ -540,15 +531,14 @@ class AlignerFeatureCollection:
         if include_geometry and "geometry" in gdf.columns:
             return geodataframe_to_geojson(gdf)
         # No geometry: still return valid GeoJSON features (geometry null).
-        properties = json.loads(
-            pd.DataFrame(gdf).to_json(orient="records", default_handler=str)
-        )
+        properties = json.loads(dumps_json(pd.DataFrame(gdf).to_dict(orient="records")))
         features = [
             {"type": "Feature", "properties": row, "geometry": None}
             for row in properties
         ]
         return {"type": "FeatureCollection", "features": features}
 
+    @_warns_zm_dropped("GeoJSON file export", _collection_geometries)
     def to_geojson_file(
         self,
         path: str,
@@ -565,9 +555,10 @@ class AlignerFeatureCollection:
         )
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fp:
-            json.dump(data, fp, ensure_ascii=False)
+            dump_json(data, fp, ensure_ascii=False)
         return {"path": path, "format": "geojson", "feature_count": len(self.features)}
 
+    @_warns_zm_dropped("GeoParquet export", _collection_geometries)
     def to_parquet(
         self,
         path: str,
@@ -589,6 +580,7 @@ class AlignerFeatureCollection:
         gdf.to_parquet(path)
         return {"path": path, "format": "parquet", "feature_count": len(gdf)}
 
+    @_warns_zm_dropped("GeoPackage export", _collection_geometries)
     def to_gpkg(
         self,
         path: str,

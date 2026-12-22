@@ -19,6 +19,7 @@ from brdr.utils.common import is_brdr_observation
 from brdr.utils.common import union_process_result
 from brdr.utils.common import get_relevant_polygons_from_geom
 from brdr.utils.common import urn_from_geom
+from brdr.utils.common import local_timestamp
 from brdr.utils.features import get_geojsons_from_process_results
 from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import write_featurecollection_to_geopackage
@@ -28,6 +29,7 @@ from brdr.utils.features import make_feature_collection
 from brdr.utils.features import geojson_geometry_to_shapely
 from brdr.utils.features import geojson_to_dicts
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
+from brdr.utils.http import ReferenceServiceUnavailableError
 from brdr.utils.http import get_http_session
 from brdr.utils.http import fetch_all_ogc_features
 from brdr.utils.http import get_collection
@@ -53,6 +55,7 @@ __all__ = [
     "polygonize_reference_data",
     "union_process_result",
     "urn_from_geom",
+    "local_timestamp",
     "geojson_geometry_to_shapely",
     "geojson_serializor",
     "geojson_to_dicts",
@@ -62,6 +65,7 @@ __all__ = [
     "write_featurecollection_to_geojson",
     "write_featurecollection_to_geopackage",
     "DEFAULT_REQUEST_TIMEOUT",
+    "ReferenceServiceUnavailableError",
     "deduplicate_features",
     "fetch_all_ogc_features",
     "get_collection",

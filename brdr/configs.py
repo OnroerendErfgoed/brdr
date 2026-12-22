@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.enums import OpenDomainStrategy, DiffMetric, SnapStrategy
 
 
@@ -14,7 +15,8 @@ class ProcessorConfig:
     multi_as_single_modus : bool, default True
         Modus to handle multipolygons. If True, input multipolygons are split into
         single polygons for processing and merged back afterward. If False,
-        multipolygons are processed as a single unit.
+        multipolygons are processed as a single unit. The Network and
+        DirectedNetwork processors always route per part and ignore this flag.
     max_outer_buffer: int, default 50
         Buffer size used to define the outer processing band around thematic geometry.
     od_strategy : OpenDomainStrategy, default OpenDomainStrategy.SNAP_ALL_SIDE
@@ -44,9 +46,10 @@ class ProcessorConfig:
     snap_max_segment_length : int, default 2
         The maximum segment length allowed during the snapping process. When alignment is done by 'SnapGeometryProcessor', the input geometry (line, linear ring,...) will be split up by default in parts of max X meter
     angle_threshold_degrees : float, default 120.0
-        Angle threshold used by `SnapStrategy.PREFER_ENDS_AND_ANGLES`.
-        Vertices with an interior angle smaller than or equal to this threshold
-        are considered angle-priority vertices.
+        Angle threshold used by `SnapStrategy.PREFER_ENDS_AND_ANGLES` and by
+        the AnchorGeometryProcessor for its sharp-angle anchors. Vertices with
+        an interior angle smaller than or equal to this threshold are
+        considered angle-priority vertices (or sharp-angle anchors).
     max_anchor_distance : float, default 100.0
         Maximum spacing (meters) for periodic anchor points on long, mostly
         straight thematic lines in AnchorGeometryProcessor.
@@ -69,6 +72,33 @@ class ProcessorConfig:
         If True, synthetic connector edges remain enabled in directed mode.
     network_directed_connector_penalty_factor : float, default 10.0
         Multiplier applied to connector edge lengths in directed mode.
+    network_max_paths : int or None, default 50
+        Network, DirectedNetwork and Anchor processors: the maximum number of
+        candidate paths between the start and end node of a line (Anchor:
+        between two anchors) that are compared with it; the candidate with
+        the smallest mean vertex distance is the result. When there are at
+        most this many paths, all are compared. Otherwise the Network
+        processors try the candidates from the one that follows the line most
+        closely (edge length times distance to the line) onwards, and on long
+        lines stop earlier, after a fixed budget of shortest-path searches;
+        the Anchor processor tries them from short to long, without budget.
+        None restores the depth-first search over at most 1001 simple paths
+        of brdr 0.19, which can take very long on long lines in a meshed
+        network. Closed lines (polygon rings) are not affected.
+    network_corridor_factor : float or None, default 2.0
+        Network, DirectedNetwork and Anchor processors: only the graph nodes
+        within ``network_corridor_factor * relevant_distance`` (at least 2 m)
+        of a line (Anchor: of the straight segment between two anchors) are
+        used in its path search. None uses the whole graph (as in brdr 0.19).
+    network_path_scoring : str, default "distance"
+        Network, DirectedNetwork and Anchor processors: how the candidate
+        paths are compared with the line; the candidate with the lowest score
+        is the result. "distance" (the criterion of brdr 0.19): mean distance
+        of the vertices of both lines to the other line. "hausdorff": largest
+        deviation. "frechet": discrete Frechet distance (also respects the
+        order along the line). "turning_angle": mean heading difference in
+        degrees along the line, independent of the position. Only geometry is
+        used. Own strategies: `brdr.path_scoring.register_path_scorer`.
     partial_snapping : bool, default False
         Whether to allow snapping of individual segments rather than the
         entire geometry.
@@ -93,7 +123,7 @@ class ProcessorConfig:
     threshold_circle_ratio: float = 0.98
     snap_strategy: SnapStrategy = SnapStrategy.PREFER_VERTICES
     snap_max_segment_length: int = 2
-    angle_threshold_degrees: float = 120.0
+    angle_threshold_degrees: float = DEFAULT_ANGLE_THRESHOLD_DEGREES
     max_anchor_distance: float = 100.0
     network_use_directed_graph: bool = False
     network_graph_backend: str = "auto"
@@ -102,6 +132,9 @@ class ProcessorConfig:
     network_oneway_reverse_values: tuple[str, ...] = ("-1", "reverse", "backward")
     network_allow_connector_edges_when_directed: bool = True
     network_directed_connector_penalty_factor: float = 10.0
+    network_max_paths: Optional[int] = 50
+    network_corridor_factor: Optional[float] = 2.0
+    network_path_scoring: str = "distance"
     partial_snapping: bool = False
     partial_snap_strategy: SnapStrategy = SnapStrategy.PREFER_VERTICES
     partial_snap_max_segment_length: int = 2

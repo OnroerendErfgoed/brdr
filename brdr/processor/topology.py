@@ -11,7 +11,11 @@ from brdr.feature_data import AlignerFeatureCollection
 from brdr.processor.base import BaseProcessor
 from brdr.processor.network import NetworkGeometryProcessor
 from brdr.topo_utils import _dissolve_topo
+from brdr.topo_utils import _find_topology_problem
 from brdr.topo_utils import _generate_topo
+from brdr.topo_utils import _node_key
+from brdr.topo_utils import _resolve_crossing_arcs
+from brdr.topo_utils import _resolve_node
 from brdr.topo_utils import _topojson_id_to_arcs
 from brdr.typings import ProcessResult
 from brdr.utils.common import build_reverse_index_wkb
@@ -22,6 +26,7 @@ from brdr.utils.common import flatten_iter
 # must not build it at the same time (one lock for all instances, so that a
 # processor stays copyable and picklable).
 _TOPO_BUILD_LOCK = threading.Lock()
+_TOPO_RESOLVE_LOCK = threading.RLock()
 
 
 class TopologyProcessor(BaseProcessor):
@@ -62,7 +67,7 @@ class TopologyProcessor(BaseProcessor):
         self.id_to_arcs = None
         self.wkb_to_id = None
         self.wkb_to_ids = None
-        self._arc_result_cache = {}
+        self._resolved_cache = {}
 
     def _process_core(
         self,
@@ -141,40 +146,33 @@ class TopologyProcessor(BaseProcessor):
             else:
                 raise KeyError("Input geometry not found in thematic topology cache.")
 
-        # Get all unique arcs that make up this feature
-        arcs_to_process = flatten_iter(self.id_to_arcs[id_thematic])
-        processor = self._delegate(NetworkGeometryProcessor)
-        process_results = {}
-        reference_signature = id(reference_data.features)
-        config_signature = (config_fingerprint(self.config),)
+        # All arcs of the dataset are aligned once per set of parameters,
+        # their ends fixed to one position per node and crossing arcs
+        # resolved, so that neighbours agree (#420, #421).
+        resolved = self._resolve_arcs(
+            reference_data=reference_data,
+            mitre_limit=mitre_limit,
+            correction_distance=correction_distance,
+            relevant_distance=relevant_distance,
+        )
+        result = resolved["results"].get(id_thematic)
+        if result is not None and input_geometry.equals_exact(
+            self.thematic_data.features[id_thematic].geometry, 0
+        ):
+            return result
+        return self._dissolve_feature(
+            id_thematic, input_geometry, resolved, relevant_distance
+        )
 
-        # Align each arc individually (shared arcs are processed once per batch)
-        for key in arcs_to_process:
+    def _dissolve_feature(
+        self, id_thematic, input_geometry, resolved, relevant_distance
+    ) -> ProcessResult:
+        """Reconstructs one feature from the resolved arcs."""
+        process_results = {}
+        for key in flatten_iter(self.id_to_arcs[id_thematic]):
             # TopoJSON refers to an arc used in reverse as ~index (-index - 1)
             key = key if key >= 0 else ~key
-            geometry = self.thematic_geometries_to_process[key]
-            process_results[key] = {}
-            cache_key = (
-                key,
-                float(relevant_distance),
-                float(correction_distance),
-                float(mitre_limit),
-                reference_signature,
-                config_signature,
-            )
-            cached_result = self._arc_result_cache.get(cache_key)
-            if cached_result is None:
-                cached_result = processor.process(
-                    correction_distance=correction_distance,
-                    mitre_limit=mitre_limit,
-                    reference_data=reference_data,
-                    input_geometry=geometry,
-                    relevant_distance=relevant_distance,
-                )
-                self._arc_result_cache[cache_key] = cached_result
-            process_results[key][relevant_distance] = cached_result
-
-        # Reconstruct the original polygon structure using the new arc geometries
+            process_results[key] = {relevant_distance: resolved["arcs"][key]}
         return _dissolve_topo(
             id_thematic,
             process_results,
@@ -182,7 +180,132 @@ class TopologyProcessor(BaseProcessor):
             self.thematic_geometries_to_process,
             self.topo_thematic,
             relevant_distance,
+            node_positions=resolved["node_positions"],
         )
+
+    def _resolve_arcs(
+        self,
+        *,
+        reference_data: AlignerFeatureCollection,
+        mitre_limit: float,
+        correction_distance: float,
+        relevant_distance: float,
+    ) -> dict:
+        """
+        Aligns all arcs for one set of parameters (cached).
+
+        Every arc is aligned on its own (``NetworkGeometryProcessor``). Then the
+        node positions are resolved (one position per node) and the ends of the
+        aligned arcs are set to them (#420). Aligned arcs that cross another
+        aligned arc are replaced by their original arc, with the ends at the
+        node positions (#421).
+
+        Returns
+        -------
+        dict
+            ``{"node_positions": {...}, "arcs": {arc_id: process_result}}``; an
+            arc that keeps its original geometry has ``{"result": None}``; an aligned arc returned to its original
+            geometry to keep the topology valid also has ``"reverted": True``.
+        """
+        cache_key = (
+            float(relevant_distance),
+            float(correction_distance),
+            float(mitre_limit),
+            (config_fingerprint(self.config),),
+        )
+        features = reference_data.features
+        with _TOPO_RESOLVE_LOCK:
+            cached = self._resolved_cache.get(cache_key)
+            # The entry keeps the features object alive and is compared by
+            # identity: an `id()` can be reused after a reference reload.
+            if cached is not None and cached[0] is features:
+                return cached[1]
+            processor = self._delegate(NetworkGeometryProcessor)
+            arcs = {}
+            for key, geometry in self.thematic_geometries_to_process.items():
+                arcs[key] = processor.process(
+                    correction_distance=correction_distance,
+                    mitre_limit=mitre_limit,
+                    reference_data=reference_data,
+                    input_geometry=geometry,
+                    relevant_distance=relevant_distance,
+                )
+            node_positions = {}
+            for geometry in self.thematic_geometries_to_process.values():
+                for coord in (geometry.coords[0], geometry.coords[-1]):
+                    node = _node_key(coord)
+                    if node not in node_positions:
+                        node_positions[node] = _resolve_node(
+                            node, reference_data, relevant_distance
+                        )
+            arcs = _resolve_crossing_arcs(
+                arcs,
+                self.thematic_geometries_to_process,
+                node_positions,
+            )
+            resolved = {
+                "node_positions": node_positions,
+                "arcs": arcs,
+                "results": {},
+            }
+            self._resolve_overlaps(resolved, relevant_distance)
+            self._resolved_cache[cache_key] = (features, resolved)
+            return resolved
+
+    def _resolve_overlaps(self, resolved: dict, relevant_distance: float) -> None:
+        """
+        Reconstructs all features from the resolved arcs and keeps the
+        results in ``resolved["results"]``. A feature that is not a valid
+        polygon, or that overlaps a neighbour, is repaired by returning one of
+        the aligned arcs around the problem to its original geometry (the arc
+        that moved furthest), until no problem is left or no aligned arc is
+        left to return (#421).
+        """
+        features = self.thematic_data.features
+        arc_ids = {
+            key: sorted(
+                {k if k >= 0 else ~k for k in flatten_iter(self.id_to_arcs[key])}
+            )
+            for key in features
+        }
+        results = resolved["results"]
+        for key, feature in features.items():
+            results[key] = self._dissolve_feature(
+                key, feature.geometry, resolved, relevant_distance
+            )
+        for _ in range(len(self.thematic_geometries_to_process) + 1):
+            problem = _find_topology_problem(results, features)
+            if problem is None:
+                return
+            involved, area = problem
+            candidates = [
+                arc
+                for key in involved
+                for arc in arc_ids[key]
+                if resolved["arcs"][arc]["result"] is not None
+            ]
+            if not candidates:
+                return
+            # Prefer arcs that touch the problem area
+            near = [
+                arc
+                for arc in candidates
+                if self.thematic_geometries_to_process[arc].distance(area)
+                <= relevant_distance
+            ]
+            candidates = near or candidates
+            bad = max(
+                candidates,
+                key=lambda arc: resolved["arcs"][arc]["result"].hausdorff_distance(
+                    self.thematic_geometries_to_process[arc]
+                ),
+            )
+            resolved["arcs"][bad] = {"result": None, "reverted": True}
+            for key in features:
+                if bad in arc_ids[key]:
+                    results[key] = self._dissolve_feature(
+                        key, features[key].geometry, resolved, relevant_distance
+                    )
 
     def _build_topo_cache(self, thematic_data: AlignerFeatureCollection):
         """
@@ -220,6 +343,6 @@ class TopologyProcessor(BaseProcessor):
             )
             self.wkb_to_ids = wkb_to_ids
             self.id_to_arcs = _topojson_id_to_arcs(topo_thematic)
-            self._arc_result_cache = {}
+            self._resolved_cache = {}
             # Last: other threads use the cache once this is set.
             self.thematic_data = thematic_data

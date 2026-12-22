@@ -84,12 +84,36 @@ collection.to_gpkg("output/features.gpkg", layer="features")
 - `full`: all default output columns
 - `analysis`: currently the same as `full`
 
-## Deprecated methods
+## Attribute values in JSON
 
-These older methods still work, but emit a `DeprecationWarning` and will be
-removed in a future release:
+All JSON exports (GeoJSON files and dicts, JSON columns in tabular exports,
+CLI output) convert attribute values with the same rules
+(`brdr.utils.serialization`):
 
-| Deprecated | Use instead |
+| Value | Written as |
+|---|---|
+| `date`, `datetime`, `time`, `pandas.Timestamp`, `numpy.datetime64` | ISO 8601 string, as received: a naive value stays naive, an aware value keeps its UTC offset |
+| numpy scalars (`numpy.int64`, `numpy.bool_`, ...) | the matching Python value |
+| `Decimal` | number (`float`) |
+| `UUID` | string |
+| `Enum` | its `.value` |
+| `set` / `frozenset` | sorted list |
+| NaN, infinity, `NaT`, `pandas.NA` | `null` (the output is strict JSON) |
+| any other type | `str(value)`, with one warning per attribute name and type |
+
+brdr does not convert or assume a timezone for attribute values: they are
+your data. brdr is Qt-agnostic: callers such as the QGIS plugin
+[brdrQ](https://github.com/OnroerendErfgoed/brdrQ) convert Qt types
+(`QDate`, `QDateTime`, `QVariant`, ...) to Python types (e.g. with
+`QDate.toPyDate()`) before passing data to brdr; otherwise they are written
+as `str(value)`.
+
+## Removed methods (brdr 0.20.0)
+
+These older methods were deprecated and are removed in brdr 0.20.0; they
+raise an `AttributeError`. Migrate to:
+
+| Removed | Use instead |
 |---|---|
 | `AlignerResult.get_results_as_geojson(...)["result"]` | `AlignerResult.to_geojson(aligner)` |
 | `AlignerResult.get_results_as_geojson(...)[name]` | `AlignerResult.to_geojson(aligner, geometry=name)` |
@@ -99,5 +123,5 @@ removed in a future release:
 | `AlignerFeatureCollection.to_geodataframe()` | `AlignerFeatureCollection.to_gdf()` |
 
 Note: in brdr 0.17.4, `to_geojson(profile="full")` returned a dict with one
-FeatureCollection per result geometry (like `get_results_as_geojson`). Since
+FeatureCollection per result geometry (like the removed `get_results_as_geojson`). Since
 0.18.0 it returns a single FeatureCollection; use `geometry=` to select one.

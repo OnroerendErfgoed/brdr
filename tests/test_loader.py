@@ -10,26 +10,33 @@ from brdr.be.oe.loader import OnroerendErfgoedLoader
 from brdr.loader import DictLoader
 from brdr.loader import (
     GeoJsonUrlLoader,
-    GeoJsonLoader,
-    OGCFeatureAPIReferenceLoader,
-    WFSReferenceLoader,
     GeoDataFrameLoader,
 )
 from brdr.typings import FeatureCollection
-from tests.testdata.responses import mercator_responses
+from tests.testdata.overlap import (
+    GRB_MOCK_FEATURE_COUNT,
+    overlapping_feature_collection,
+)
+from tests.testdata.responses import grb_responses, mercator_responses
 
 
 class TestExamples:
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_load_data(self, requests_mock):
+        """Thematic (OE) and reference (GRB ADP) loaders fill the aligner.
+
+        Regression #430: this used to assert `is not None` on data that never
+        overlapped the mock. The end-to-end alignment itself is covered by
+        test_examples.py.
+        """
+        response = overlapping_feature_collection(mercator_responses.response1)
         requests_mock.add(
             requests_mock.GET,
             "https://www.mercator.vlaanderen.be/raadpleegdienstenmercatorpubliek/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ps:ps_aandobj&SRSNAME=http://www.opengis.net/def/crs/EPSG/0/31370&outputFormat=application/json&limit=10000&CQL_FILTER=uri+IN+('https://id.erfgoed.net/aanduidingsobjecten/131635')",
-            json=mercator_responses.response1,
+            json=response,
             status=200,
         )
-        # EXAMPLE
         aligner = Aligner(crs="EPSG:31370")
         thematic_loader = OnroerendErfgoedLoader(
             crs="EPSG:31370",
@@ -41,8 +48,21 @@ class TestExamples:
 
         aligner.thematic_data = thematic_loader.load_data()
         aligner.reference_data = reference_loader.load_data()
-        assert aligner.thematic_data is not None
-        assert aligner.reference_data is not None
+
+        assert len(aligner.thematic_data.features) == 1
+        thematic = next(iter(aligner.thematic_data.features.values())).geometry
+        assert thematic.equals(shape(response["features"][0]["geometry"]))
+        # one reference feature per mocked parcel, keyed by its CAPAKEY
+        expected_keys = {
+            f["properties"]["CAPAKEY"] for f in grb_responses.grb_response["features"]
+        }
+        assert len(expected_keys) == GRB_MOCK_FEATURE_COUNT
+        assert set(aligner.reference_data.features) == expected_keys
+        # the thematic geometry lies over the loaded parcels
+        assert any(
+            f.geometry.intersects(thematic)
+            for f in aligner.reference_data.features.values()
+        )
 
     def test__prepare_thematic_data(self):
         geojson: FeatureCollection = {
@@ -90,129 +110,6 @@ class TestExamples:
             geojson["features"][0]["geometry"]
         )
 
-    # @pytest.mark.usefixtures("callback_grb_response")
-    def test_ogcfeaturapiloader(self):
-        # Initiate brdr
-        aligner = Aligner(crs="EPSG:31370")
-        # Load thematic data
-        thematic_json = {
-            "type": "FeatureCollection",
-            "name": "test",
-            "crs": {
-                "type": "name",
-                "properties": {"name": "urn:ogc:def:crs:EPSG::31370"},
-            },
-            "features": [
-                {
-                    "type": "Feature",
-                    "properties": {"fid": 1100, "id": 1100, "theme_identifier": "1100"},
-                    "geometry": {
-                        "type": "MultiPolygon",
-                        "coordinates": [
-                            [
-                                [
-                                    [170020.885142877610633, 171986.324472956912359],
-                                    [170078.339491307124263, 172031.344329243671382],
-                                    [170049.567976467020344, 172070.009247593494365],
-                                    [170058.413533725659363, 172089.43287940043956],
-                                    [170071.570170061604585, 172102.403589786874363],
-                                    [170061.212614970601862, 172153.235667688539252],
-                                    [170008.670597244432429, 172137.344562214449979],
-                                    [169986.296310421457747, 172121.231194059771951],
-                                    [169979.658902874827618, 172095.676061166130239],
-                                    [169980.509304589155363, 172078.495172578957863],
-                                    [169985.424311356124235, 172065.162689057324314],
-                                    [169971.609697333740769, 172057.093288242496783],
-                                    [170020.885142877610633, 171986.324472956912359],
-                                ]
-                            ]
-                        ],
-                    },
-                }
-            ],
-        }
-
-        loader = GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
-        aligner.load_thematic_data(loader)
-
-        # Load reference data: The actual GRB-parcels
-        # TODO Emrys fix this test as the collection call is replaced by a mock response - can you help with this?
-
-        loader = OGCFeatureAPIReferenceLoader(
-            url="https://geo.api.vlaanderen.be/GRB/ogc/features",
-            id_property="OIDN",
-            collection="ADP",
-            partition=1000,
-            aligner=aligner,
-        )
-        assert True
-        # aligner.load_reference_data(loader)
-        #
-        # # Example how to use the Aligner
-        # aligner_result = aligner.process(relevant_distance=3)
-        # assert len(aligner_result.get_results(aligner=aligner)) == 1
-
-    # @pytest.mark.usefixtures("mock_grb_wfs_capabilities_responses")
-    # @pytest.mark.usefixtures("mock_grb_wfs_responses")
-    def test_wfsloader(self):
-        # Initiate brdr
-        aligner = Aligner(crs="EPSG:31370")
-        # Load thematic data
-        thematic_json = {
-            "type": "FeatureCollection",
-            "name": "test",
-            "crs": {
-                "type": "name",
-                "properties": {"name": "urn:ogc:def:crs:EPSG::31370"},
-            },
-            "features": [
-                {
-                    "type": "Feature",
-                    "properties": {"fid": 1100, "id": 1100, "theme_identifier": "1100"},
-                    "geometry": {
-                        "type": "MultiPolygon",
-                        "coordinates": [
-                            [
-                                [
-                                    [170020.885142877610633, 171986.324472956912359],
-                                    [170078.339491307124263, 172031.344329243671382],
-                                    [170049.567976467020344, 172070.009247593494365],
-                                    [170058.413533725659363, 172089.43287940043956],
-                                    [170071.570170061604585, 172102.403589786874363],
-                                    [170061.212614970601862, 172153.235667688539252],
-                                    [170008.670597244432429, 172137.344562214449979],
-                                    [169986.296310421457747, 172121.231194059771951],
-                                    [169979.658902874827618, 172095.676061166130239],
-                                    [169980.509304589155363, 172078.495172578957863],
-                                    [169985.424311356124235, 172065.162689057324314],
-                                    [169971.609697333740769, 172057.093288242496783],
-                                    [170020.885142877610633, 171986.324472956912359],
-                                ]
-                            ]
-                        ],
-                    },
-                }
-            ],
-        }
-
-        loader = GeoJsonLoader(data=thematic_json, id_property="theme_identifier")
-        aligner.load_thematic_data(loader)
-        # Load reference data: The actual GRB-parcels
-        wfs_url = "https://geo.api.vlaanderen.be/GRB/wfs"
-        loader = WFSReferenceLoader(
-            url=wfs_url,
-            id_property="OIDN",
-            typename="GRB:ADP",
-            partition=1000,
-            aligner=aligner,
-        )
-        # TODO emrys - check test in combination with mock, can you help with his?
-        assert True
-        # aligner.load_reference_data(loader)
-        #
-        # aligner_result = aligner.process(relevant_distance=3)
-        # assert len(aligner_result.get_results(aligner=aligner)) == 1
-
 
 def test_load_thematic_data_by_url(requests_mock, haspengouw_geojson):
     requests_mock.add(
@@ -225,7 +122,13 @@ def test_load_thematic_data_by_url(requests_mock, haspengouw_geojson):
     aligner.load_thematic_data(
         GeoJsonUrlLoader("https://mock.com/haspengouw.geojson", "Id")
     )
-    assert aligner.thematic_data is not None
+    # the fixture holds one feature, identified by its "Id" property
+    assert list(aligner.thematic_data.features) == [
+        f["properties"]["Id"] for f in haspengouw_geojson["features"]
+    ]
+    assert aligner.thematic_data.features[0].geometry.equals(
+        shape(haspengouw_geojson["features"][0]["geometry"])
+    )
 
 
 def test_load_reference_data_url(requests_mock, haspengouw_geojson):
@@ -241,7 +144,12 @@ def test_load_reference_data_url(requests_mock, haspengouw_geojson):
         GeoJsonUrlLoader("https://mock.com/haspengouw.geojson", "Id")
     )
 
-    assert aligner.reference_data.features is not None
+    assert list(aligner.reference_data.features) == [
+        f["properties"]["Id"] for f in haspengouw_geojson["features"]
+    ]
+    assert aligner.reference_data.features[0].geometry.equals(
+        shape(haspengouw_geojson["features"][0]["geometry"])
+    )
 
 
 def test_feature_collection_geodataframe_roundtrip():
@@ -366,12 +274,17 @@ def test_geodataframe_duplicate_ids_raise_with_relevant_distance_hint():
         aligner.load_thematic_data(GeoDataFrameLoader(id_property="id", data=gdf))
 
 
-def test_input_keyword_is_deprecated_alias_of_data():
+def test_input_keyword_is_removed():
+    """The `_input=` alias of `data=` was removed in 0.20.0 (#476)."""
+    from brdr.loader import GeoDataFrameLoader
     from brdr.loader import GeoJsonLoader
 
     fc = _fc([_feat("a", (0, 0, 1, 1))])
-    with pytest.warns(DeprecationWarning, match="_input"):
-        loader = GeoJsonLoader(id_property="id", _input=fc)
+    with pytest.raises(TypeError):
+        GeoJsonLoader(id_property="id", _input=fc)
+    with pytest.raises(TypeError):
+        GeoDataFrameLoader(id_property="id", _input=None)
+    loader = GeoJsonLoader(id_property="id", data=fc)
     assert list(loader.load_data().features) == ["a"]
 
 

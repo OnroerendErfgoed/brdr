@@ -10,9 +10,11 @@ A Python library for aligning thematic geometries (OGC Simple Features) to refer
 - [Getting started](getting-started.qmd)
 - [Predict & evaluate stable alignments](prediction-and-evaluation.qmd)
 - [How-to recipes](how-to.qmd)
+- [Use cases by domain](use-cases.qmd)
 - [Data in & out](data-guide.qmd)
 - [Command-line interface](cli.qmd)
 - [MCP server](mcp.qmd)
+- [Claude Code plugin](claude-code.qmd) and [team how-to](team-howto.qmd)
 - [Processor selection](processor-selection.qmd)
 - [Parameter cookbook](parameter-cookbook.qmd)
 - [Export guide](export-guide.qmd)
@@ -57,7 +59,10 @@ flowchart LR
 If you already know your task, start with [How-to Recipes](how-to.qmd).
 It maps common questions such as "align two GeoPandas layers", "find useful
 distances", "process only one project area", and "export to GIS" to the right
-loader, processor, and example.
+loader, processor, and example. [Use cases](use-cases.qmd) gives a recipe per
+domain (cadastral cleaning, utility networks, land use, environmental
+boundaries, permits, asset management), with reference data from outside
+Flanders.
 
 ## Visual intuition
 
@@ -90,7 +95,8 @@ An optional command-line interface is available via the `cli` extra
 An optional [MCP](https://modelcontextprotocol.io) server (so Claude Desktop/Code
 or any other MCP client can align, predict and evaluate geometries directly)
 is available via the `mcp` extra (`pip install brdr[mcp]`); see the
-[MCP documentation](mcp.qmd).
+[MCP documentation](mcp.qmd). To have Claude Code use brdr
+in any project, see the [Claude Code plugin](claude-code.qmd).
 
 ## QGIS integration
 

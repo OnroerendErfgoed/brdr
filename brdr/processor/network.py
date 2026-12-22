@@ -14,7 +14,9 @@ from shapely.geometry.linestring import LineString
 from shapely.ops import nearest_points
 
 from brdr.configs import ProcessorConfig
+from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import OpenDomainStrategy
+from brdr.enums import ProcessRemark
 from brdr.enums import ProcessorID
 from brdr.enums import SnapStrategy
 from brdr.feature_data import AlignerFeatureCollection
@@ -33,6 +35,54 @@ from brdr.processor.base import _difference_with_part_buffers
 from brdr.processor.base import _context
 from brdr.processor.base import _to_multi_network_fast
 from brdr.typings import ProcessResult
+
+# Lower bound (m) of the path-search corridor around a line, so a very small
+# relevant distance still keeps the network nodes next to the line.
+_MIN_CORRIDOR_DISTANCE = 2.0
+# Budget of shortest-path searches for the candidate paths of one line (see
+# `find_best_path_in_network`): short lines get all ``network_max_paths``
+# candidates, long lines only the first few (closest) ones.
+_MAX_SPUR_SEARCHES = 1000
+# Step budget of the depth-first search that is tried before Yen's algorithm
+# (see `find_best_path_in_network`): enough for a few-km line with a handful
+# of alternative routes (a few thousand steps), small next to the cost of Yen
+# on a meshed network, where the depth-first search does not finish.
+_MAX_DFS_STEPS = 20_000
+
+
+def _path_search_options(
+    config: ProcessorConfig,
+    relevant_distance: float,
+    weight: str = "closeness",
+    max_spur_searches: int | None = _MAX_SPUR_SEARCHES,
+) -> dict:
+    """
+    The path-search arguments of `find_best_path_in_network` for a config,
+    shared by the Network, DirectedNetwork and Anchor processors.
+
+    The corridor is ``config.network_corridor_factor * relevant_distance``
+    (at least `_MIN_CORRIDOR_DISTANCE`), None when the factor is None.
+    ``max_paths`` is ``config.network_max_paths``; None means the depth-first
+    search of brdr 0.19 (``weight``, ``max_spur_searches`` and
+    ``max_dfs_steps`` then do not apply). The Network processors order the
+    candidates by closeness to the line, with a spur-search budget; the
+    Anchor processor by length, without budget (its paths run between nearby
+    anchors).
+    """
+    factor = config.network_corridor_factor
+    corridor = (
+        None
+        if factor is None
+        else max(float(factor) * float(relevant_distance), _MIN_CORRIDOR_DISTANCE)
+    )
+    return {
+        "corridor_distance": corridor,
+        "max_paths": config.network_max_paths,
+        "weight": weight,
+        "max_spur_searches": max_spur_searches,
+        "max_dfs_steps": _MAX_DFS_STEPS,
+        "path_scoring": config.network_path_scoring,
+    }
 
 
 class NetworkGeometryProcessor(BaseProcessor):
@@ -184,6 +234,9 @@ class NetworkGeometryProcessor(BaseProcessor):
 
         geometry_to_process = input_geometry
         geometry_od_as_is = GeometryCollection()
+        # Remarks about the open domain, added to the result remarks (#442).
+        od_remarks = []
+        all_excluded = False
 
         if has_polygonal_od:
             if self.config.od_strategy == OpenDomainStrategy.EXCLUDE:
@@ -191,6 +244,15 @@ class NetworkGeometryProcessor(BaseProcessor):
                 geometry_to_process = (
                     clipped if clipped is not None else GeometryCollection()
                 )
+                if self._has_excluded_part(
+                    input_geometry, polygonal_reference_union, correction_distance
+                ):
+                    # The result is empty (or smaller): tell why (#442).
+                    od_remarks.append(ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE)
+                    self.logger.feedback_warning(
+                        ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE
+                    )
+                    all_excluded = geometry_to_process.is_empty
             elif self.config.od_strategy == OpenDomainStrategy.AS_IS:
                 clipped = safe_intersection(input_geometry, polygonal_reference_union)
                 geometry_to_process = (
@@ -216,6 +278,8 @@ class NetworkGeometryProcessor(BaseProcessor):
         geometry_to_process = _to_multi_network_fast(geometry_to_process)
 
         geom_processed_list = []
+        # Remarks of the line-by-line alignment (e.g. a directed fallback).
+        network_remarks = []
 
         t_core = time.perf_counter()
         if isinstance(geometry_to_process, MultiPolygon):
@@ -231,6 +295,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                     relevant_distance,
                     correction_distance=correction_distance,
                     close_output=True,
+                    remarks=network_remarks,
                 )
 
                 # 2. Process all inner holes
@@ -245,6 +310,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                         relevant_distance,
                         correction_distance=correction_distance,
                         close_output=True,
+                        remarks=network_remarks,
                     )
                     interiors_processed.append(i_processed)
 
@@ -262,6 +328,7 @@ class NetworkGeometryProcessor(BaseProcessor):
                     relevant_distance,
                     correction_distance=correction_distance,
                     close_output=False,
+                    remarks=network_remarks,
                 )
                 geom_processed_list.append(geom_processed)
         if perf_collector is not None:
@@ -294,12 +361,47 @@ class NetworkGeometryProcessor(BaseProcessor):
             mitre_limit,
             correction_distance,
         )
+        if network_remarks or od_remarks:
+            properties = result.setdefault("properties", {})
+            result_remarks = list(properties.get(REMARK_FIELD_NAME) or [])
+            if all_excluded:
+                # Nothing was left to align: the exclusion is the reason of the
+                # empty result, not an invalid processing result.
+                result_remarks = [
+                    r
+                    for r in result_remarks
+                    if r != ProcessRemark.INVALID_EMPTY_RETURNED
+                ]
+            for remark in od_remarks + network_remarks:
+                if remark not in result_remarks:
+                    result_remarks.append(remark)
+            properties[REMARK_FIELD_NAME] = result_remarks
         if perf_collector is not None:
             perf_collector.add(
                 "processor.network.postprocess", time.perf_counter() - t_post
             )
             perf_collector.add("processor.network.total", time.perf_counter() - t_total)
         return result
+
+    @staticmethod
+    def _has_excluded_part(
+        geometry: BaseGeometry,
+        polygonal_reference_union: BaseGeometry,
+        correction_distance: float,
+    ) -> bool:
+        """
+        Whether (a part of) `geometry` lies outside the polygonal reference, so
+        that `OpenDomainStrategy.EXCLUDE` drops it. Slivers of at most
+        `correction_distance` (a vertex on the border) are not a part.
+        """
+        outside = safe_difference(geometry, polygonal_reference_union)
+        if outside is None or outside.is_empty:
+            return False
+        if outside.geom_type in ("LineString", "MultiLineString"):
+            return outside.length > correction_distance
+        if outside.geom_type in ("Polygon", "MultiPolygon"):
+            return outside.area > correction_distance**2
+        return True
 
     def _process_by_network(
         self,
@@ -310,6 +412,7 @@ class NetworkGeometryProcessor(BaseProcessor):
         relevant_distance=1,
         correction_distance=0.01,
         close_output=False,
+        remarks=None,
     ):
         geom_to_process_buffered = buffer_pos(geom_to_process, relevant_distance)
         reference_intersection_raw = safe_intersection(
@@ -355,6 +458,18 @@ class NetworkGeometryProcessor(BaseProcessor):
                 relevant_distance=relevant_distance,
                 correction_distance=correction_distance,
             )
+            if geom_processed is None:
+                # No route, not even along the line (#404, #419): return the
+                # line unchanged instead of dropping it.
+                no_path_remark = (
+                    ProcessRemark.NO_DIRECTED_PATH_ORIGINAL_RETURNED
+                    if self.config.network_use_directed_graph
+                    else ProcessRemark.NO_NETWORK_PATH_ORIGINAL_RETURNED
+                )
+                self.logger.feedback_warning(no_path_remark)
+                if remarks is not None:
+                    remarks.append(no_path_remark)
+                geom_processed = geom_to_process
             if (
                 close_output
                 and geom_processed is not None
@@ -377,6 +492,57 @@ class NetworkGeometryProcessor(BaseProcessor):
         correction_distance,
         precomputed_ref_direction_index=None,
     ):
+        """
+        The path through the network that follows ``input_geometry`` best.
+
+        In directed mode the graph has only reference and connector edges.
+        Where the line is farther than ``relevant_distance`` from the
+        reference, that graph has a gap, and when no directed path remains
+        the search is repeated on a graph that also holds the parts of the
+        line in those gaps, in the direction of the line (#404). None when
+        there is no path in either graph.
+        """
+        path = self._find_network_path(
+            input_geometry,
+            reference,
+            reference_feature_records,
+            reference_intersection,
+            thematic_difference,
+            relevant_distance,
+            correction_distance,
+            precomputed_ref_direction_index,
+        )
+        if (
+            path is None
+            and self.config.network_use_directed_graph
+            and not input_geometry.is_closed
+            and not thematic_difference.is_empty
+        ):
+            path = self._find_network_path(
+                input_geometry,
+                reference,
+                reference_feature_records,
+                reference_intersection,
+                thematic_difference,
+                relevant_distance,
+                correction_distance,
+                precomputed_ref_direction_index,
+                keep_theme_edges=True,
+            )
+        return path
+
+    def _find_network_path(
+        self,
+        input_geometry,
+        reference,
+        reference_feature_records,
+        reference_intersection,
+        thematic_difference,
+        relevant_distance,
+        correction_distance,
+        precomputed_ref_direction_index=None,
+        keep_theme_edges=False,
+    ):
         graph = build_custom_network(
             input_geometry=input_geometry,
             theme_multiline=thematic_difference,
@@ -394,6 +560,7 @@ class NetworkGeometryProcessor(BaseProcessor):
             oneway_reverse_values=self.config.network_oneway_reverse_values,
             allow_connector_edges_when_directed=self.config.network_allow_connector_edges_when_directed,
             directed_connector_penalty_factor=self.config.network_directed_connector_penalty_factor,
+            keep_theme_edges_when_directed=keep_theme_edges,
         )
         return find_best_path_in_network(
             input_geometry,
@@ -401,6 +568,7 @@ class NetworkGeometryProcessor(BaseProcessor):
             snap_strategy=self.config.snap_strategy,
             tolerance=relevant_distance,
             angle_threshold_degrees=self.config.angle_threshold_degrees,
+            **_path_search_options(self.config, relevant_distance),
         )
 
 

@@ -2,6 +2,8 @@ import unittest
 
 import pytest
 
+from shapely import hausdorff_distance
+
 from brdr.aligner import Aligner
 from brdr.be.be import BeCadastralParcelLoader
 from brdr.geometry_utils import geom_from_wkt
@@ -41,4 +43,12 @@ class TestBe(unittest.TestCase):
         #     "removed area: "
         #     + process_results[id][relevant_distance]["result_diff_min"].wkt
         # )
-        assert len(process_results[id][relevant_distance]) == 9
+        # The old `len(result) == 9` counted the keys of the result dict and said
+        # nothing about the loader. Check the loader's output and the alignment.
+        assert len(aligner.reference_data.features) == 13  # be_cadastral.xml
+        assert "24434F0211/00W006" in aligner.reference_data.features  # CaPaKey as id
+        result = process_results[id][relevant_distance]["result"]
+        assert result.geom_type == "Polygon" and result.is_valid
+        assert not result.is_empty
+        # aligned within the relevant distance of the input
+        assert hausdorff_distance(result, thematic_dict[id]) <= relevant_distance

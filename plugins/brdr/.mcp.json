@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "brdr": {
+      "command": "uvx",
+      "args": ["--from", "brdr[mcp]", "brdr-mcp"]
+    }
+  }
+}

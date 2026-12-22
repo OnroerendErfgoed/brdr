@@ -36,6 +36,7 @@ from brdr.feature_data import AlignerFeatureCollection
 from brdr.geometry_utils import buffer_neg
 from brdr.geometry_utils import buffer_pos
 from brdr.geometry_utils import ensure_valid
+from brdr.geometry_utils import drop_fixed_precision
 from brdr.geometry_utils import ensure_valid_output
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
@@ -44,13 +45,8 @@ from brdr.geometry_utils import to_crs
 from brdr.loader import Loader
 from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
+from brdr.logger import feedback_scope
 from brdr.logger import mark_worker_thread
-from brdr.metadata import (
-    get_metadata_observations_from_process_result as _get_metadata_observations_core,
-)
-from brdr.metadata import (
-    reverse_metadata_observations_to_brdr_observation as _reverse_metadata_observations_core,
-)
 from brdr.predictor import AlignerPredictor
 from brdr.predictor import BasePredictor
 from brdr.processor import AlignerGeometryProcessor
@@ -60,7 +56,6 @@ from brdr.typings import ProcessResult
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresults
 from brdr.result import AlignerResult  # noqa: F401 (re-exported)
 from brdr.result import RESULT_GEOMETRY_NAMES  # noqa: F401 (re-exported)
-from brdr.utils.common import _warn_deprecated
 
 ###################
 
@@ -92,61 +87,6 @@ class _PerfCollector:
                 }
                 for key in keys
             }
-
-
-def _get_metadata_observations_from_process_result(
-    processResult: ProcessResult,
-    reference_lookup: Dict[any, any],
-) -> List[Dict]:
-    _warn_deprecated(
-        "brdr.aligner._get_metadata_observations_from_process_result()",
-        "brdr.metadata.get_metadata_observations_from_process_result()",
-    )
-    return _get_metadata_observations_core(processResult, reference_lookup)
-
-
-def _reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
-    """
-    Reconstruct a BRDR observation dictionary from a list of Linked Data observations.
-
-    This function performs a reverse transformation by aggregating individual
-    SOSA-based observations back into a nested BRDR-structured dictionary.
-    It maps RDF-style 'observed_property' URIs back to their original JSON keys
-    and reconstructs the reference features and actuation metadata.
-
-    Parameters
-    ----------
-    metadata : List[Dict]
-        A list containing observation dictionaries. Expected to have a key
-        "observations" which holds a list of dictionaries following the
-        SOSA (Sensor, Observation, Sample, and Actuator) ontology.
-
-    Returns
-    -------
-    Dict
-        A dictionary representing the reconstructed BRDR observation,
-        including 'reference_features' and global observation metrics.
-
-    Raises
-    ------
-    ValueError
-        If the reconstructed dictionary does not pass the `is_brdr_observation`
-        validation check.
-
-    Notes
-    -----
-    The function handles the de-duplication of reference geometries by tracking
-    unique IDs in the 'used' field of the observations. It distinguishes
-    between root-level properties and reference-specific properties by
-    checking for the presence of a 'ref_id' that differs from the primary
-    result interest ID.
-    """
-    _warn_deprecated(
-        "brdr.aligner._reverse_metadata_observations_to_brdr_observation()",
-        "brdr.metadata.reverse_metadata_observations_to_brdr_observation() or "
-        "descriptor.get_base_observation()",
-    )
-    return _reverse_metadata_observations_core(metadata)
 
 
 def _validate_relevant_distances(relevant_distances) -> list:
@@ -335,6 +275,10 @@ class Aligner:
         The method automatically synchronizes the CRS of the loaded data with
         the `self.crs` attribute of the Aligner instance.
 
+        Warnings of the load (e.g. Z/M values dropped, geometries repaired)
+        go to the Aligner's feedback object when it has one, like the
+        Aligner's other messages; otherwise to the "BRDR" logger.
+
         Examples
         --------
         >>> from brdr.loader import GeoJsonFileLoader
@@ -343,7 +287,8 @@ class Aligner:
         """
 
         self._check_loader_crs(loader)
-        self.thematic_data = loader.load_data()
+        with feedback_scope(self.logger):
+            self.thematic_data = loader.load_data()
         self.thematic_data.crs = self.crs
         self.thematic_data.is_reference = False
 
@@ -367,6 +312,9 @@ class Aligner:
         the internal alignment logic, as it distinguishes the 'anchor' geometries
         from the thematic geometries that need to be shifted.
 
+        Warnings of the load go to the Aligner's feedback object when it has
+        one (see `load_thematic_data`).
+
         Examples
         --------
         >>> from brdr.be.grb.loader import GRBActualLoader
@@ -378,7 +326,8 @@ class Aligner:
         """
 
         self._check_loader_crs(loader)
-        self.reference_data = loader.load_data()
+        with feedback_scope(self.logger):
+            self.reference_data = loader.load_data()
         self.reference_data.crs = self.crs
         self.reference_data.is_reference = True
 
@@ -498,7 +447,10 @@ class Aligner:
 
         processing_area_valid = None
         if processing_area is not None:
-            processing_area_valid = ensure_valid(processing_area)
+            # shared by the worker threads: see `drop_fixed_precision`
+            processing_area_valid = ensure_valid(
+                drop_fixed_precision(processing_area, context="processing")
+            )
             if processing_area_valid is None or processing_area_valid.is_empty:
                 processing_area_valid = None
 
@@ -983,7 +935,7 @@ class Aligner:
         def _measure_type_for_geom(geom: BaseGeometry) -> str:
             if geom.geom_type in {"Point", "MultiPoint"}:
                 return "count"
-            if geom.geom_type in {"LineString", "MultiLineString"}:
+            if geom.geom_type in {"LineString", "LinearRing", "MultiLineString"}:
                 return "length"
             return "area"
 

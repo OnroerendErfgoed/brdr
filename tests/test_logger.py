@@ -5,9 +5,12 @@ import logging
 import subprocess
 import sys
 
+import pytest
+
 from brdr.logger import LOGGER, configure_console_logging
 
 
+@pytest.mark.slow  # spawns a Python subprocess (~3-5 s)
 def test_import_writes_nothing_to_stdout():
     code = (
         "import brdr.aligner, brdr.logger as l;"
@@ -40,6 +43,7 @@ def test_configure_console_logging_is_idempotent():
             logging.getLogger(name).setLevel(old_level)
 
 
+@pytest.mark.slow  # spawns a Python subprocess (~3-5 s)
 def test_module_messages_go_through_the_brdr_logger_only():
     """Every brdr module logs via a child of "BRDR", never via the root logger:
     configuring "BRDR" covers all messages, and brdr does not configure the

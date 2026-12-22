@@ -2,14 +2,13 @@ import os
 from datetime import datetime
 
 from brdr.aligner import Aligner
-from brdr.be.grb.grb import update_featurecollection_to_actual_grb
+from brdr.be.grb.grb import (
+    summarize_grb_actualisation,
+    update_featurecollection_to_actual_grb,
+)
 from brdr.be.grb.loader import GRBFiscalParcelLoader
 from brdr.be.oe.loader import OnroerendErfgoedLoader
-from brdr.constants import (
-    EVALUATION_FIELD_NAME,
-    RELEVANT_DISTANCE_FIELD_NAME,
-    OBSERVATION_FIELD_NAME,
-)
+from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.utils import write_featurecollection_to_geojson
 
 if __name__ == "__main__":
@@ -99,45 +98,22 @@ write_featurecollection_to_geojson(
     os.path.join("output/", "parcel_change_detector_with.geojson"), fcs["result"]
 )
 
-counter_equality = 0
-counter_equality_by_alignment = 0
-counter_prediction_unique = 0
-counter_difference = 0
-counter_no_change = 0
-
-# #270: Move this as general output from the updater?
-for feature in fcs["result"]["features"]:
-    if EVALUATION_FIELD_NAME in feature["properties"].keys():
-        ev = feature["properties"][EVALUATION_FIELD_NAME]
-        print(ev)
-        rd = feature["properties"][RELEVANT_DISTANCE_FIELD_NAME]
-        if ev.startswith("equal") and rd == 0:
-            counter_equality = counter_equality + 1
-        elif ev.startswith("equal") and rd > 0:
-            counter_equality_by_alignment = counter_equality_by_alignment + 1
-        elif ev.startswith("prediction_unique"):
-            counter_prediction_unique = counter_prediction_unique + 1
-        elif ev.startswith("no_change"):
-            counter_no_change = counter_no_change + 1
-        else:
-            counter_difference = counter_difference + 1
-
+stats = summarize_grb_actualisation(fcs)
 print(
     "Features: "
     + str(nr_features)
-    + "//Equality: "
-    + str(counter_equality)
-    + "//Equality by alignment: "
-    + str(counter_equality_by_alignment)
-    + "//Prediction (unique): "
-    + str(counter_prediction_unique)
-    + "//No change: "
-    + str(counter_no_change)
-    + "//Difference: "
-    + str(counter_difference)
+    + "//In result: "
+    + str(stats["input_count"])
+    + "//Not affected by GRB changes: "
+    + str(stats["not_affected"])
+    + "//Affected, no change: "
+    + str(stats["affected_unchanged"])
+    + "//Affected, evaluated: "
+    + str(stats["affected_evaluated"])
     + "//Excluded: "
     + str(counter_excluded)
 )
+print("Features per evaluation: " + str(stats["input_evaluations"]))
 endtime = datetime.now()
 seconds = (endtime - starttime).total_seconds()
 print(endtime)

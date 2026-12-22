@@ -1,6 +1,5 @@
-import unittest
-
-from shapely import GeometryCollection
+import pytest
+from shapely import GeometryCollection, Point, Polygon, box, get_coordinates, segmentize
 
 from brdr.enums import SnapStrategy
 from brdr.geometry_utils import (
@@ -11,7 +10,7 @@ from brdr.geometry_utils import (
 )
 
 
-class TestSnap(unittest.TestCase):
+class TestSnap:
     """
     Testcases for snapping geometries based on snap_geometry_to_reference.
     Testdata is defined here
@@ -86,186 +85,125 @@ class TestSnap(unittest.TestCase):
 
     geometrycollection_reference = GeometryCollection(geometries_reference)
 
-    def test_snap_point_to_polygon(self):
-        """
-        Test to snap point to polygon reference
-        :return:
-        """
-        point_thematic = self.point_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            point_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == point_thematic.geom_type
+    # reference geometries per kind. The reference "line" is the union of the two
+    # thematic/reference lines, "point" the point reference.
+    @classmethod
+    def _reference(cls, kind, thematic_kind):
+        if kind == "polygon":
+            return cls.polygon_reference
+        if kind == "line":
+            if thematic_kind == "geometrycollection":
+                return cls.line_reference
+            return safe_unary_union([cls.line_thematic, cls.line_reference])
+        if kind == "point":
+            if thematic_kind == "geometrycollection":
+                return geom_from_wkt(
+                    "POINT (174028.67039799655321985 179306.67158789956010878)"
+                )
+            return cls.point_reference
+        return cls.geometrycollection_reference
 
-    def test_snap_line_to_polygon(self):
-        """
-        Test to snap line to polygon reference
-        :return:
-        """
-        line_thematic = self.line_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            line_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == line_thematic.geom_type
+    @staticmethod
+    def _deviation(geom_a, geom_b, step=0.25):
+        """Largest distance between two geometries, both directions (Hausdorff).
 
-    def test_snap_polygon_to_polygon(self):
+        Shapely's discrete Hausdorff only compares vertices, which gives
+        misleading values when snapping adds vertices (max_segment_length).
         """
-        Test to snap polygon to polygon reference
-        :return:
-        """
-        polygon_thematic = self.polygon_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            polygon_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == polygon_thematic.geom_type
 
-    def test_snap_geometrycollection_to_polygon(self):
-        """
-        Test to snap geometrycollection to polygon reference
-        :return:
-        """
-        geometrycollection_thematic = self.geometrycollection_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            geometrycollection_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == geometrycollection_thematic.geom_type
+        def directed(a, b):
+            return max(
+                b.distance(Point(c)) for c in get_coordinates(segmentize(a, step))
+            )
 
-    def test_snap_point_to_line(self):
-        """
-        Test to snap point to line reference
-        :return:
-        """
-        point_thematic = self.point_thematic
-        geom_reference = safe_unary_union([self.line_thematic, self.line_reference])
+        return max(directed(geom_a, geom_b), directed(geom_b, geom_a))
 
-        geom_snapped = snap_geometry_to_reference(
-            point_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == point_thematic.geom_type
-
-    def test_snap_line_to_line(self):
+    @pytest.mark.parametrize(
+        "thematic_kind, reference_kind, tolerance",
+        [
+            (
+                thematic,
+                reference,
+                40 if (thematic, reference) == ("polygon", "point") else 5,
+            )
+            for thematic in ("point", "line", "polygon", "geometrycollection")
+            for reference in ("polygon", "line", "point", "geometrycollection")
+        ],
+    )
+    def test_snap_keeps_type_moves_less_than_tolerance_and_lands_on_reference(
+        self, thematic_kind, reference_kind, tolerance
+    ):
         """
-        Test to snap line to line reference
-        :return:
+        Snapping keeps the geometry type, never moves the geometry further than
+        the tolerance and puts every vertex that is within tolerance of the
+        reference on that reference.
         """
-        line_1 = self.line_thematic
-        geom_reference = safe_unary_union([self.line_thematic, self.line_reference])
-
-        geom_snapped = snap_geometry_to_reference(
-            line_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == line_1.geom_type
-
-    def test_snap_polygon_to_line(self):
-        """
-        Test to snap polygon to polygon reference
-        :return:
-        """
-        polygon_1 = self.polygon_thematic
-        geom_reference = safe_unary_union([self.line_thematic, self.line_reference])
-
-        geom_snapped = snap_geometry_to_reference(
-            polygon_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == polygon_1.geom_type
-
-    def test_snap_geometrycollection_to_line(self):
-        """
-        Test to snap geometrycollection to line reference
-        :return:
-        """
-        geom_thematic = self.geometrycollection_thematic
-        geom_reference = self.line_reference
+        geom_thematic = getattr(self, f"{thematic_kind}_thematic", None)
+        if thematic_kind == "geometrycollection":
+            geom_thematic = self.geometrycollection_thematic
+        geom_reference = self._reference(reference_kind, thematic_kind)
         geom_snapped = snap_geometry_to_reference(
             geom_thematic,
             geom_reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=5,
+            tolerance=tolerance,
         )
         assert geom_snapped.geom_type == geom_thematic.geom_type
+        assert geom_snapped.is_valid and not geom_snapped.is_empty
+        assert self._deviation(geom_snapped, geom_thematic) <= tolerance + 1e-6
+        if thematic_kind == "geometrycollection":
+            # a collection is noded as a whole, so single vertices can be merged
+            return
+        snapped_vertices = [Point(c) for c in get_coordinates(geom_snapped)]
+        for coord in get_coordinates(geom_thematic):
+            vertex = Point(coord)
+            if geom_reference.distance(vertex) > tolerance:
+                continue
+            assert any(
+                geom_reference.distance(q) < 1e-6
+                and q.distance(vertex) <= tolerance + 1e-6
+                for q in snapped_vertices
+            ), f"vertex {coord} within tolerance is not snapped onto the reference"
 
-    ##############
-    def test_snap_point_to_point(self):
-        """
-        Test to snap point to point reference
-        :return:
-        """
-        point_1 = self.point_thematic
-        geom_reference = self.point_reference
-
-        geom_snapped = snap_geometry_to_reference(
-            point_1,
-            geom_reference,
+    def test_snap_moves_vertices_onto_polygon_reference(self):
+        """A vertex 0.5 m from the reference corner ends up exactly on it."""
+        reference = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+        thematic = Polygon([(0.5, 0.5), (10.5, 0), (10, 10.5), (0, 10)])
+        snapped = snap_geometry_to_reference(
+            thematic,
+            reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=5,
+            tolerance=1,
         )
-        assert geom_snapped.geom_type == point_1.geom_type
+        assert snapped.is_valid
+        assert snapped.symmetric_difference(reference).area < 1e-6
+        assert not snapped.equals(thematic)
 
-    def test_snap_line_to_point(self):
-        """
-        Test to snap line to point reference
-        :return:
-        """
-        line_1 = self.line_thematic
-        geom_reference = self.point_reference
-        geom_snapped = snap_geometry_to_reference(
-            line_1,
-            geom_reference,
+    def test_snap_point_to_nearest_reference_vertex(self):
+        reference = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+        snapped = snap_geometry_to_reference(
+            Point(10.4, 0.3),
+            reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=5,
+            tolerance=1,
         )
-        assert geom_snapped.geom_type == line_1.geom_type
+        assert snapped.distance(Point(10, 0)) < 1e-6
 
-    def test_snap_polygon_to_point(self):
-        """
-        Test to snap polygon to polygon reference
-        :return:
-        """
-        polygon_1 = self.polygon_thematic
-        geom_reference = self.point_reference
-        geom_snapped = snap_geometry_to_reference(
-            polygon_1,
-            geom_reference,
+    def test_snap_does_not_move_geometry_outside_tolerance(self):
+        """Nothing within the tolerance: the geometry is returned unchanged."""
+        reference = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+        thematic = Polygon([(3, 12), (7, 12), (7, 15), (3, 15)])
+        snapped = snap_geometry_to_reference(
+            thematic,
+            reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=40,
+            tolerance=1,
         )
-        assert geom_snapped.geom_type == polygon_1.geom_type
+        assert snapped.equals(thematic)
 
     def test_snap_polygon_to_point_no_preference(self):
         """
@@ -305,67 +243,117 @@ class TestSnap(unittest.TestCase):
         )
         assert geom_snapped.geom_type == geom_thematic.geom_type
 
-    def test_snap_point_to_geometrycollection(self):
-        """
-        Test to snap point to geometrycollection reference
-        :return:
-        """
-        point_1 = self.point_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            point_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == point_1.geom_type
 
-    def test_snap_line_to_geometrycollection(self):
-        """
-        Test to snap line to geometrycollection reference
-        :return:
-        """
-        line_1 = self.line_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            line_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
+def _snap_with_aligner(thematic, reference, relevant_distance, **aligner_kwargs):
+    from brdr.aligner import Aligner
+    from brdr.configs import AlignerConfig, ProcessorConfig
+    from brdr.loader import DictLoader
+    from brdr.processor import SnapGeometryProcessor
 
-        assert geom_snapped.geom_type == line_1.geom_type
+    aligner = Aligner(
+        crs="EPSG:31370",
+        processor=SnapGeometryProcessor(config=ProcessorConfig()),
+        config=AlignerConfig(**aligner_kwargs),
+    )
+    aligner.load_thematic_data(DictLoader({"t": thematic}))
+    aligner.load_reference_data(DictLoader({"r": reference}))
+    return aligner.process([relevant_distance]).results["t"][relevant_distance][
+        "result"
+    ]
 
-    def test_snap_polygon_to_geometrycollection(self):
-        """
-        Test to snap polygon to geometrycollection reference
-        :return:
-        """
-        polygon_1 = self.polygon_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            polygon_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == polygon_1.geom_type
 
-    def test_snap_geometrycollection_to_geometrycollection(self):
-        """
-        Test to snap geometrycollection to geometrycollection reference
-        :return:
-        """
-        geom_thematic = self.geometrycollection_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            geom_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
+class TestSnapHolesLinesCorrectionDistance:
+    """Regression #468: holes, repeated vertices in lines, correction_distance."""
+
+    def test_hole_is_snapped_to_reference_hole(self):
+        """Regression #468: an interior ring within rd of a reference hole is
+        snapped onto it (as Dieussaert does), it is not kept as drawn."""
+        reference = Polygon(
+            box(0, 0, 20, 20).exterior.coords, [box(5, 5, 15, 15).exterior.coords]
         )
-        assert geom_snapped.geom_type == geom_thematic.geom_type
+        thematic = Polygon(
+            box(0, 0, 20, 20).exterior.coords,
+            [box(5.3, 5.3, 15.3, 14.7).exterior.coords],
+        )
+        result = _snap_with_aligner(thematic, reference, 1)
+        assert result.is_valid
+        assert len(result.interiors) == 1
+        # the hole lies on the reference hole, not on the drawn one
+        assert (
+            Polygon(result.interiors[0]).symmetric_difference(box(5, 5, 15, 15)).area
+            < 0.01
+        )
+        assert result.symmetric_difference(reference).area < 0.1
+
+    def test_hole_out_of_reach_stays(self):
+        reference = Polygon(
+            box(0, 0, 20, 20).exterior.coords, [box(5, 5, 15, 15).exterior.coords]
+        )
+        hole = box(7, 7, 13, 13)
+        thematic = Polygon(box(0, 0, 20, 20).exterior.coords, [hole.exterior.coords])
+        result = snap_geometry_to_reference(thematic, reference, tolerance=1)
+        assert len(result.interiors) == 1
+        assert Polygon(result.interiors[0]).symmetric_difference(hole).area < 0.01
+
+    def test_snapped_line_has_no_repeated_vertices(self):
+        """Regression #468: lines are cleaned of repeated vertices."""
+        line = geom_from_wkt("LINESTRING (0.4 0.5, 5 0.4, 10 0.3, 19.6 0.5)")
+        reference = geom_from_wkt("LINESTRING (0 0, 10 0, 20 0)")
+        result = snap_geometry_to_reference(
+            line, reference, tolerance=1, max_segment_length=2
+        )
+        coords = [tuple(c) for c in get_coordinates(result)]
+        assert result.geom_type == "LineString"
+        assert all(a != b for a, b in zip(coords, coords[1:]))
+        # snapped onto the reference line
+        assert (
+            result.hausdorff_distance(reference.intersection(result.buffer(0.01))) < 1
+        )
+        assert all(abs(y) < 1e-9 for _, y in coords)
+
+    def test_snapped_line_via_aligner(self):
+        line = geom_from_wkt("LINESTRING (0.4 0.5, 5 0.4, 10 0.3, 19.6 0.5)")
+        reference = geom_from_wkt("LINESTRING (0 0, 10 0, 20 0)")
+        result = _snap_with_aligner(line, reference, 1)
+        coords = [tuple(c) for c in get_coordinates(result)]
+        assert all(a != b for a, b in zip(coords, coords[1:]))
+
+    def test_correction_distance_drives_polygon_cleanup(self):
+        """Regression #468: the clean-up tolerance of the polygon snap is the
+        given correction_distance (was fixed at 0.01 m)."""
+        reference = box(0, 0, 20, 20)
+        # a 0.6 m wide spike far outside the reach of the reference
+        thematic = Polygon(
+            [
+                (0, 0),
+                (20, 0),
+                (20, 10),
+                (30, 10),
+                (30, 10.6),
+                (20, 10.6),
+                (20, 20),
+                (0, 20),
+            ]
+        )
+        default = snap_geometry_to_reference(thematic, reference, tolerance=0.5)
+        wide = snap_geometry_to_reference(
+            thematic, reference, tolerance=0.5, correction_distance=0.4
+        )
+        assert default.area > 405  # spike (6 m2) kept
+        assert wide.area < default.area - 5  # spike narrower than 2 * 0.4 m removed
+
+    def test_processor_passes_aligner_correction_distance(self, monkeypatch):
+        import brdr.processor.snap as snap_module
+
+        seen = []
+        original = snap_module.snap_geometry_to_reference
+
+        def spy(*args, **kwargs):
+            seen.append(kwargs.get("correction_distance"))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(snap_module, "snap_geometry_to_reference", spy)
+        _snap_with_aligner(
+            box(0.3, 0.3, 20.2, 20.2), box(0, 0, 20, 20), 1, correction_distance=0.37
+        )
+        assert seen and set(seen) == {0.37}

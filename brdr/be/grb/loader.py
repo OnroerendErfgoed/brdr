@@ -12,6 +12,7 @@ from brdr.be.grb.constants import (
 )
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.utils import (
+    get_available_fiscal_parcel_years,
     get_collection_grb_actual,
     get_collection_grb_fiscal_parcels,
     get_collection_grb_parcels_by_date,
@@ -20,6 +21,7 @@ from brdr.constants import (
     DATE_FORMAT,
     VERSION_DATE,
 )
+from brdr.errors import BrdrServiceError
 from brdr.geometry_utils import to_crs
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.loader import ExtentReferenceLoader
@@ -150,7 +152,11 @@ class GRBFiscalParcelLoader(ExtentReferenceLoader):
     Parameters
     ----------
     year : str
-        The fiscal year to retrieve parcels for (e.g., "2023").
+        The fiscal year to retrieve parcels for (e.g., "2023"). The available
+        years are returned by
+        :func:`brdr.be.grb.utils.get_available_fiscal_parcel_years`; if the
+        download fails for a year the service does not offer, a ``ValueError``
+        lists the available years.
     aligner : Any
         The aligner object providing spatial context and CRS.
     partition : int, optional
@@ -185,17 +191,47 @@ class GRBFiscalParcelLoader(ExtentReferenceLoader):
         self.versiondate_info = {"name": GRB_VERSION_DATE, "format": datetime_format_TZ}
 
     def _download(self, search_area):
-        """Download the fiscal parcels of the year within the search area."""
-        collection = get_collection_grb_fiscal_parcels(
-            year=self.year,
-            geometry=search_area,
-            partition=self.part,
-            crs=self.aligner.crs,
-            request_timeout=self.request_timeout,
-            session=self._session,
-        )
+        """Download the fiscal parcels of the year within the search area.
+
+        Raises
+        ------
+        ValueError
+            If the download fails and the service does not offer the year;
+            the message lists the available years.
+        """
+        try:
+            collection = get_collection_grb_fiscal_parcels(
+                year=self.year,
+                geometry=search_area,
+                partition=self.part,
+                crs=self.aligner.crs,
+                request_timeout=self.request_timeout,
+                session=self._session,
+            )
+        except Exception as exc:
+            self._raise_if_year_unavailable(exc)
+            raise
         self.aligner.logger.feedback_info(f"Adpf downloaded for year: {self.year}")
         return collection
+
+    def _raise_if_year_unavailable(self, download_error):
+        """Explain a failed download by an unavailable year, if that is the cause.
+
+        Only called after a download failed, so constructing and using the
+        loader for an available year costs no extra request. If the list of
+        years cannot be retrieved either, the original error is kept.
+        """
+        try:
+            years = get_available_fiscal_parcel_years(
+                request_timeout=self.request_timeout, session=self._session
+            )
+        except BrdrServiceError:
+            return
+        if years and int(self.year) not in years:
+            raise ValueError(
+                f"No fiscal parcels (Adpf) available for year {self.year}. "
+                f"Available years: {', '.join(str(y) for y in years)}."
+            ) from download_error
 
 
 class GRBSpecificDateParcelLoader(ExtentReferenceLoader):
@@ -235,10 +271,15 @@ class GRBSpecificDateParcelLoader(ExtentReferenceLoader):
         partition: int = 1000,
         request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
     ):
-        log.warning(
+        message = (
             "Loader for GRB parcel-situation on specific date (experimental); "
             "Use it with care!!!"
         )
+        aligner_logger = getattr(aligner, "logger", None)
+        if aligner_logger is not None:
+            aligner_logger.feedback_warning(message)
+        else:
+            log.warning(message)
         try:
             date_obj = datetime.strptime(date, DATE_FORMAT).date()
             if date_obj.year >= datetime.now().year:

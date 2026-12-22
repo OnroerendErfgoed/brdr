@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import json
 import sys
 from enum import Enum
 from pathlib import Path
@@ -52,6 +51,7 @@ from brdr.ops import run_evaluation
 from brdr.ops import run_grb_actualisation
 from brdr.ops import run_prediction
 from brdr.ops import summarize_grb_actualisation
+from brdr.utils.serialization import dumps_json
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -174,7 +174,7 @@ def _write_run(
             add_original_attributes=attributes,
         )
         _write(prefix, output, fmt, feature_collections)
-    typer.echo(json.dumps(run.summarize(result_type=result_type), indent=2))
+    typer.echo(dumps_json(run.summarize(result_type=result_type), indent=2))
 
 
 @app.command()
@@ -460,7 +460,7 @@ def actualize_grb(
             processor_config=processor_config,
         )
         _write("actualize-grb", output, format, featurecollections)
-    typer.echo(json.dumps(summarize_grb_actualisation(featurecollections), indent=2))
+    typer.echo(dumps_json(summarize_grb_actualisation(featurecollections), indent=2))
 
 
 @app.command()
@@ -471,6 +471,8 @@ def sources() -> None:
         network_note = " (needs network access)" if src.requires_network else ""
         typer.echo(f"{src.prefix:<12} {src.description}{network_note}")
         typer.echo(f"{'':<12} example: {src.example}")
+        if src.availability_warning:
+            typer.echo(f"{'':<12} warning: {src.availability_warning}")
 
 
 @config_app.command("init")
