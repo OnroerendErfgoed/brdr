@@ -1147,3 +1147,10 @@ Identical results unless stated (A/B tested).
   `tests/test_docs_algorithm_pages_prediction_evaluation.py` checks that the
   named functions still exist. The pages are linked from the algorithms index
   when that is added.
+- Anchor processor matches vertices ([#441](https://github.com/OnroerendErfgoed/brdr/issues/441)):
+  the Processor Guide, the parameter cookbook, the utility-network use case and
+  the `AnchorGeometryProcessor` docstring now say that anchors are matched to
+  reference *vertices* (intended, no behaviour change) and when to prefer
+  `NetworkGeometryProcessor` (vertex-poor centrelines). `tests/test_anchor_vertex_matching.py`
+  pins the difference on a line 2-4 m off a centreline with vertices only at
+  the junctions.

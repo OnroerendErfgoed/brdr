@@ -43,6 +43,8 @@ mains = {
 
 # NetworkGeometryProcessor (also what the default processor uses for lines)
 # replaces the main by the best path over the graph of street centrelines.
+# AnchorGeometryProcessor would not work here: it matches anchors to reference
+# vertices, and these centrelines only have vertices at the junctions.
 aligner = Aligner(crs=CRS, processor=NetworkGeometryProcessor(ProcessorConfig()))
 aligner.load_thematic_data(DictLoader(mains))
 aligner.load_reference_data(DictLoader(streets))
