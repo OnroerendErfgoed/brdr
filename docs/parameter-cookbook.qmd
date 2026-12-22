@@ -64,7 +64,11 @@ This page provides practical guidance for the most important `brdr` parameters.
 - Meaning: defines behavior where no **polygon reference coverage** exists.
 - Practical note: when the reference dataset has only lines/points and no polygonal coverage, open-domain strategy effects are intentionally limited.
 - Choose explicitly based on business semantics:
-  - `EXCLUDE`: leave the open domain out of the result
+  - `EXCLUDE`: leave the open domain out of the result. Everything outside the
+    reference polygons is dropped, so a point outside all of them gives an
+    empty geometry. The Network processor (points, lines) reports this with
+    the remark `OD_EXCLUDED_OUTSIDE_REFERENCE` in `brdr_remark` (#442); use
+    another `od_strategy` for points that should still move to a border
   - `AS_IS`: keep the open-domain part unchanged
   - `SNAP_INNER_SIDE`, `SNAP_ALL_SIDE`: align the open-domain part to the
     reference boundaries (inner side only, or all sides)

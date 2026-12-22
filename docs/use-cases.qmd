@@ -481,7 +481,7 @@ within the relevant distance). For buildings, use
 `od_strategy=OpenDomainStrategy.EXCLUDE` so that yards and the space between
 buildings are dropped. Run the point assets separately with the default
 `od_strategy`: with `EXCLUDE`, a point outside every building is dropped too
-(empty result).
+(empty result, with the remark `OD_EXCLUDED_OUTSIDE_REFERENCE`).
 
 **Relevant distance.** 0–4 m in 0.5 m steps for registers drawn from plans;
 less for surveyed data.
