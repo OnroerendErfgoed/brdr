@@ -888,6 +888,13 @@ Identical results unless stated (A/B tested).
   (remark `TOPOLOGY_ARC_ORIGINAL_RETURNED`). On random jittered 3x3 grids (200
   runs) the runs with a non-Polygon result, gap or overlap went from 182 to 0.
 
+- `fill_and_remove_gaps` (step 5 of the Dieussaert processor and of the
+  post-processing) removes an extra part narrower than the relevant distance
+  whatever its position in the multipolygon. Before, the first part was never
+  removed, so the same island survived or not depending on the order of the
+  parts. A geometry whose parts are all narrower is still kept as is
+  ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)).
+
 ### Performance
 
 - Network and DirectedNetwork processors: the path search for open lines no
