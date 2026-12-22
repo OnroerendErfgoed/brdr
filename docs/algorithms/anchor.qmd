@@ -1,0 +1,251 @@
+---
+title: "Anchor processor"
+order: 5
+---
+
+## Purpose and when to use
+
+`AnchorGeometryProcessor` (`ProcessorID.ANCHOR`, `2024:anchor2024a`) aligns
+**lines and points** by *anchoring* them to the reference network: it picks a
+few points on the thematic line (the anchors), matches each to a **vertex** of
+the reference and routes the line between consecutive matched anchors over the
+reference network. `DirectedAnchorGeometryProcessor`
+(`ProcessorID.DIRECTED_ANCHOR`, `2026:directed_anchor2026a`) is the same
+processor on a directed graph, so one-way lines are respected. Polygons are
+handed to the [Network processor](network.qmd) (`_delegate`).
+
+Use it for long routes (trails, roads, waterways, pipelines) whose turns must
+survive, on a reference whose vertices lie where the line has to be pinned. For
+everything else start with Network: see [Network vs Anchor](#network-vs-anchor).
+The [Processor Guide](../processor-selection.qmd) compares all processors.
+
+::: {.callout-important}
+## Anchors are matched to reference vertices, on purpose
+
+An anchor is matched to the nearest **vertex** of the reference lines within
+the relevant distance, never to the nearest point on a line segment. Where the
+reference has no vertex within *rd* of an anchor, that anchor stays unmatched
+and keeps its original position: **no vertex, no anchor**. This is the
+maintainer's decision for
+[#441](https://github.com/OnroerendErfgoed/brdr/issues/441): anchors stand for
+special points (corners, ends, junctions) of the reference. On a centreline
+that has vertices only at its junctions the Network processor is the right
+choice.
+:::
+
+## Inputs and parameters that matter
+
+| Parameter (`ProcessorConfig`) | Default | Role |
+|---|---|---|
+| `relevant_distance` (call argument) | | An anchor is matched to a vertex within this distance; scale of the routing corridor |
+| `angle_threshold_degrees` | 120 | A thematic vertex whose angle is at most this value is a **sharp-angle anchor** (a turn of 60° or more) |
+| `max_anchor_distance` | 100 | Spacing (m) of the **periodic anchors** on long stretches |
+| `snap_strategy` | `PREFER_VERTICES` | How the node for an anchor is chosen among the vertices within *rd* (in the Anchor graph all nodes are real vertices, so all values except `PREFER_ENDS_AND_ANGLES` pick the nearest one) |
+| `buffer_multiplication_factor`, `max_outer_buffer` | 1.01, 50 | The anchors are searched within `rd * factor`; the routing network is the reference within `rd * factor + max_outer_buffer` of the line |
+| `network_max_paths`, `network_corridor_factor`, `network_path_scoring` | 50, 2.0, `"distance"` | The path search between two anchors, as in the [Network processor](network.qmd): candidates shortest first, no spur budget; corridor around the straight segment between the two anchors |
+| `network_use_directed_graph`, `network_oneway_*` | `False`, ... | Directed graph (forced by `DirectedAnchorGeometryProcessor`) |
+
+## Step by step
+
+`AnchorGeometryProcessor._process_core` for one thematic geometry:
+
+1. **Polygon?** Delegated to `NetworkGeometryProcessor`. Otherwise the geometry
+   is split into parts (`get_parts`): points, lines.
+2. **Reference.** `search_geom` is the geometry buffered by
+   `rd * buffer_multiplication_factor`, `routing_geom` the same plus
+   `max_outer_buffer` (`_routing_distance`). The reference points and lines
+   within `routing_geom` are `reference_lines_full`, those within `search_geom`
+   `reference_lines_local`. Without lines the input is returned
+   (`_postprocess_preresult`).
+3. **Two graphs** (`_build_reference_graph`): `anchor_selection_graph` from the
+   local lines, `graph` from the full ones. **Every vertex of a reference line
+   is a node and every segment between two vertices an edge**; nothing else
+   is added (no pseudonodes, no connectors, no theme edges). In a directed
+   graph `_add_reference_edge` gives each segment its one-way direction.
+4. **Points** (`_has_nearby_snap_candidate`, `_snap_point_to_graph`): a point
+   with a node within *rd* moves to that node, other points stay.
+5. **Anchors** (`_anchor_points`), sorted along the line:
+   - the **start and end** point;
+   - every vertex with an angle at most `angle_threshold_degrees`
+     (`_angle_between_vectors_degrees`);
+   - a point every `max_anchor_distance` metres from the start.
+6. **Match** (`_align_linestring_anchor_routing`): per anchor,
+   `_select_network_node_by_snap_strategy` looks for a node of
+   `anchor_selection_graph` within *rd*. When there is none (or the node is
+   farther than *rd*) the anchor is **unmatched**; otherwise the coordinates of
+   that node are looked up in `graph`. An anchor that has the same node as the
+   previous one is dropped. With fewer than two anchors the line is returned
+   unchanged.
+7. **Route.** For each pair of consecutive anchors:
+   - *both matched:* `find_best_path_in_network` on the **straight segment
+     between the two nodes**, with `_path_search_options` (weight `"length"`,
+     no spur budget): at most `network_max_paths` simple paths within the
+     corridor, shortest first, scored against that segment (so the straightest
+     path wins with `"distance"`). Without a path in the corridor
+     `shortest_path` over the whole routing graph is tried;
+   - *no route at all:* undirected: a straight connection to the next anchor;
+     directed: the **whole line is returned unchanged** (no synthetic jumps);
+   - *one of the two unmatched:* a straight connection to the next anchor
+     (the original coordinate when it is the unmatched one).
+8. **Join and clean:** the route coordinates form one `LineString`;
+   `safe_unary_union` for multiple parts and `_postprocess_preresult`.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    P["BaseProcessor.process()"] --> C["_process_core()<br/>check_area_limit()"]
+    C --> PG{"polygon?"}
+    PG -- "yes" --> NET["_delegate(NetworkGeometryProcessor)"]
+    PG -- "no" --> REF["_routing_distance()<br/>reference_lines_local / reference_lines_full"]
+    REF --> G["_build_reference_graph() x 2<br/>anchor_selection_graph, graph"]
+    G --> PART{"part type?"}
+    PART -- "point" --> PT["_has_nearby_snap_candidate()<br/>_snap_point_to_graph()"]
+    PART -- "line" --> AL["_align_linestring_anchor_routing()"]
+    AL --> AP["_anchor_points()<br/>start/end, angle, max_anchor_distance"]
+    AP --> M["_select_network_node_by_snap_strategy()<br/>within relevant_distance"]
+    M --> MM{"matched?"}
+    MM -- "no" --> UN["anchor stays at its original position"]
+    MM -- "yes" --> ND["node of graph"]
+    UN --> RT
+    ND --> RT["per pair of anchors"]
+    RT --> BOTH{"both matched?"}
+    BOTH -- "yes" --> FB["find_best_path_in_network()<br/>_path_search_options()"]
+    FB --> FOUND{"path?"}
+    FOUND -- "no" --> SP["shortest_path()"]
+    FOUND -- "yes" --> J
+    SP --> NP{"path?"}
+    NP -- "yes" --> J
+    NP -- "no" --> ST["undirected: straight connection<br/>directed: original line returned"]
+    BOTH -- "no" --> ST2["straight connection to the next anchor"]
+    ST --> J["route coordinates"]
+    ST2 --> J
+    PT --> POST
+    J --> POST["safe_unary_union()<br/>_postprocess_preresult()"]
+```
+
+## Worked example
+
+![A 360 m line drawn 3-4 m beside a road, rd = 6 m. (1) Anchors and the
+reference vertex each is matched to. (2) The route (green) and the Network
+result (dashed).](_figures/anchor_steps.png)
+
+The reference road has a vertex every 20 m on its first leg, and only its end
+points on the vertical leg and one vertex on the last leg. The anchors
+(`_anchor_points`, matching from `_select_network_node_by_snap_strategy`):
+
+| # | Position | Kind | Matched vertex |
+|---|---|---|---|
+| 1 | (0, 3) | start | (0, 0) |
+| 2 | (100.0, 3.3) | periodic (100 m) | (100, 0) |
+| 3 | (116, 3) | sharp angle (90°) | (120, 0) |
+| 4 | (116, 87.0) | periodic (200 m) | **none**: nearest vertex 13.6 m away |
+| 5 | (116, 103) | sharp angle (90°) | (120, 100) |
+| 6 | (200.0, 103) | periodic (300 m) | **none**: nearest vertex 10.4 m away |
+| 7 | (260, 103) | end | (260, 100) |
+
+1. Anchors 1-3 are matched; the routes between them follow the reference
+   vertices (0, 20, ... 120): the 20 m vertices are the nodes.
+2. Anchor 4 is **unmatched** (no vertex within 6 m), so it stays where it was
+   drawn. Anchor 3 → 4 and 4 → 5 are straight connections, and the route
+   dips to (116, 87.0) instead of running straight along the vertical leg.
+3. Anchor 6 is unmatched in the same way: (199.98, 103) stays.
+4. The result is `(0 0, 20 0, ..., 120 0, 116 87.0, 120 100, 200.0 103, 260 100)`.
+   Its largest distance to the reference is **4.0 m** (anchor 4). The Network
+   processor on the same input follows the reference exactly (0.0 m): it
+   projects the thematic vertices onto the lines instead of looking for
+   vertices.
+
+The dips are the price of the vertex rule. They disappear when the reference
+has a vertex within *rd* of the anchor, or when the periodic anchors are not
+needed: with `max_anchor_distance=400` (longer than the line) anchors 4 and 6
+do not exist, and the result is the reference line exactly (0.0 m).
+
+### Directed anchors
+
+On the scene of the [Network page](network.qmd#directed-variant) (two one-way
+carriageways, an eastbound line drawn next to the westbound one, rd = 7 m) the
+plain Anchor processor follows the north carriageway: `(0 8, 50 8, 100 8)`.
+`DirectedAnchorGeometryProcessor` cannot use it eastbound and routes over the
+link, the south carriageway and the other link:
+`(0 8, 0 0, 50 0, 100 0, 100 8)`.
+
+## Network vs Anchor
+
+Both align a line to the reference network. Network decides **once for the
+whole line**; Anchor decides **between anchors** that are pinned to reference
+vertices.
+
+| | Anchor | [Network](network.qmd) |
+|---|---|---|
+| Unit of decision | a piece between two anchors | the whole line: one path from start to end |
+| Where the line may go | the reference **vertices** matched to the anchors, and the network between them | any node of the reference within `rd`, including pseudonodes at the thematic vertices |
+| Reference with few vertices | an anchor needs a vertex within `rd`: no vertex, no anchor, the line stays where it is | works: the thematic vertices are projected onto the lines |
+| Doubling back, passing a street twice | possible: pieces are routed one by one | not possible: a path visits a node once |
+| Where the line leaves the network | straight connection between matched anchors, or an unmatched anchor at its original position | the line keeps its course over theme edges |
+| Polygons | handed to Network | rings, closed lines |
+| Best for | long routes whose turns and out-and-back trips must be kept, on a reference with vertices where it matters | everything else: short lines, points, narrow polygons, centrelines |
+
+![The same input with both processors. (a) rd = 10 m: the line runs into a
+dead-end street and back. (b) rd = 6 m: the reference has vertices only at its
+ends and at the junction. (c) The same street with a vertex every
+25 m.](_figures/network_vs_anchor.png)
+
+- **(a)** Anchors at the four corners of the trip match the vertices at the end
+  of the dead end (twice the same one) and at the junction, so the route goes
+  in and out: 600 m long, the tip of the dead end 3 m from the result.
+  Network finds one simple path start → end, which cannot visit the dead end
+  (the graph has exactly one): 400 m, the tip 100 m from the result.
+- **(b)** The anchors are the two ends and the periodic ones at 100 m and 200 m;
+  the periodic ones have no vertex within 6 m. Only the ends move; the result
+  stays up to 2.0 m off the reference. Network: 0.0 m. This is the #441
+  behaviour, by design.
+- **(c)** With a vertex every 25 m the periodic anchors find a vertex within
+  2 m and both processors give the reference line (0.0 m).
+
+## Edge cases and remarks
+
+- Anchors are made on every part of a multi-part geometry separately.
+- A line without reference lines within the routing area is returned
+  unchanged. A line for which fewer than two anchors remain (all on one node)
+  is returned unchanged too.
+- There is no `ProcessRemark` for an unmatched anchor or a straight
+  connection: check the result against the reference when the vertex density is
+  doubtful.
+- In a directed graph one missing directed path returns the **whole** line
+  unchanged (not just the piece), without a remark.
+- `snap_strategy`: `PREFER_ENDS_AND_ANGLES` ranks vertices with a sharp angle
+  first (`_is_angle_graph_node`); the Anchor graph does not mark line ends, so the
+  end priority of that strategy has no effect here.
+
+## Limitations
+
+- The alignment is as good as the vertices of the reference: see the vertex
+  rule above. If the reference is poor in vertices, densify it first or use
+  Network.
+- A wrongly matched anchor (a vertex at a crossing of two reference lines)
+  forces the route through that vertex.
+- The route between two anchors is scored against the **straight segment**
+  between them, not against the thematic line: a shape strategy such as
+  `"turning_angle"` therefore prefers the straightest route.
+- Anchors at 100 m spacing (`max_anchor_distance`) are only useful where the
+  reference has vertices every so often; with a small *rd* and long edges they
+  mostly stay unmatched.
+
+## Where in the code
+
+| Step | Code (`brdr/processor/anchor.py` unless noted) |
+|---|---|
+| Entry, polygons | `AnchorGeometryProcessor._process_core`, `_delegate` (`base.py`), `NetworkGeometryProcessor` |
+| Routing area | `_routing_distance`, `preselect_reference_union`, `reference_elements_for_ids` (`base.py`) |
+| Graphs | `_build_reference_graph`, `_add_reference_edge` (`brdr/graph_utils.py`), `new_graph` (`brdr/graph_backend.py`) |
+| Points | `_has_nearby_snap_candidate`, `_snap_point_to_graph` |
+| Anchors | `_anchor_points`, `_angle_between_vectors_degrees` (`brdr/geometry_utils.py`) |
+| Matching | `_align_linestring_anchor_routing`, `_select_network_node_by_snap_strategy`, `nearest_node` (`brdr/graph_utils.py`) |
+| Routing | `find_best_path_in_network` (`graph_utils.py`), `_path_search_options` (`brdr/processor/network.py`), `shortest_path` (`graph_backend.py`) |
+| Directed variant | `DirectedAnchorGeometryProcessor`, `_directed_reference_index` (`base.py`) |
+| Tests | `tests/test_network_path_search.py`, `tests/test_processor.py`, `tests/test_path_scoring.py`, `tests/test_graph_backend.py` |
+
+Reproduce the figures and numbers:
+`python docs/algorithms/_figures/make_network_anchor_topology_figures.py`
+(needs `matplotlib`).
