@@ -255,20 +255,25 @@ def test_network_max_paths_selects_the_search(
     assert warnings == 0
 
 
-@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.skipif(
+    not is_backend_available("rustworkx"), reason="rustworkx not installed"
+)
 @pytest.mark.parametrize(
     "processor_cls", [NetworkGeometryProcessor, DirectedNetworkGeometryProcessor]
 )
-def test_network_backends_give_the_same_result(processor_cls, backend):
+def test_rustworkx_backend_gives_the_same_result_as_networkx(processor_cls):
+    # networkx is the reference implementation; comparing it with itself would
+    # prove nothing, so only the rustworkx backend is parametrized.
     reference = _parcel_grid(30, 9)
     line = _wiggly_line(280)
     result, _, warnings = _align(
-        processor_cls, line, reference, 8, network_graph_backend=backend
+        processor_cls, line, reference, 8, network_graph_backend="rustworkx"
     )
-    reference_result, _, _ = _align(
+    reference_result, _, reference_warnings = _align(
         processor_cls, line, reference, 8, network_graph_backend="networkx"
     )
-    assert warnings == 0
+    assert warnings == 0 and reference_warnings == 0
+    assert not result.is_empty
     assert result.equals(reference_result)
 
 

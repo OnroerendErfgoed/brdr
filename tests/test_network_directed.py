@@ -43,6 +43,15 @@ class TestDirectedNetwork(unittest.TestCase):
             directed_connector_penalty_factor=penalty,
         )
 
+    def _assert_route_follows(self, result, thematic):
+        """The route is one line over the reference, in the direction of the
+        thematic line (not just any non-None result)."""
+        self.assertIsInstance(result, LineString)
+        self.assertTrue(result.equals(thematic))
+        self.assertEqual(
+            [tuple(c) for c in result.coords], [tuple(c) for c in thematic.coords]
+        )
+
     def test_undirected_mode_keeps_reverse_path_possible(self):
         thematic = LineString([(10.0, 0.0), (0.0, 0.0)])
         reference = LineString([(0.0, 0.0), (10.0, 0.0)])
@@ -55,7 +64,7 @@ class TestDirectedNetwork(unittest.TestCase):
             snap_strategy=SnapStrategy.NO_PREFERENCE,
             tolerance=1.0,
         )
-        self.assertIsNotNone(result)
+        self._assert_route_follows(result, thematic)
 
     def test_directed_mode_blocks_reverse_on_forward_oneway(self):
         thematic = LineString([(10.0, 0.0), (0.0, 0.0)])
@@ -83,7 +92,7 @@ class TestDirectedNetwork(unittest.TestCase):
             snap_strategy=SnapStrategy.NO_PREFERENCE,
             tolerance=1.0,
         )
-        self.assertIsNotNone(result)
+        self._assert_route_follows(result, thematic)
 
     def test_directed_mode_prefer_vertices_does_not_crash(self):
         thematic = LineString([(0.0, 0.0), (10.0, 0.0)])
@@ -97,7 +106,7 @@ class TestDirectedNetwork(unittest.TestCase):
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             tolerance=1.0,
         )
-        self.assertIsNotNone(result)
+        self._assert_route_follows(result, thematic)
 
     def test_directed_mode_reverse_value_allows_reverse(self):
         thematic = LineString([(10.0, 0.0), (0.0, 0.0)])
@@ -109,7 +118,7 @@ class TestDirectedNetwork(unittest.TestCase):
             snap_strategy=SnapStrategy.NO_PREFERENCE,
             tolerance=1.0,
         )
-        self.assertIsNotNone(result)
+        self._assert_route_follows(result, thematic)
 
     def test_closed_ring_in_directed_mode_uses_undirected_cycle_search(self):
         graph = DiGraph()

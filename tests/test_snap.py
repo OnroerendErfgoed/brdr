@@ -1,6 +1,5 @@
-import unittest
-
-from shapely import GeometryCollection
+import pytest
+from shapely import GeometryCollection, Point, Polygon, get_coordinates, segmentize
 
 from brdr.enums import SnapStrategy
 from brdr.geometry_utils import (
@@ -11,7 +10,7 @@ from brdr.geometry_utils import (
 )
 
 
-class TestSnap(unittest.TestCase):
+class TestSnap:
     """
     Testcases for snapping geometries based on snap_geometry_to_reference.
     Testdata is defined here
@@ -86,186 +85,125 @@ class TestSnap(unittest.TestCase):
 
     geometrycollection_reference = GeometryCollection(geometries_reference)
 
-    def test_snap_point_to_polygon(self):
-        """
-        Test to snap point to polygon reference
-        :return:
-        """
-        point_thematic = self.point_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            point_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == point_thematic.geom_type
+    # reference geometries per kind. The reference "line" is the union of the two
+    # thematic/reference lines, "point" the point reference.
+    @classmethod
+    def _reference(cls, kind, thematic_kind):
+        if kind == "polygon":
+            return cls.polygon_reference
+        if kind == "line":
+            if thematic_kind == "geometrycollection":
+                return cls.line_reference
+            return safe_unary_union([cls.line_thematic, cls.line_reference])
+        if kind == "point":
+            if thematic_kind == "geometrycollection":
+                return geom_from_wkt(
+                    "POINT (174028.67039799655321985 179306.67158789956010878)"
+                )
+            return cls.point_reference
+        return cls.geometrycollection_reference
 
-    def test_snap_line_to_polygon(self):
-        """
-        Test to snap line to polygon reference
-        :return:
-        """
-        line_thematic = self.line_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            line_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == line_thematic.geom_type
+    @staticmethod
+    def _deviation(geom_a, geom_b, step=0.25):
+        """Largest distance between two geometries, both directions (Hausdorff).
 
-    def test_snap_polygon_to_polygon(self):
+        Shapely's discrete Hausdorff only compares vertices, which gives
+        misleading values when snapping adds vertices (max_segment_length).
         """
-        Test to snap polygon to polygon reference
-        :return:
-        """
-        polygon_thematic = self.polygon_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            polygon_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == polygon_thematic.geom_type
 
-    def test_snap_geometrycollection_to_polygon(self):
-        """
-        Test to snap geometrycollection to polygon reference
-        :return:
-        """
-        geometrycollection_thematic = self.geometrycollection_thematic
-        geom_reference = self.polygon_reference
-        geom_snapped = snap_geometry_to_reference(
-            geometrycollection_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == geometrycollection_thematic.geom_type
+        def directed(a, b):
+            return max(
+                b.distance(Point(c)) for c in get_coordinates(segmentize(a, step))
+            )
 
-    def test_snap_point_to_line(self):
-        """
-        Test to snap point to line reference
-        :return:
-        """
-        point_thematic = self.point_thematic
-        geom_reference = safe_unary_union([self.line_thematic, self.line_reference])
+        return max(directed(geom_a, geom_b), directed(geom_b, geom_a))
 
-        geom_snapped = snap_geometry_to_reference(
-            point_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == point_thematic.geom_type
-
-    def test_snap_line_to_line(self):
+    @pytest.mark.parametrize(
+        "thematic_kind, reference_kind, tolerance",
+        [
+            (
+                thematic,
+                reference,
+                40 if (thematic, reference) == ("polygon", "point") else 5,
+            )
+            for thematic in ("point", "line", "polygon", "geometrycollection")
+            for reference in ("polygon", "line", "point", "geometrycollection")
+        ],
+    )
+    def test_snap_keeps_type_moves_less_than_tolerance_and_lands_on_reference(
+        self, thematic_kind, reference_kind, tolerance
+    ):
         """
-        Test to snap line to line reference
-        :return:
+        Snapping keeps the geometry type, never moves the geometry further than
+        the tolerance and puts every vertex that is within tolerance of the
+        reference on that reference.
         """
-        line_1 = self.line_thematic
-        geom_reference = safe_unary_union([self.line_thematic, self.line_reference])
-
-        geom_snapped = snap_geometry_to_reference(
-            line_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == line_1.geom_type
-
-    def test_snap_polygon_to_line(self):
-        """
-        Test to snap polygon to polygon reference
-        :return:
-        """
-        polygon_1 = self.polygon_thematic
-        geom_reference = safe_unary_union([self.line_thematic, self.line_reference])
-
-        geom_snapped = snap_geometry_to_reference(
-            polygon_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == polygon_1.geom_type
-
-    def test_snap_geometrycollection_to_line(self):
-        """
-        Test to snap geometrycollection to line reference
-        :return:
-        """
-        geom_thematic = self.geometrycollection_thematic
-        geom_reference = self.line_reference
+        geom_thematic = getattr(self, f"{thematic_kind}_thematic", None)
+        if thematic_kind == "geometrycollection":
+            geom_thematic = self.geometrycollection_thematic
+        geom_reference = self._reference(reference_kind, thematic_kind)
         geom_snapped = snap_geometry_to_reference(
             geom_thematic,
             geom_reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=5,
+            tolerance=tolerance,
         )
         assert geom_snapped.geom_type == geom_thematic.geom_type
+        assert geom_snapped.is_valid and not geom_snapped.is_empty
+        assert self._deviation(geom_snapped, geom_thematic) <= tolerance + 1e-6
+        if thematic_kind == "geometrycollection":
+            # a collection is noded as a whole, so single vertices can be merged
+            return
+        snapped_vertices = [Point(c) for c in get_coordinates(geom_snapped)]
+        for coord in get_coordinates(geom_thematic):
+            vertex = Point(coord)
+            if geom_reference.distance(vertex) > tolerance:
+                continue
+            assert any(
+                geom_reference.distance(q) < 1e-6
+                and q.distance(vertex) <= tolerance + 1e-6
+                for q in snapped_vertices
+            ), f"vertex {coord} within tolerance is not snapped onto the reference"
 
-    ##############
-    def test_snap_point_to_point(self):
-        """
-        Test to snap point to point reference
-        :return:
-        """
-        point_1 = self.point_thematic
-        geom_reference = self.point_reference
-
-        geom_snapped = snap_geometry_to_reference(
-            point_1,
-            geom_reference,
+    def test_snap_moves_vertices_onto_polygon_reference(self):
+        """A vertex 0.5 m from the reference corner ends up exactly on it."""
+        reference = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+        thematic = Polygon([(0.5, 0.5), (10.5, 0), (10, 10.5), (0, 10)])
+        snapped = snap_geometry_to_reference(
+            thematic,
+            reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=5,
+            tolerance=1,
         )
-        assert geom_snapped.geom_type == point_1.geom_type
+        assert snapped.is_valid
+        assert snapped.symmetric_difference(reference).area < 1e-6
+        assert not snapped.equals(thematic)
 
-    def test_snap_line_to_point(self):
-        """
-        Test to snap line to point reference
-        :return:
-        """
-        line_1 = self.line_thematic
-        geom_reference = self.point_reference
-        geom_snapped = snap_geometry_to_reference(
-            line_1,
-            geom_reference,
+    def test_snap_point_to_nearest_reference_vertex(self):
+        reference = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+        snapped = snap_geometry_to_reference(
+            Point(10.4, 0.3),
+            reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=5,
+            tolerance=1,
         )
-        assert geom_snapped.geom_type == line_1.geom_type
+        assert snapped.distance(Point(10, 0)) < 1e-6
 
-    def test_snap_polygon_to_point(self):
-        """
-        Test to snap polygon to polygon reference
-        :return:
-        """
-        polygon_1 = self.polygon_thematic
-        geom_reference = self.point_reference
-        geom_snapped = snap_geometry_to_reference(
-            polygon_1,
-            geom_reference,
+    def test_snap_does_not_move_geometry_outside_tolerance(self):
+        """Nothing within the tolerance: the geometry is returned unchanged."""
+        reference = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+        thematic = Polygon([(3, 12), (7, 12), (7, 15), (3, 15)])
+        snapped = snap_geometry_to_reference(
+            thematic,
+            reference,
             snap_strategy=SnapStrategy.PREFER_VERTICES,
             max_segment_length=2,
-            tolerance=40,
+            tolerance=1,
         )
-        assert geom_snapped.geom_type == polygon_1.geom_type
+        assert snapped.equals(thematic)
 
     def test_snap_polygon_to_point_no_preference(self):
         """
@@ -296,71 +234,6 @@ class TestSnap(unittest.TestCase):
         geom_reference = geom_from_wkt(
             "POINT (174028.67039799655321985 179306.67158789956010878)"
         )
-        geom_snapped = snap_geometry_to_reference(
-            geom_thematic,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == geom_thematic.geom_type
-
-    def test_snap_point_to_geometrycollection(self):
-        """
-        Test to snap point to geometrycollection reference
-        :return:
-        """
-        point_1 = self.point_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            point_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == point_1.geom_type
-
-    def test_snap_line_to_geometrycollection(self):
-        """
-        Test to snap line to geometrycollection reference
-        :return:
-        """
-        line_1 = self.line_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            line_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-
-        assert geom_snapped.geom_type == line_1.geom_type
-
-    def test_snap_polygon_to_geometrycollection(self):
-        """
-        Test to snap polygon to geometrycollection reference
-        :return:
-        """
-        polygon_1 = self.polygon_thematic
-        geom_reference = self.geometrycollection_reference
-        geom_snapped = snap_geometry_to_reference(
-            polygon_1,
-            geom_reference,
-            snap_strategy=SnapStrategy.PREFER_VERTICES,
-            max_segment_length=2,
-            tolerance=5,
-        )
-        assert geom_snapped.geom_type == polygon_1.geom_type
-
-    def test_snap_geometrycollection_to_geometrycollection(self):
-        """
-        Test to snap geometrycollection to geometrycollection reference
-        :return:
-        """
-        geom_thematic = self.geometrycollection_thematic
-        geom_reference = self.geometrycollection_reference
         geom_snapped = snap_geometry_to_reference(
             geom_thematic,
             geom_reference,
