@@ -780,6 +780,12 @@ Identical results unless stated (A/B tested).
   changing feature was reported as unchanged (`NOT_CHANGED` in brdrQ). The
   feature now has no prediction and rd=0 is not flagged stable
   ([#374](https://github.com/OnroerendErfgoed/brdr/issues/374)).
+- New remark `ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE`: with
+  `od_strategy=EXCLUDE`, the Network processor now reports in `brdr_remark`
+  when a point, line or part of it outside the reference polygons is dropped.
+  The result stays as before (empty when nothing is left), but a point that is
+  excluded entirely no longer carries the misleading
+  `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
 
 ### Fixes
 
