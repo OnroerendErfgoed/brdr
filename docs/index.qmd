@@ -14,6 +14,7 @@ A Python library for aligning thematic geometries (OGC Simple Features) to refer
 - [Data in & out](data-guide.qmd)
 - [Command-line interface](cli.qmd)
 - [MCP server](mcp.qmd)
+- [Claude Code plugin](claude-code.qmd) and [team how-to](team-howto.qmd)
 - [Processor selection](processor-selection.qmd)
 - [Parameter cookbook](parameter-cookbook.qmd)
 - [Export guide](export-guide.qmd)
@@ -94,7 +95,8 @@ An optional command-line interface is available via the `cli` extra
 An optional [MCP](https://modelcontextprotocol.io) server (so Claude Desktop/Code
 or any other MCP client can align, predict and evaluate geometries directly)
 is available via the `mcp` extra (`pip install brdr[mcp]`); see the
-[MCP documentation](mcp.qmd).
+[MCP documentation](mcp.qmd). To have Claude Code use brdr
+in any project, see the [Claude Code plugin](claude-code.qmd).
 
 ## QGIS integration
 
