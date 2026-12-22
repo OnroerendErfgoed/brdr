@@ -773,6 +773,13 @@ Identical results unless stated (A/B tested).
   [#420](https://github.com/OnroerendErfgoed/brdr/issues/420) and
   [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)
   ([#204](https://github.com/OnroerendErfgoed/brdr/issues/204)).
+- `predict()` no longer presents a trivial stable stretch at the start of the
+  series (a zero-streak that only spans the first step, e.g. 0.0-0.1) as a
+  prediction when the geometry keeps changing afterwards and no other stable
+  stretch exists. Such an rd=0 result was marked `PREDICTION_UNIQUE`, so a
+  changing feature was reported as unchanged (`NOT_CHANGED` in brdrQ). The
+  feature now has no prediction and rd=0 is not flagged stable
+  ([#374](https://github.com/OnroerendErfgoed/brdr/issues/374)).
 
 ### Fixes
 
