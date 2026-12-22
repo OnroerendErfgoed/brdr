@@ -896,6 +896,13 @@ Identical results unless stated (A/B tested).
   (remark `TOPOLOGY_ARC_ORIGINAL_RETURNED`). On random jittered 3x3 grids (200
   runs) the runs with a non-Polygon result, gap or overlap went from 182 to 0.
 
+- `fill_and_remove_gaps` (step 5 of the Dieussaert processor and of the
+  post-processing) removes an extra part narrower than the relevant distance
+  whatever its position in the multipolygon. Before, the first part was never
+  removed, so the same island survived or not depending on the order of the
+  parts. A geometry whose parts are all narrower is still kept as is
+  ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)).
+
 ### Performance
 
 - Network and DirectedNetwork processors: the path search for open lines no
@@ -1190,3 +1197,15 @@ Identical results unless stated (A/B tested).
   where the named functions live, that every `ProcessRemark`, `SnapStrategy` and
   processor is described, and the behaviour the pages state. Pages for Network,
   Anchor and Topology follow separately.
+- In-depth algorithm pages, second part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/network.qmd` (graph construction, pseudonodes, gap connectors,
+  path search, pluggable scoring, circle detection, directed variant),
+  `docs/algorithms/anchor.qmd` (anchors, vertex-only matching as decided in
+  [#441](https://github.com/OnroerendErfgoed/brdr/issues/441), directed variant) and
+  `docs/algorithms/topology.qmd` (arcs, one position per node, crossing arcs,
+  repair loop, [#439](https://github.com/OnroerendErfgoed/brdr/pull/439)). The Network
+  and Anchor pages each have a "Network vs Anchor" section with the same input
+  shown with both results. Figures and quoted numbers come from
+  `docs/algorithms/_figures/make_network_anchor_topology_figures.py`;
+  `tests/test_docs_algorithm_pages_network_anchor_topology.py` checks that the
+  named functions still exist.
