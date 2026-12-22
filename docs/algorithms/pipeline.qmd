@@ -110,9 +110,10 @@ The [Processor Guide](../processor-selection.qmd) describes the processors
 that have no page of their own yet.
 
 `AlignerGeometryProcessor._process_core` is a dispatcher: a
-`GeometryCollection` raises, a polygon goes to Dieussaert (relevant distance 0
-returns the input unchanged first), and a line or point, or a polygon for which
-Dieussaert raised a `ValueError`, goes to Network.
+`GeometryCollection` raises, a polygon with relevant distance 0 returns the input unchanged
+(`RESULT_UNCHANGED`; this shortcut is for polygons only), any other polygon goes
+to Dieussaert, and a line or point, with any relevant distance including 0, or a
+polygon for which Dieussaert raised a `ValueError`, goes to Network.
 
 ## Worked example
 
@@ -127,8 +128,9 @@ domain north of the parcels (no reference there). The default
 and result for all 31 distances (bottom). The dashed line is the input, the
 green outline the result.](_figures/pipeline_example.png)
 
-- **rd = 0:** `AlignerGeometryProcessor._process_core` returns the input
-  itself with the remark `RESULT_UNCHANGED`.
+- **rd = 0:** for this polygon `AlignerGeometryProcessor._process_core` returns
+  the input itself with the remark `RESULT_UNCHANGED`. A line or point does not
+  get this shortcut.
 - **rd = 0.5 m:** the 0.8 m strip in B and the 1.2 m open-domain strip are wider
   than the relevant distance, so they are kept; the south-west offset is aligned
   to parcel A (result area 440.4 m²).
@@ -155,7 +157,7 @@ Reproduce the numbers and the figure:
 
 | Remark | Set by |
 |---|---|
-| `RESULT_UNCHANGED` | `_postprocess_preresult` (result equals input within `correction_distance`), or `AlignerGeometryProcessor` for distance 0, or a feature outside the `processing_area` |
+| `RESULT_UNCHANGED` | `_postprocess_preresult` (result equals input within `correction_distance`), or `AlignerGeometryProcessor` for a polygon at distance 0, or a feature outside the `processing_area` |
 | `INPUT_CIRCLE` | `_postprocess_preresult`: the polygon is circle-like (`get_shape_index` above `threshold_circle_ratio`, 0.98); the input is kept |
 | `INVALID_EMPTY_RETURNED` | `_postprocess_preresult`: pre-result empty or of another geometry type, or the cleaning removed everything; the result is an empty geometry |
 | `CHANGED_AMOUNT_GEOMETRIES` | `AlignerResult.get_results`, when the result has another number of parts than the input; added when the results are read, not by a processor |
