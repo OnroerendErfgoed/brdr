@@ -1,0 +1,223 @@
+# Prediction: how stable stretches are found
+
+Background page: what `Aligner.predict(...)` does, step by step. For *how to
+use* it, see [Predict & Evaluate](../prediction-and-evaluation.qmd). The names in
+`code font` are the functions and constants the step runs in, so the page can be
+checked against the code (a test checks that they still exist).
+
+## Purpose and when to use
+
+A single `relevant_distance` is a guess. `predict` aligns every feature at a
+series of distances, measures how much each result differs, and reports the
+distances where the result **stops changing**: a flat stretch ("zero-streak")
+means the same aligned geometry comes out for a whole range of distances, which
+is evidence that the geometry is determined by the reference data and not by the
+exact distance chosen. The first distance of each flat stretch is proposed as a
+**candidate** (the smallest distance that gives that result), with a score.
+
+Use `predict` when a person picks among the candidates. When a pipeline must
+decide, `evaluate` runs this same step first (see [Evaluation](evaluation.qmd)).
+
+## Inputs and parameters that matter
+
+| Input | Effect |
+|---|---|
+| `relevant_distances` | The sweep. Default `0.0`-`3.0` m in `0.1` m steps. Its **range and coverage** decide which extra distances are added and whether scores are given (step 2). |
+| `diff_metric` | What is measured per distance. Default `AlignerConfig.diff_metric` (`SYMMETRICAL_AREA_CHANGE`); lines and points get their own metric (step 5). |
+| `AlignerConfig.line_stability_tolerance` | Lines only (default `0.5` m): how far a line may move and still count as "the same". |
+| `thematic_ids`, `processing_area` | Restrict the features / the part that is processed. |
+| the processor | The sweep calls `aligner.process`, so the result per distance is what the configured processor gives. |
+
+The predictor itself can be replaced (`Aligner(predictor=...)`, base class
+`BasePredictor`). `ConservativeAlignerPredictor` runs the default logic and then
+keeps only candidates with a high score (see *Edge cases*).
+
+## Step by step
+
+1. **Check the input.** `AlignerPredictor.predict` raises `ValueError` when a
+   `thematic_ids` entry is not in the thematic data.
+2. **Choose the distances to process.** With the requested distances `D`,
+   `coverage_ratio(D, min_val=0, bin_count=10)` gives the share of ten equal
+   bins over `[0, max(D)]` that contain at least one distance.
+    - Coverage above `0.75` (the default sweep has `1.0`): `0`, `max(D) + 0.1`
+      and `max(D) + 1` are added to the series. The score can be computed.
+    - Otherwise only `max(D) + 0.1` is added. Stability is still computed, but
+      **no score is given and no candidate is returned**.
+
+   The added distances are removed from the result again (step 9).
+3. **Process the whole series.** `aligner.process(relevant_distances=...)` gives
+   one `ProcessResult` per feature and distance.
+4. **Failed distances.** When one distance of a feature failed (`None` result),
+   no stability can be determined: a warning is logged, the added distances are
+   removed and the feature gets no candidates.
+5. **Measure the difference per distance.** `resolve_diff_metric` picks the
+   metric from the geometry type (see [Evaluation](evaluation.qmd#diffmetric)):
+    - polygons: the given metric, per distance
+      `get_geometry_difference_metrics_from_processresults` (each result against
+      the *original*; values are rounded to 0.1);
+    - lines (unless a length metric is given): `line_change_series`, which
+      compares the results with *each other* and also returns one-off
+      **outliers** (details in [Predict & Evaluate](../prediction-and-evaluation.qmd#lines-how-stability-is-measured));
+    - points: `TOTAL_DISTANCE`.
+6. **Find the flat stretches.** `determine_stability(x, y)` takes the
+   distances `x` and the metric `y`:
+    - the step from `x[i-1]` to `x[i]` is **flat** when
+      `round((y[i]-y[i-1]) / (x[i]-x[i-1]), 2) == 0`;
+    - a distance is `brdr_stability = True` when the step *to the next distance*
+      is flat. The last distance of a stretch is therefore `False` (its next
+      step changes) although it belongs to the stretch, and the last distance of
+      the whole series never gets an entry: this is why `max + 0.1` is always
+      added;
+    - a run of flat steps is a **zero-streak** `(start, end, center, score)`,
+      stored under the `ZERO_STREAK` key of its first distance. `end` is the last
+      distance with the same result; `score = (end - start) * 100 / (x[-1] -
+      x[0])`: the length of the stretch as a percentage of the whole swept range,
+      *including the added distances*.
+7. **Mark outliers** (lines): distances in the `outliers` set of
+   `line_change_series` get `brdr_stability = False`, whatever the derivative says.
+8. **Drop a trivial baseline streak** (`_drop_trivial_baseline_streak`, #374).
+   See *Edge cases*.
+9. **Write the result per distance.** Distances that were only added in step 2
+   are deleted. For each requested distance, `brdr_stability` is set. A distance
+   becomes a **candidate** when
+    - it starts a zero-streak (`ZERO_STREAK` is not `None`), and
+    - its result is not empty, and
+    - for `rd > 0`, its `result_diff` is not empty: a result equal to the
+      original is only a candidate at `rd = 0` (the unchanged baseline), not at a
+      later distance (e.g. a guardrail fallback that returned the input), and
+    - coverage was above `0.75` (step 2).
+
+   A candidate gets `brdr_prediction_score` (the streak score) and, on all
+   candidates of the feature, `brdr_prediction_count` (the number of candidates).
+10. **Export.** `AlignerResult.get_results(result_type=AlignerResultType.PREDICTIONS)`
+    returns the results that carry a `brdr_prediction_score`.
+
+### Unique or multiple?
+
+`predict` only reports `brdr_prediction_count`. One candidate (`1`) is what
+`evaluate` calls a *unique* prediction (`PREDICTION_UNIQUE`); two or more are
+*multiple* (`TO_CHECK_PREDICTION_MULTI`) and need a choice. A higher score means
+a longer plateau, not a more correct one.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    A["Aligner.predict"] --> B["AlignerPredictor.predict<br/>ValueError for unknown thematic_ids"]
+    B --> C["coverage_ratio(distances, bin_count=10)"]
+    C -->|"above 0.75"| D["add 0, max+0.1, max+1"]
+    C -->|"otherwise"| E["add max+0.1 only<br/>(no scores later)"]
+    D --> F["aligner.process(all distances)"]
+    E --> F
+    F --> G{"every distance<br/>processed?"}
+    G -->|"no"| H["warning, no candidates<br/>for this feature"]
+    G -->|"yes"| I["resolve_diff_metric"]
+    I -->|"line"| J["line_change_series<br/>(diffs + outliers)"]
+    I -->|"polygon / point"| K["get_geometry_difference_metrics_from_processresults"]
+    J --> L["determine_stability(x, diffs)"]
+    K --> L
+    L --> M["outliers: brdr_stability = False"]
+    M --> N["_drop_trivial_baseline_streak"]
+    N --> O["remove added distances,<br/>set brdr_stability"]
+    O --> P{"starts a zero-streak,<br/>non-empty result,<br/>changed (rd above 0)?"}
+    P -->|"yes + coverage ok"| Q["brdr_prediction_score = streak score<br/>brdr_prediction_count = n"]
+    P -->|"no"| R["no candidate"]
+    Q --> S["AlignerResult<br/>get_results(PREDICTIONS)"]
+    R --> S
+    H --> S
+```
+
+## Worked example
+
+Thematic polygon `POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))`, reference polygon
+`POLYGON ((0 1, 0 10, 8 10, 10 1, 0 1))`, sweep `0.0`-`3.0` in steps of `0.1`
+(the example of [Predict & Evaluate](../prediction-and-evaluation.qmd)). The
+script that makes the figures and the numbers below is
+[`make_prediction_evaluation_figures.py`](https://github.com/OnroerendErfgoed/brdr/blob/development/docs/algorithms/_figures/make_prediction_evaluation_figures.py);
+it also asserts them.
+
+**Steps 2-3.** The sweep has coverage `1.0`, so `0`, `3.1` and `4.0` are added:
+33 results are computed (31 requested + 2 added). The total swept range is `4.0 - 0.0 = 4.0`.
+
+**Step 5.** The symmetrical area change against the original is `0` for
+`0.0`-`0.9`, `3.3` at `1.0`, `12.2` for `1.1`-`2.4`, and `28.0` from `2.5` on
+(also at `3.1` and `4.0`):
+
+![The metric per distance. The flat stretches are the zero-streaks.](_figures/prediction_stability_curve.png){fig-alt="Line plot of the symmetrical area change against relevant distance, with three shaded flat stretches: 0.0 to 0.9 at 0, 1.1 to 2.4 at 12.2 and 2.5 to 4.0 at 28."}
+
+**Step 6.** Three zero-streaks, stored under their first distance:
+
+| start | `ZERO_STREAK` (start, end, center, score) | score |
+|---|---|---|
+| `0.0` | `(0.0, 0.9, 0.45, 22.5)` | `0.9 * 100 / 4.0` |
+| `1.1` | `(1.1, 2.4, 1.75, 32.5)` | `1.3 * 100 / 4.0` |
+| `2.5` | `(2.5, 4.0, 3.25, 37.5)` | `1.5 * 100 / 4.0` |
+
+`brdr_stability` is `True` for `0.0`-`0.8`, `1.1`-`2.3` and `2.5`-`3.0`. It is
+`False` for `0.9`, `1.0` and `2.4`: `0.9` and `2.4` end a stretch (their next
+step changes), `1.0` is the jump in between. The last streak reaches `4.0`
+because of the `max + 1` distance: a plateau that is still flat at the end of
+the sweep is credited up to there.
+
+**Step 9.** The three streaks are the candidates; `brdr_prediction_count = 3`:
+
+![The three candidates: the unchanged original, the first stable result at 1.1 m and the result that follows the whole reference polygon at 2.5 m.](_figures/prediction_candidates.png){fig-alt="Three panels with the thematic polygon, the reference polygon and the aligned result at relevant distance 0.0, 1.1 and 2.5."}
+
+The candidate at `0.0` carries `ProcessRemark.RESULT_UNCHANGED`: it is the
+original, and it is only a candidate because the series starts flat.
+
+## Edge cases and remarks
+
+- **Sparse sweeps give no candidates.** `relevant_distances=[0, 1, 2, 3]` has
+  coverage `0.4`: `brdr_stability` is set, but there is no
+  `brdr_prediction_score`, so `PREDICTIONS` is empty (and `evaluate` returns
+  `TO_CHECK_NO_PREDICTION`). Use a regular grid.
+- **A trivial streak at the start is not a prediction (#374, #453).** A series
+  that is flat for the first step only (`0.0`-`0.1`) and changes from there on is
+  not evidence of a stable result: reporting it would present a changing geometry
+  as *unchanged and unique*. `_drop_trivial_baseline_streak` clears that streak
+  (and its `brdr_stability`) when
+    - the series has at least three distances,
+    - the streak at the first distance ends at or before the second distance, and
+    - no other distance is stable and no other streak exists.
+
+  A later plateau (second panel) or a longer first streak keeps it.
+
+  ![The same flat first step, two outcomes.](_figures/prediction_trivial_streak.png){fig-alt="Two line plots; on the left the metric keeps rising after the flat first step and the streak is dropped, on the right it flattens again and the streak is kept."}
+
+- **One-off outliers** (lines): a single deviating distance between two
+  distances on the plateau does not break it, and is itself not stable.
+- **Unchanged results at `rd > 0`** are never candidates (step 9).
+- **`ConservativeAlignerPredictor`** (`min_prediction_score=60`,
+  `score_tolerance_from_best=5`, `require_stable=True`) keeps, per feature, only
+  stable candidates with a score of at least 60 and within 5 of the best (or the
+  single best when none qualifies); the rest lose their score and count.
+- **Remarks.** `predict` itself adds no `ProcessRemark`; the remarks on the
+  candidates come from the processing of each distance (here
+  `RESULT_UNCHANGED`).
+
+## Limitations
+
+- The score is the length of a plateau relative to the *swept range*: widening
+  the sweep lowers all scores, and it says nothing about correctness.
+- "Flat" is measured at the resolution of the metric (values are rounded to
+  `0.1`). A step of `0.1` in the metric over `0.1` m of distance has slope `1`
+  and is a change; a very small change over a long distance step can round to
+  `0` and count as flat.
+- Only plateaus inside the swept range (plus `max + 1`) can be found: a stable
+  result that starts beyond it is invisible (#374 is such a case: the result
+  keeps changing until `3.3` m while the default sweep stops at `3.0`).
+- The candidates are the *first* distance of each plateau; the plateau itself is
+  in `ZERO_STREAK`.
+
+## Where in the code
+
+| Step | Function |
+|---|---|
+| 1-4, 8-9 | `brdr.predictor.AlignerPredictor.predict`, `brdr.predictor._drop_trivial_baseline_streak` |
+| 2 | `brdr.utils.metrics.coverage_ratio` |
+| 5 | `brdr.utils.metrics.resolve_diff_metric`, `brdr.utils.metrics.get_geometry_difference_metrics_from_processresults`, `brdr.utils.metrics.line_change_series` |
+| 6 | `brdr.utils.metrics.determine_stability` |
+| 10 | `brdr.result.AlignerResult.get_results` |
+| constants | `STABILITY`, `ZERO_STREAK`, `PREDICTION_SCORE`, `PREDICTION_COUNT` in `brdr.constants` |
+| tests | `tests/test_predict.py`, `tests/test_predict_trivial_streak.py`, `tests/test_line_stability.py` |
