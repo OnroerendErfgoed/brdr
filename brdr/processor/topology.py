@@ -211,13 +211,15 @@ class TopologyProcessor(BaseProcessor):
             float(relevant_distance),
             float(correction_distance),
             float(mitre_limit),
-            id(reference_data.features),
             (config_fingerprint(self.config),),
         )
+        features = reference_data.features
         with _TOPO_RESOLVE_LOCK:
             cached = self._resolved_cache.get(cache_key)
-            if cached is not None:
-                return cached
+            # The entry keeps the features object alive and is compared by
+            # identity: an `id()` can be reused after a reference reload.
+            if cached is not None and cached[0] is features:
+                return cached[1]
             processor = self._delegate(NetworkGeometryProcessor)
             arcs = {}
             for key, geometry in self.thematic_geometries_to_process.items():
@@ -247,7 +249,7 @@ class TopologyProcessor(BaseProcessor):
                 "results": {},
             }
             self._resolve_overlaps(resolved, relevant_distance)
-            self._resolved_cache[cache_key] = resolved
+            self._resolved_cache[cache_key] = (features, resolved)
             return resolved
 
     def _resolve_overlaps(self, resolved: dict, relevant_distance: float) -> None:

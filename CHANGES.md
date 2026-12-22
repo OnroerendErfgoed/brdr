@@ -918,6 +918,18 @@ Identical results unless stated (A/B tested).
   parts. A geometry whose parts are all narrower is still kept as is
   ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)).
 
+- `fill_and_remove_gaps` no longer adds the holes of a removed narrow part back
+  as stray islands ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
+- The Topology arc cache compares the reference data by identity instead of
+  `id()`, so a reloaded reference can never return stale arcs
+  ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
+- `BeCadastralParcelLoader` and `check_be_cadastral_service` only report network
+  errors and unusable responses as "service unavailable"; a `ValueError` from
+  invalid input or from a bug now surfaces as itself
+  ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
 ### Performance
 
 - Network and DirectedNetwork processors: the path search for open lines no

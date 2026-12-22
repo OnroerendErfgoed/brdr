@@ -537,7 +537,7 @@ def test_topology_arcs_meeting_at_a_node_end_at_the_same_point():
     )
     aligner.process(relevant_distances=[2.0])
     processor = aligner.processor
-    resolved = next(iter(processor._resolved_cache.values()))
+    _, resolved = next(iter(processor._resolved_cache.values()))
     nodes = resolved["node_positions"]
     aligned = 0
     for arc_id, arc in processor.thematic_geometries_to_process.items():
@@ -638,3 +638,18 @@ def test_topology_arc_reverted_for_crossing_has_its_own_remark():
     for result in (result_a, result_b):
         assert ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY in _remarks(result)
         assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED not in _remarks(result)
+
+
+def test_topology_replaced_reference_never_returns_stale_arcs():
+    """Regression #483 (S5): the arc cache must follow the reference data, also
+    when a reloaded reference reuses the memory of the previous one."""
+    from shapely.geometry import box
+
+    thematic = box(0, 0, 10, 10)
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(DictLoader({"a": thematic}))
+    for edge in (10.6, 9.4, 10.7, 9.3, 10.5, 9.5, 10.6, 9.4):
+        aligner.load_reference_data(DictLoader({"r": box(0, 0, edge, edge)}))
+        result = aligner.process([1.0])
+        geom = result.results["a"][1.0]["result"]
+        assert geom.bounds[2] == pytest.approx(edge, abs=0.2)

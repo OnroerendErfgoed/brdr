@@ -2031,6 +2031,8 @@ def fill_and_remove_gaps(input_geometry, buffer_value):
     for part, exterior_polygon, narrow in zip(parts, exteriors, is_narrow):
         if remove_narrow_parts and narrow:
             cleaned_geometry = safe_difference(cleaned_geometry, exterior_polygon)
+            # Its holes are gone with it: do not add them back as islands.
+            continue
         num_interior_rings = get_num_interior_rings(part)
         if num_interior_rings > 0:
             ix = 0

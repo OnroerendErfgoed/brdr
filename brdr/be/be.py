@@ -31,10 +31,37 @@ from brdr.utils.http import get_collection_by_partition
 BE_CADASTRAL_SOURCE = "the Belgian cadastral parcels (FOD Financiën)"
 # Page size used when the ArcGIS layer does not report its maxRecordCount.
 _ARCGIS_FALLBACK_PAGE_SIZE = 2000
-# Errors that mean the cadastral service did not deliver usable data. A
-# `RuntimeError` is what the paging helpers (and GDAL/pyogrio, when a WFS
-# response is not GML) raise for a bad page.
-_SERVICE_ERRORS = (requests.RequestException, RuntimeError, OSError, ValueError)
+
+
+class _BadServiceResponse(Exception):
+    """The service answered, but not with what was asked for (not JSON, not the
+    expected structure, or an error object). Only raised while parsing a response,
+    so that a `ValueError` from user input or from a bug is not reported as an
+    unavailable service."""
+
+
+# Errors that mean the cadastral service did not deliver usable data. Plain
+# `ValueError`/`RuntimeError` are deliberately not in it: they also come from
+# invalid user input or from bugs, and must not be reported as "service
+# unavailable".
+_SERVICE_ERRORS = (requests.RequestException, OSError, _BadServiceResponse)
+# The WFS download goes through the generic paging helpers, which raise a
+# `RuntimeError` (as does GDAL/pyogrio, when a response is not GML) for a bad page.
+_WFS_DOWNLOAD_ERRORS = _SERVICE_ERRORS + (RuntimeError,)
+
+
+def _json_object(response, what: str) -> dict:
+    """The JSON object of a response; a `_BadServiceResponse` if it is not one or
+    if it is an ArcGIS error object (ArcGIS reports errors with HTTP 200)."""
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise _BadServiceResponse(f"the response is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise _BadServiceResponse(f"the response is not {what}")
+    if "error" in data:
+        raise _BadServiceResponse(f"the service returned an error: {data['error']}")
+    return data
 
 
 def _timeout(request_timeout):
@@ -88,14 +115,11 @@ def check_be_cadastral_service(
         response.raise_for_status()
         if service == "wfs":
             if b"WFS_Capabilities" not in response.content:
-                raise ValueError("the response is not a WFS capabilities document")
+                raise _BadServiceResponse(
+                    "the response is not a WFS capabilities document"
+                )
             return {}
-        data = response.json()
-        if not isinstance(data, dict):
-            raise ValueError("the response is not ArcGIS layer metadata")
-        if "error" in data:
-            raise ValueError(f"the service returned an error: {data['error']}")
-        return data
+        return _json_object(response, "ArcGIS layer metadata")
     except _SERVICE_ERRORS as exc:
         raise _unavailable(url, exc) from exc
 
@@ -141,7 +165,7 @@ def get_collection_cadastral(
         )
     except ReferenceServiceUnavailableError:
         raise
-    except _SERVICE_ERRORS as exc:
+    except _WFS_DOWNLOAD_ERRORS as exc:
         raise _unavailable(url, exc) from exc
     return collection, name_reference_id
 
@@ -196,12 +220,7 @@ def _fetch_arcgis_partition_features(
         }
         response = requests.get(url, params=params, timeout=request_timeout)
         response.raise_for_status()
-        data = response.json()
-        if not isinstance(data, dict):
-            raise ValueError("the response is not a GeoJSON FeatureCollection")
-        if "error" in data:
-            # ArcGIS reports errors with HTTP 200 and an `error` object.
-            raise ValueError(f"the service returned an error: {data['error']}")
+        data = _json_object(response, "a GeoJSON FeatureCollection")
         page_features = data.get("features", [])
         if not page_features:
             break

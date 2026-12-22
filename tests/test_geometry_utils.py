@@ -505,3 +505,16 @@ class TestFillAndRemoveGaps:
         holed = Polygon(self.MAIN.exterior.coords, [box(5, 5, 6, 6).exterior.coords])
         result = geometry_utils.fill_and_remove_gaps(holed, 2.0)
         assert result.area == pytest.approx(self.MAIN.area)
+
+
+def test_fill_and_remove_gaps_removed_narrow_part_leaves_no_hole_islands():
+    """Regression #483 (S4): the holes of a removed narrow part were added back
+    as stray polygons."""
+    geom = from_wkt(
+        "MULTIPOLYGON(((0 0,100 0,100 100,0 100,0 0)),"
+        "((200 0,203 0,203 3,200 3,200 0),(201 1,202 1,202 2,201 2,201 1)))"
+    )
+    result = geometry_utils.fill_and_remove_gaps(geom, 5)
+    assert result.symmetric_difference(box(0, 0, 100, 100)).area == pytest.approx(
+        0, abs=1e-6
+    )
