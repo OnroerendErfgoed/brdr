@@ -9,6 +9,8 @@ from shapely.geometry.base import BaseGeometry
 
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import ProcessRemark
+from brdr.errors import BrdrConfigError
+from brdr.errors import BrdrReferenceTypeError
 from brdr.enums import ProcessorID
 from brdr.processor.base import BaseProcessor
 from brdr.processor.dieussaert import DieussaertGeometryProcessor
@@ -114,6 +116,9 @@ class AlignerGeometryProcessor(BaseProcessor):
         ValueError
             If the input_geometry is a GeometryCollection.
             If the input_geometry exceeds the configured area_limit.
+        BrdrConfigError
+            If the Dieussaert processor raises it for a reason other than a
+            non-polygon reference (which falls back to Network).
 
         Notes
         -----
@@ -131,11 +136,13 @@ class AlignerGeometryProcessor(BaseProcessor):
               H -- Yes --> I[Return Original]
               H -- No --> J[Dieussaert Processor]
               J -- Success --> K[Return Result]
+              J -- BrdrConfigError --> L[Raise]
               J -- Fail --> E
               E --> K
         ```
         """
         perf_collector = kwargs.get("perf_collector")
+        fallback_remark = None
         t_total = time.perf_counter()
         if isinstance(input_geometry, GeometryCollection):
             raise ValueError(
@@ -176,10 +183,20 @@ class AlignerGeometryProcessor(BaseProcessor):
                         "processor.dispatch.total", time.perf_counter() - t_total
                     )
                 return result
+            except BrdrReferenceTypeError as e:
+                # Designed fallback: Dieussaert only handles polygon references.
+                self.logger.feedback_debug(
+                    f"Dieussaert cannot use the references: {str(e)}. Trying Network-based processing."
+                )
+            except BrdrConfigError:
+                # A configuration problem affects every feature: do not hide it
+                # behind a Network result.
+                raise
             except ValueError as e:
                 self.logger.feedback_debug(
                     f"Dieussaert processing failed with error: {str(e)}. Trying Network-based processing."
                 )
+                fallback_remark = ProcessRemark.DIEUSSAERT_FALLBACK_NETWORK
         processor = self._delegate(NetworkGeometryProcessor)
         t_network = time.perf_counter()
         result = processor.process(
@@ -190,6 +207,10 @@ class AlignerGeometryProcessor(BaseProcessor):
             correction_distance=correction_distance,
             **kwargs,
         )
+        if fallback_remark is not None:
+            remarks = result["properties"].setdefault(REMARK_FIELD_NAME, [])
+            if fallback_remark not in remarks:
+                remarks.append(fallback_remark)
         if perf_collector is not None:
             perf_collector.add(
                 "processor.dispatch.network",

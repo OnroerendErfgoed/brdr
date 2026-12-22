@@ -786,6 +786,21 @@ Identical results unless stated (A/B tested).
   The result stays as before (empty when nothing is left), but a point that is
   excluded entirely no longer carries the misleading
   `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
+- New remark `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`: the Topology
+  processor set `TOPOLOGY_ARC_ORIGINAL_RETURNED` ("could not be aligned") also for
+  an arc that was aligned but returned to its original geometry by
+  `_resolve_crossing_arcs` or `_resolve_overlaps` to keep the topology valid.
+  That case now has its own remark; `TOPOLOGY_ARC_ORIGINAL_RETURNED` is kept for
+  arcs that really have no usable aligned line
+  ([#472](https://github.com/OnroerendErfgoed/brdr/issues/472)).
+
+- `AlignerGeometryProcessor` no longer swallows a `BrdrConfigError` of the
+  Dieussaert processor: it propagates and `Aligner.process` stops, as for
+  Dieussaert alone. The designed fallback to Network for a non-polygon
+  reference stays (the error is now the subclass `BrdrReferenceTypeError`). A
+  polygon that falls back to Network after another `ValueError` of Dieussaert
+  gets the new remark `ProcessRemark.DIEUSSAERT_FALLBACK_NETWORK`
+  ([#467](https://github.com/OnroerendErfgoed/brdr/issues/467)).
 - **Anchor:** the processor reports two situations with a `ProcessRemark`
   instead of staying silent ([#473](https://github.com/OnroerendErfgoed/brdr/issues/473)).
   `ANCHOR_UNMATCHED_ORIGINAL_KEPT` (new): at least one anchor of a line had no
@@ -894,6 +909,13 @@ Identical results unless stated (A/B tested).
   neighbour gets the arc that moved furthest back to its original geometry
   (remark `TOPOLOGY_ARC_ORIGINAL_RETURNED`). On random jittered 3x3 grids (200
   runs) the runs with a non-Polygon result, gap or overlap went from 182 to 0.
+
+- `fill_and_remove_gaps` (step 5 of the Dieussaert processor and of the
+  post-processing) removes an extra part narrower than the relevant distance
+  whatever its position in the multipolygon. Before, the first part was never
+  removed, so the same island survived or not depending on the order of the
+  parts. A geometry whose parts are all narrower is still kept as is
+  ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)).
 
 ### Performance
 
@@ -1201,3 +1223,12 @@ Identical results unless stated (A/B tested).
   `docs/algorithms/_figures/make_network_anchor_topology_figures.py`;
   `tests/test_docs_algorithm_pages_network_anchor_topology.py` checks that the
   named functions still exist.
+
+- Docs: the Processor Guide, `algorithms/pipeline.qmd` and the
+  `_postprocess_preresult` docstring now match the code
+  ([#469](https://github.com/OnroerendErfgoed/brdr/issues/469)): Snap adds
+  points only around reference vertices within the relevant distance (it does
+  not densify the whole border, so its cost follows the reference vertices
+  near the border, not the border length); the relevant-distance-0 shortcut
+  (`RESULT_UNCHANGED`) exists for polygons only, lines and points go to
+  Network; the post-processing steps list the `relevant_distance / 2` rules.

@@ -654,8 +654,8 @@ def print_postprocessing_edge_cases():
         "| diff_min",
         out["result_diff_min"].wkt,
     )
-    # the first part is never removed by fill_and_remove_gaps: an extra part
-    # narrower than rd survives or not depending on the order of the parts
+    # fill_and_remove_gaps removes an extra part narrower than rd whatever the
+    # order of the parts (#466)
     for name, island in {
         "east": box(25, 5, 26.5, 6.5),
         "west": box(-6.5, 5, -5, 6.5),

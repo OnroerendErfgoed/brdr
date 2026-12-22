@@ -196,8 +196,10 @@ members. Which code sets which:
 | `NO_NETWORK_PATH_ORIGINAL_RETURNED` | `NetworkGeometryProcessor` | no path through the network between start and end of a line: the line is returned |
 | `NO_DIRECTED_PATH_ORIGINAL_RETURNED` | `DirectedNetworkGeometryProcessor`; `AnchorGeometryProcessor` in directed mode (`_align_linestring_anchor_routing`) | the same for a directed network; for Anchor: no directed path between two matched anchors, the line is returned unchanged |
 | `ANCHOR_UNMATCHED_ORIGINAL_KEPT` | `AnchorGeometryProcessor` (`_align_linestring_anchor_routing`) | at least one anchor of a line had no reference vertex within *rd*: its original point stays in the result |
-| `TOPOLOGY_ARC_ORIGINAL_RETURNED` | `TopologyProcessor` (`brdr/topo_utils.py`) | an arc had no usable aligned line: the original arc is kept |
+| `TOPOLOGY_ARC_ORIGINAL_RETURNED` | `TopologyProcessor` (`brdr/topo_utils.py`) | an arc could not be aligned (no usable aligned line): the original arc is kept |
+| `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` | `TopologyProcessor` (`_resolve_crossing_arcs`, `_resolve_overlaps`; remark set in `_dissolve_topo`) | an arc was aligned, but is returned to its original geometry because it crossed another aligned arc or caused an invalid or overlapping feature |
 | `OD_EXCLUDED_OUTSIDE_REFERENCE` | `NetworkGeometryProcessor` (`_has_excluded_part`) | `od_strategy=EXCLUDE`: (a part of) a point or line lies outside the reference polygons and is dropped; when nothing is left the result is empty |
+| `DIEUSSAERT_FALLBACK_NETWORK` | `AlignerGeometryProcessor` | Dieussaert raised a `ValueError` (not a `BrdrConfigError`); the result is the Network result |
 | `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED` | `evaluate` | several candidates: the original is returned |
 | `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` | not evaluated: the original is returned |
 
@@ -232,18 +234,16 @@ distance is `None`; in `evaluate` such a feature gets
 - **Early returns have no difference fields.** For `INPUT_CIRCLE` and
   `RESULT_UNCHANGED` the `result_diff*` fields and the relevant geometries
   are empty.
-- **First part of a multipolygon.** `fill_and_remove_gaps` never removes the
-  first part of the geometry (`ix_part > 1`), whatever its size, and the order
-  of the parts follows from the coordinates. An extra part (an island) that is
-  narrower than *rd* is therefore removed or kept depending on where it
-  lies: with `rd = 2` and a 1.5 m island, one 25 m east of the input survives
-  and one 5 m west of it is removed. See the findings of the pull request.
+- **Narrow parts are removed in any order.** `fill_and_remove_gaps` removes
+  every extra part (island) narrower than the cleaning width, whatever its
+  position in the multipolygon (before 0.20.0 the first part was never removed,
+  so the result depended on the part order, [#466]). The one exception: when
+  *every* part is narrower, none is removed, so the geometry is never emptied.
 
 ## Limitations
 
-- In practice a result differs from the input by less than *rd* in width (the
-  exceptions: see the first part of a multipolygon above), whatever the
-  processor found. For a larger move, increase the relevant distance.
+- In practice a result differs from the input by less than *rd* in width,
+  whatever the processor found. For a larger move, increase the relevant distance.
 - The checks assume projected coordinates in metres; the circle check
   (`threshold_circle_ratio`) is a property of the input only.
 - For lines and points there is no cleaning at all: a processor has to deliver
