@@ -1320,7 +1320,7 @@ def find_best_circle_path(graph, geom_to_process, max_total_combis=1000):
                     # does not cover more than 50% of the original geometry.
                     return geom_to_process
 
-            return geom.exterior if hasattr(poly, "exterior") else None
+            return geom.exterior if hasattr(geom, "exterior") else None
         if isinstance(geom, (MultiPolygon, GeometryCollection)):
             polygons = [g for g in geom.geoms if isinstance(g, Polygon)]
             if not polygons:
@@ -1480,7 +1480,8 @@ def find_best_path_in_network(
 ):
     """
     The path through ``graph`` between the network nodes at the start and the
-    end of ``geom_to_process`` that is closest to it (total vertex distance).
+    end of ``geom_to_process`` that is closest to it, as judged by the path
+    scorer (``path_scoring``; by default the total vertex distance).
 
     By default the simple paths are tried in depth-first order, at most
     ``cutoff`` + 1 of them. On a large meshed network that number is

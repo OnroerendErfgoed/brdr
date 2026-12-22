@@ -1263,3 +1263,13 @@ Identical results unless stated (A/B tested).
   near the border, not the border length); the relevant-distance-0 shortcut
   (`RESULT_UNCHANGED`) exists for polygons only, lines and points go to
   Network; the post-processing steps list the `relevant_distance / 2` rules.
+
+- Docs: Anchor/Network wording and docstrings ([#471](https://github.com/OnroerendErfgoed/brdr/issues/471)):
+  the Processor Guide no longer claims that anchors avoid a Network shortcut
+  (not reproducible); it says what holds: Network paths are simple, so
+  out-and-back trips into dead ends are dropped, which Anchor keeps, and the
+  routing corridor lies around the straight segment between two anchors.
+  `ProcessorConfig.angle_threshold_degrees` also documents the sharp-angle
+  anchors of Anchor, and `find_best_path_in_network` refers to `path_scoring`.
+  `find_best_circle_path` tested `hasattr` on the wrong variable (no behaviour
+  change).
