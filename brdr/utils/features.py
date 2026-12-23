@@ -396,18 +396,17 @@ def write_featurecollection_to_geopackage(
             "FeatureCollection has no 'crs' member: GeoPackage is written without CRS."
         )
 
-    # 3. serialize dicts and lists to string
+    # 3. serialize dict and list values to JSON text. Per value: a column that
+    # mixes dicts with strings keeps its strings as they are (#492).
     for col in gdf.columns:
-        if col == "geometry":
+        if col == gdf.geometry.name or gdf[col].dtype != object:
             continue
-
-        sample = gdf[col].dropna().iloc[0] if not gdf[col].dropna().empty else None
-        if isinstance(sample, (dict, list)):
-            gdf[col] = gdf[col].apply(
+        if gdf[col].map(lambda x: isinstance(x, (dict, list))).any():
+            gdf[col] = gdf[col].map(
                 lambda x: (
                     json.dumps(x, ensure_ascii=False, default=json_default)
-                    if x is not None
-                    else None
+                    if isinstance(x, (dict, list))
+                    else x
                 )
             )
 
