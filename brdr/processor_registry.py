@@ -13,7 +13,11 @@ Derived from the list below:
 - `brdr.enums.ProcessorID` (built-in members only; the values are persisted in
   result metadata and stay frozen),
 - `brdr.ops.ProcessorChoice` (CLI / MCP names),
-- `brdr.ops.build_processor` and `brdr.ops.resolve_processor_id`.
+- `brdr.ops.build_processor` and `brdr.ops.resolve_processor_id`,
+- which `ProcessorConfig` fields each processor reads (`ProcessorSpec.config_fields`,
+  `SHARED_CONFIG_FIELDS`, `config_field_owners`), used to group `brdr config init`
+  and the docs. `tests/test_processor_config_fields.py` checks the lists against
+  the source, so a new `config.<field>` read cannot be forgotten.
 """
 
 import dataclasses
@@ -24,6 +28,71 @@ from typing import Optional
 from typing import Tuple
 from typing import Type
 from typing import Union
+
+#: `ProcessorConfig` fields read by the shared machinery of `BaseProcessor`
+#: (open domain, circle filter, search buffer, area limit): they apply to every
+#: processor, and are not repeated in `ProcessorSpec.config_fields`.
+SHARED_CONFIG_FIELDS: Tuple[str, ...] = (
+    "area_limit",
+    "od_strategy",
+    "threshold_circle_ratio",
+    "buffer_multiplication_factor",
+)
+
+_DIEUSSAERT_FIELDS: Tuple[str, ...] = (
+    "multi_as_single_modus",
+    "max_outer_buffer",
+    "threshold_overlap_percentage",
+    "threshold_exclusion_area",
+    "threshold_exclusion_percentage",
+    "threshold_inclusion_percentage",
+    "angle_threshold_degrees",
+    "partial_snapping",
+    "partial_snap_strategy",
+    "partial_snap_max_segment_length",
+)
+_SNAP_FIELDS: Tuple[str, ...] = (
+    "max_outer_buffer",
+    "snap_strategy",
+    "snap_max_segment_length",
+    "angle_threshold_degrees",
+)
+_NETWORK_DIRECTED_FIELDS: Tuple[str, ...] = (
+    "snap_strategy",
+    "angle_threshold_degrees",
+    "network_graph_backend",
+    "network_oneway_field",
+    "network_oneway_forward_values",
+    "network_oneway_reverse_values",
+    "network_allow_connector_edges_when_directed",
+    "network_directed_connector_penalty_factor",
+    "network_max_paths",
+    "network_corridor_factor",
+    "network_path_scoring",
+)
+_NETWORK_FIELDS: Tuple[str, ...] = ("network_use_directed_graph",) + (
+    _NETWORK_DIRECTED_FIELDS
+)
+_ANCHOR_DIRECTED_FIELDS: Tuple[str, ...] = (
+    "max_outer_buffer",
+    "snap_strategy",
+    "angle_threshold_degrees",
+    "max_anchor_distance",
+    "network_graph_backend",
+    "network_oneway_field",
+    "network_oneway_forward_values",
+    "network_oneway_reverse_values",
+    "network_max_paths",
+    "network_corridor_factor",
+    "network_path_scoring",
+)
+
+
+def _union(*groups: Tuple[str, ...]) -> Tuple[str, ...]:
+    out: List[str] = []
+    for group in groups:
+        out.extend(f for f in group if f not in out)
+    return tuple(out)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -43,12 +112,23 @@ class ProcessorSpec:
     cli_name : str
         User-facing name for ``--processor`` (CLI) and the MCP tools, e.g.
         ``"directed-network"``.
+    config_fields : tuple of str, optional
+        The `ProcessorConfig` fields this processor reads, apart from
+        `SHARED_CONFIG_FIELDS`, including those read by the processors it
+        inherits from or delegates to. Fields it does not list are ignored by
+        it (no warning). Empty for a custom processor that does not declare it.
     """
 
     name: str
     id: str
     cls: Union[type, str]
     cli_name: str
+    config_fields: Tuple[str, ...] = ()
+
+    @property
+    def all_config_fields(self) -> Tuple[str, ...]:
+        """`SHARED_CONFIG_FIELDS` plus `config_fields`."""
+        return _union(SHARED_CONFIG_FIELDS, self.config_fields)
 
     def resolve(self) -> type:
         """Returns the processor class, importing it when needed."""
@@ -70,48 +150,56 @@ _BUILTIN: Tuple[ProcessorSpec, ...] = (
         "2024:aligner2024a",
         "brdr.processor.aligner_geometry:AlignerGeometryProcessor",
         "aligner",
+        _union(_DIEUSSAERT_FIELDS, _NETWORK_FIELDS),
     ),
     ProcessorSpec(
         "DIEUSSAERT",
         "2024:dieussaert2024a",
         "brdr.processor.dieussaert:DieussaertGeometryProcessor",
         "dieussaert",
+        _DIEUSSAERT_FIELDS,
     ),
     ProcessorSpec(
         "SNAP",
         "2024:snap2024a",
         "brdr.processor.snap:SnapGeometryProcessor",
         "snap",
+        _SNAP_FIELDS,
     ),
     ProcessorSpec(
         "NETWORK",
         "2024:network2024a",
         "brdr.processor.network:NetworkGeometryProcessor",
         "network",
+        _NETWORK_FIELDS,
     ),
     ProcessorSpec(
         "ANCHOR",
         "2024:anchor2024a",
         "brdr.processor.anchor:AnchorGeometryProcessor",
         "anchor",
+        _union(_ANCHOR_DIRECTED_FIELDS, ("network_use_directed_graph",)),
     ),
     ProcessorSpec(
         "TOPOLOGY",
         "2024:topology2024a",
         "brdr.processor.topology:TopologyProcessor",
         "topology",
+        _NETWORK_FIELDS,
     ),
     ProcessorSpec(
         "DIRECTED_NETWORK",
         "2026:directed_network2026a",
         "brdr.processor.network:DirectedNetworkGeometryProcessor",
         "directed-network",
+        _NETWORK_DIRECTED_FIELDS,
     ),
     ProcessorSpec(
         "DIRECTED_ANCHOR",
         "2026:directed_anchor2026a",
         "brdr.processor.anchor:DirectedAnchorGeometryProcessor",
         "directed-anchor",
+        _ANCHOR_DIRECTED_FIELDS,
     ),
 )
 
@@ -136,6 +224,19 @@ _choice_enum: Optional[Any] = None
 def builtin_specs() -> Tuple[ProcessorSpec, ...]:
     """The built-in processors, in `ProcessorChoice` order."""
     return _BUILTIN
+
+
+def config_field_owners() -> dict:
+    """
+    ``{ProcessorConfig field: (cli names of the processors that read it)}`` for
+    the registered processors, in registry order. Fields that no registered
+    processor reads are not in the result.
+    """
+    owners: dict = {}
+    for spec in _SPECS:
+        for field in spec.all_config_fields:
+            owners.setdefault(field, []).append(spec.cli_name)
+    return {field: tuple(names) for field, names in owners.items()}
 
 
 def processor_id_members() -> List[Tuple[str, str]]:
@@ -191,6 +292,7 @@ def register_processor(
     cli_name: str,
     processor_id: Optional[str] = None,
     name: Optional[str] = None,
+    config_fields: Tuple[str, ...] = (),
 ) -> ProcessorSpec:
     """
     Makes a custom processor available to `build_processor`, the CLI
@@ -208,6 +310,9 @@ def register_processor(
         Stable id stored in result metadata. Defaults to ``cls.processor_id``.
     name : str, optional
         Name used in messages. Defaults to the upper-cased ``cli_name``.
+    config_fields : tuple of str, optional
+        The `ProcessorConfig` fields the processor reads, apart from
+        `SHARED_CONFIG_FIELDS` (see `ProcessorSpec.config_fields`).
 
     Returns
     -------
@@ -249,7 +354,11 @@ def register_processor(
         if spec.cli_name == cli_name or spec.choice_name == cli_name.replace("-", "_"):
             raise ValueError(f"Processor name {cli_name!r} is already registered")
     spec = ProcessorSpec(
-        name or cli_name.upper().replace("-", "_"), processor_id, cls, cli_name
+        name or cli_name.upper().replace("-", "_"),
+        processor_id,
+        cls,
+        cli_name,
+        tuple(config_fields),
     )
     if spec.name in {s.name for s in _SPECS}:
         raise ValueError(f"Processor name {spec.name!r} is already registered")
@@ -307,6 +416,8 @@ def _shrink_enum(enum_cls: Any, member_name: str, value: str) -> None:
 
 __all__: List[str] = [
     "ProcessorSpec",
+    "SHARED_CONFIG_FIELDS",
+    "config_field_owners",
     "register_processor",
     "unregister_processor",
     "registered_specs",
