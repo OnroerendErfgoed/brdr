@@ -38,7 +38,12 @@ SCOPE_MODULES = [
     "brdr.processor.anchor",
     "brdr.processor.topology",
     "brdr.processor.base",
-    "brdr.graph_utils",
+    "brdr.graph.edges",
+    "brdr.graph.nodes",
+    "brdr.graph.connect",
+    "brdr.graph.snapping",
+    "brdr.graph.build",
+    "brdr.graph.paths",
     "brdr.graph_backend",
     "brdr.topo_utils",
     "brdr.path_scoring",
@@ -148,7 +153,7 @@ def test_dotted_paths_are_checked_somewhere():
     """The Network page names path-scoring functions with their module."""
     text = (DOCS / "network.qmd").read_text(encoding="utf-8")
     assert re.search(r"`brdr\.path_scoring\.[a-z_]+`", text)
-    assert re.search(r"`brdr\.graph_utils\.[a-z_]+`", text)
+    assert re.search(r"`brdr\.graph\.[a-z_.]+`", text)
 
 
 @pytest.mark.parametrize("page", PAGES)

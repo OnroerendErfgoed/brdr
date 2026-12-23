@@ -1324,3 +1324,12 @@ Identical results unless stated (A/B tested).
   `Aligner.get_difference_metrics_for_thematic_data` stay as delegates with the
   same signature; results are identical
   ([#498](https://github.com/OnroerendErfgoed/brdr/issues/498)).
+
+- `brdr.graph_utils` is split into the `brdr.graph` package
+  ([#500](https://github.com/OnroerendErfgoed/brdr/issues/500), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)): `edges`, `nodes`,
+  `connect`, `snapping`, `build` and `paths`. Pure move, no change in behaviour or
+  results. `brdr.graph_utils` stays as a temporary facade that re-exports every
+  name it offered before, so all existing imports keep working; brdr itself now
+  imports from `brdr.graph`. Code that monkeypatches a name on `brdr.graph_utils`
+  (for example `shortest_simple_paths`) must patch `brdr.graph.paths` instead.

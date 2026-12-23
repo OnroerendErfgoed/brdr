@@ -44,7 +44,7 @@ from brdr.geometry_utils import safe_symmetric_difference
 from brdr.geometry_utils import safe_unary_union
 from brdr.geometry_utils import safe_union
 from brdr.geometry_utils import to_multi
-from brdr.graph_utils import _build_reference_segment_index
+from brdr.graph.edges import _build_reference_segment_index
 from brdr.logger import Logger
 from brdr.typings import NO_REFERENCE_CONTEXT
 from brdr.typings import ProcessResult
