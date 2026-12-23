@@ -6,7 +6,6 @@ import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
-from datetime import datetime
 from typing import Any
 from typing import Dict
 from typing import Iterable
@@ -15,17 +14,11 @@ from typing import Optional
 from typing import Union
 
 import numpy as np
-from shapely import GeometryCollection
-from shapely import to_geojson
 from shapely.geometry.base import BaseGeometry
 
-from brdr import __version__
 from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
 from brdr.constants import METADATA_FIELD_NAME
-from brdr.constants import DATE_FORMAT
-from brdr.constants import LAST_VERSION_DATE
-from brdr.constants import VERSION_DATE
 from brdr.descriptor import AlignerDescriptor
 from brdr.descriptor import BaseDescriptor
 from brdr.enums import DiffMetric
@@ -33,14 +26,9 @@ from brdr.enums import FullReferenceStrategy
 from brdr.evaluator import AlignerEvaluator
 from brdr.evaluator import BaseEvaluator
 from brdr.feature_data import AlignerFeatureCollection
-from brdr.geometry_utils import buffer_neg
-from brdr.geometry_utils import buffer_pos
 from brdr.geometry_utils import ensure_valid
 from brdr.geometry_utils import drop_fixed_precision
 from brdr.geometry_utils import ensure_valid_output
-from brdr.geometry_utils import safe_difference
-from brdr.geometry_utils import safe_intersection
-from brdr.geometry_utils import safe_unary_union
 from brdr.geometry_utils import to_crs
 from brdr.loader import Loader
 from brdr.errors import BrdrConfigError
@@ -51,9 +39,23 @@ from brdr.predictor import AlignerPredictor
 from brdr.predictor import BasePredictor
 from brdr.processor import AlignerGeometryProcessor
 from brdr.processor import BaseProcessor
+from brdr.constants import DATE_FORMAT  # noqa: F401 (re-exported)
+from brdr.constants import LAST_VERSION_DATE  # noqa: F401 (re-exported)
+from brdr.constants import VERSION_DATE  # noqa: F401 (re-exported)
+from brdr.geometry_utils import buffer_neg  # noqa: F401 (re-exported)
+from brdr.geometry_utils import buffer_pos  # noqa: F401 (re-exported)
+from brdr.geometry_utils import safe_difference  # noqa: F401 (re-exported)
+from brdr.geometry_utils import safe_intersection  # noqa: F401 (re-exported)
+from brdr.geometry_utils import safe_unary_union  # noqa: F401 (re-exported)
+from brdr.utils.metrics import (  # noqa: F401 (re-exported)
+    get_geometry_difference_metrics_from_processresults,
+)
+from brdr.reference_comparison import compare_to_reference
+from brdr.reference_comparison import (
+    get_difference_metrics_for_thematic_data as _get_difference_metrics_for_thematic_data,
+)
 from brdr.typings import InputId
 from brdr.typings import ProcessResult
-from brdr.utils.metrics import get_geometry_difference_metrics_from_processresults
 from brdr.result import AlignerResult  # noqa: F401 (re-exported)
 from brdr.result import RESULT_GEOMETRY_NAMES  # noqa: F401 (re-exported)
 
@@ -920,225 +922,14 @@ class Aligner:
         >>> print(info["full"])
         >>> print(info["reference_features"].keys())  # IDs of intersected refs
         """
-
-        def _count_points(geom: BaseGeometry) -> float:
-            if geom is None or geom.is_empty:
-                return 0.0
-            if geom.geom_type == "Point":
-                return 1.0
-            if geom.geom_type == "MultiPoint":
-                return float(len(geom.geoms))
-            if geom.geom_type == "GeometryCollection":
-                return float(sum(_count_points(g) for g in geom.geoms))
-            return 0.0
-
-        def _measure_type_for_geom(geom: BaseGeometry) -> str:
-            if geom.geom_type in {"Point", "MultiPoint"}:
-                return "count"
-            if geom.geom_type in {"LineString", "LinearRing", "MultiLineString"}:
-                return "length"
-            return "area"
-
-        def _reference_metric_for_pair(
-            thematic_geom: BaseGeometry,
-            reference_geom: BaseGeometry,
-            intersection_geom: BaseGeometry,
-        ) -> tuple[str, float, float]:
-            thematic_type = _measure_type_for_geom(thematic_geom)
-            reference_type = _measure_type_for_geom(reference_geom)
-
-            # Polygon thematic geometry:
-            # - polygon refs: area overlap over reference area (existing behavior)
-            # - line refs: boundary coverage length over reference length
-            # - point refs: intersecting points over reference point count
-            if thematic_type == "area":
-                if reference_type == "area":
-                    return (
-                        "area",
-                        float(intersection_geom.area),
-                        float(reference_geom.area),
-                    )
-                if reference_type == "length":
-                    return (
-                        "length",
-                        float(intersection_geom.length),
-                        float(reference_geom.length),
-                    )
-                return (
-                    "count",
-                    _count_points(intersection_geom),
-                    _count_points(reference_geom),
-                )
-
-            # Line thematic geometry:
-            # - line/area refs: overlapping line length over thematic length
-            # - point refs: touched reference points over reference point count
-            if thematic_type == "length":
-                if reference_type == "count":
-                    return (
-                        "count",
-                        _count_points(intersection_geom),
-                        _count_points(reference_geom),
-                    )
-                return (
-                    "length",
-                    float(intersection_geom.length),
-                    float(thematic_geom.length),
-                )
-
-            # Point thematic geometry:
-            # - always point counts over thematic point count
-            return (
-                "count",
-                _count_points(intersection_geom),
-                _count_points(thematic_geom),
-            )
-
-        def _measure_value(geom: BaseGeometry, measure_type: str) -> float:
-            if geom is None or geom.is_empty:
-                return 0.0
-            if measure_type == "count":
-                return _count_points(geom)
-            if measure_type == "length":
-                return float(geom.length)
-            return float(geom.area)
-
-        measure_type = _measure_type_for_geom(geometry)
-
-        dict_observation = {
-            "alignment_date": datetime.now().strftime(DATE_FORMAT),
-            "brdr_version": str(__version__),
-            "reference_source": self.reference_data.source,
-            "full": True,
-            "area": round(geometry.area, 2),
-            "length": round(geometry.length, 2),
-            "count": round(_count_points(geometry), 2),
-            "measure_type": measure_type,
-            "reference_features": {},
-            "reference_od": None,
-        }
-
-        full_total = True
-        last_version_date = None
-        # The intersects test is done by the tree query (with a temporary
-        # prepared geometry). Never prepare `geometry` itself: it can be the
-        # input geometry, shared with the threads of the other distances.
-        ref_intersections = self.reference_data.items.take(
-            self.reference_data.tree.query(geometry, predicate="intersects")
-        ).tolist()
-        intersected = []
-        for key_ref in ref_intersections:
-            geom = None
-            version_date = None
-            geom_reference = self.reference_data[key_ref].geometry
-            geom_intersection = ensure_valid(
-                safe_intersection(geometry, geom_reference)
-            )
-            if geom_intersection is None or geom_intersection.is_empty:
-                continue
-            intersected.append(geom_intersection)
-
-            (
-                feature_measure_type,
-                intersection_measure,
-                denominator,
-            ) = _reference_metric_for_pair(
-                thematic_geom=geometry,
-                reference_geom=geom_reference,
-                intersection_geom=geom_intersection,
-            )
-            if denominator > 0:
-                perc = round(intersection_measure * 100 / denominator, 2)
-            else:
-                perc = 0
-            if perc < 0.01:
-                continue
-            # Add a last_version_date if available in properties
-            reference_feature = self.reference_data.features.get(key_ref)
-            if (
-                not reference_feature is None
-                and VERSION_DATE in reference_feature.properties
-            ):
-                str_version_date = reference_feature.properties[VERSION_DATE]
-                version_date = datetime.strptime(str_version_date, DATE_FORMAT)
-                if last_version_date is None and version_date is not None:
-                    last_version_date = version_date
-                if version_date is not None and version_date > last_version_date:
-                    last_version_date = version_date
-
-            if perc > 99.99:
-                full = True
-                area = round(
-                    (
-                        geom_reference.area
-                        if measure_type == "area"
-                        else geom_intersection.area
-                    ),
-                    2,
-                )
-                perc = 100
-                if with_geom:
-                    geom = geom_reference
-            else:
-                full = False
-                full_total = False
-                area = round(geom_intersection.area, 2)
-                if with_geom:
-                    geom = geom_intersection
-
-            dict_observation["reference_features"][key_ref] = {
-                "full": full,
-                "area": area,
-                "measure_type": feature_measure_type,
-                feature_measure_type: round(intersection_measure, 2),
-                "percentage": perc,
-                "de9im": geometry.relate(geom_reference),
-            }
-            if version_date is not None:
-                dict_observation["reference_features"][key_ref][VERSION_DATE] = (
-                    version_date.strftime(DATE_FORMAT)
-                )
-            if with_geom:
-                dict_observation["reference_features"][key_ref]["geometry"] = (
-                    to_geojson(geom)
-                )
-
-        dict_observation["full"] = full_total
-        if last_version_date is not None:
-            dict_observation[LAST_VERSION_DATE] = last_version_date.strftime(
-                DATE_FORMAT
-            )
-        if intersected:
-            intersected_union = safe_unary_union(intersected)
-        else:
-            intersected_union = GeometryCollection()
-        if measure_type == "area":
-            geom_od = buffer_pos(
-                buffer_neg(
-                    safe_difference(geometry, intersected_union),
-                    self.correction_distance,
-                    mitre_limit=self.mitre_limit,
-                ),
-                self.correction_distance,
-                mitre_limit=self.mitre_limit,
-            )
-        else:
-            geom_od = safe_difference(geometry, intersected_union)
-        if geom_od is not None:
-            area_od = round(geom_od.area, 2)
-            metric_od = round(_measure_value(geom_od, measure_type), 2)
-            if area_od > 0 or metric_od > 0:
-                dict_observation["reference_od"] = {"area": area_od}
-                if measure_type != "area":
-                    dict_observation["reference_od"][measure_type] = metric_od
-                if with_geom:
-                    dict_observation["reference_od"]["geometry"] = to_geojson(geom_od)
-            if measure_type != "area":
-                dict_observation["full"] = metric_od == 0 and bool(
-                    dict_observation["reference_features"]
-                )
-        self.logger.feedback_debug(str(dict_observation))
-        return dict_observation
+        return compare_to_reference(
+            geometry,
+            reference_data=self.reference_data,
+            correction_distance=self.correction_distance,
+            mitre_limit=self.mitre_limit,
+            with_geom=with_geom,
+            logger=self.logger,
+        )
 
     def get_difference_metrics_for_thematic_data(
         self,
@@ -1206,26 +997,13 @@ class Aligner:
             thematic_data = self.thematic_data
         if diff_metric is None:
             diff_metric = self.diff_metric
-        diffs = {}
-        # Only REFERENCE_USAGE needs the union of the complete reference layer.
-        reference_union = (
-            self.reference_data.union
-            if diff_metric == DiffMetric.REFERENCE_USAGE
-            else None
+        return _get_difference_metrics_for_thematic_data(
+            dict_processresults=dict_processresults,
+            thematic_data=thematic_data,
+            reference_data=self.reference_data,
+            diff_metric=diff_metric,
+            line_stability_tolerance=self.line_stability_tolerance,
         )
-        for key, dict_processresult in dict_processresults.items():
-            feat = thematic_data.features.get(key)
-            if feat is None:
-                continue
-            diffs[key] = get_geometry_difference_metrics_from_processresults(
-                dict_processresult=dict_processresult,
-                geom_thematic=feat.geometry,
-                reference_union=reference_union,
-                diff_metric=diff_metric,
-                line_stability_tolerance=self.line_stability_tolerance,
-            )
-
-        return diffs
 
     def get_observation_properties(
         self,

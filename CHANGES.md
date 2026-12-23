@@ -1316,6 +1316,14 @@ Identical results unless stated (A/B tested).
   `tools/gen_public_imports.py`) and for the layering (`brdr.processor` does not
   import `brdr.aligner`); `tools/benchmark.py` as a before/after baseline; a brdrQ
   smoke recipe in `CLAUDE.md`. No change to the library.
+- `compare_to_reference` and `get_difference_metrics_for_thematic_data` now live
+  as pure functions in the new module `brdr.reference_comparison` (taking
+  `reference_data`, `correction_distance` and `mitre_limit` instead of an
+  `Aligner`), split into small helpers; `AlignerDescriptor` calls them directly
+  instead of calling back into the `Aligner`. `Aligner.compare_to_reference` and
+  `Aligner.get_difference_metrics_for_thematic_data` stay as delegates with the
+  same signature; results are identical
+  ([#498](https://github.com/OnroerendErfgoed/brdr/issues/498)).
 
 - `brdr.graph_utils` is split into the `brdr.graph` package
   ([#500](https://github.com/OnroerendErfgoed/brdr/issues/500), part of
