@@ -96,7 +96,7 @@ Computed by `Aligner.compare_to_reference(geometry)` for the result geometry.
 | `full` | polygons: every overlapped reference feature is covered completely. Lines/points: the whole geometry lies on reference features (nothing in the open domain) |
 | `reference_features` | per overlapped reference id: see below |
 | `reference_od` | the part outside the reference features ("open domain"), or `null` when there is none |
-| `last_version_date` | most recent `version_date` of the overlapped reference features, when the reference data has one (GRB: `VERSDATUM`) |
+| `last_version_date` | most recent `version_date` of the overlapped reference features, when the reference data has one (GRB: `VERSDATUM`). Only here: it is not part of `brdr_metadata` |
 
 Per reference feature (`reference_features[<reference id>]`):
 
@@ -276,6 +276,30 @@ own measure and the open domain. Sizes in another measure (e.g. the length of
 a polygon) are not part of the metadata and come back as `None`.
 
 `update_featurecollection_to_actual_grb(..., base_metadata_field=...)` uses
-the same property: it evaluates the features against the current GRB, and
-uses the `last_version_date` of a stored brdr observation to only check the
-features near GRB changes since then.
+the same property: it evaluates the features against the current GRB.
+`last_version_date` is **not** an element of `brdr_metadata`: it exists only in
+the brdr observation (`brdr_observations`). To only check the features near GRB
+changes since their last alignment, pass the field that holds the brdr
+observation. With the default `brdr_metadata` no date is found, so every
+feature is checked against the current GRB (a warning says so, once per run).
+
+### Metadata versions and old metadata
+
+`reverse_metadata_observations_to_brdr_observation` detects the version of the
+metadata and hands it to the converter registered for that version
+(`brdr.metadata.register_metadata_converter`; a converter holds a `forward`
+and a `reverse` function). The metadata written by brdr 0.16.0 and later is
+version `"1"`, with no explicit marker; a future format declares itself with a
+top-level `metadata_version` key. Metadata of an unknown or too old version
+raises `brdr.metadata.UnsupportedMetadataVersion` (a `ValueError`).
+
+**Metadata written by brdr 0.15.3 or older is not supported** in the
+evaluation and update flow: 0.15.2 and 0.15.3 wrote `{}`, 0.15.1 a nested
+format. In `evaluate` such a feature has no base observation, and a warning
+in the `BRDR` logger names the feature and the reason. Recreate the data with a
+current brdr (re-align it) to evaluate or update it.
+
+The same warning is logged when the property cannot be read at all:
+double-encoded JSON text, Python-style text with single quotes, truncated text
+(e.g. a 254-character Shapefile field), text that is not JSON, or a value of
+another type. The earlier alignment is then not used.

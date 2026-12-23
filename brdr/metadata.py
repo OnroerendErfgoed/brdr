@@ -1,4 +1,6 @@
 import uuid
+from dataclasses import dataclass
+from typing import Callable
 from typing import Dict
 from typing import List
 
@@ -191,12 +193,8 @@ def get_metadata_observations_from_process_result(
     return observations
 
 
-def reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
-    """
-    Reconstruct a BRDR observation dictionary from a list of Linked Data observations.
-    """
-    if not metadata or not "actuation" in metadata or not "observations" in metadata:
-        return {}
+def _reverse_metadata_v1(metadata: Dict) -> Dict:
+    """Reverse converter of metadata format version "1" (brdr 0.16.0 and later)."""
     observations = metadata["observations"]
     actuation_metadata = metadata["actuation"]
     reverse_ref_lookup = {}
@@ -284,3 +282,114 @@ def reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
         raise ValueError("The reconstructed object is not a valid brdr observation")
 
     return reconstructed
+
+
+# --- Versions of brdr_metadata -------------------------------------------------
+#
+# The metadata written so far has no explicit version marker; it is format "1"
+# (brdr 0.16.0 and later). A future format declares itself with the top-level
+# key `METADATA_VERSION_KEY` and registers a converter pair with
+# `register_metadata_converter`. Metadata of brdr 0.15.3 and older is not
+# supported (0.15.2/0.15.3 wrote `{}`, 0.15.1 a nested format).
+
+METADATA_VERSION_KEY = "metadata_version"
+CURRENT_METADATA_VERSION = "1"
+
+
+class UnsupportedMetadataVersion(ValueError):
+    """The brdr_metadata is of a version for which no converter is registered
+    (e.g. written by brdr 0.15.3 or older, or by a newer brdr)."""
+
+
+@dataclass(frozen=True)
+class MetadataConverter:
+    """Forward and reverse conversion of one version of the brdr_metadata.
+
+    `forward` builds the metadata observations of a process result (signature of
+    `get_metadata_observations_from_process_result`); `reverse` rebuilds the
+    brdr observation from the metadata (signature of
+    `reverse_metadata_observations_to_brdr_observation`).
+    """
+
+    version: str
+    forward: Callable[[ProcessResult, Dict], List[Dict]]
+    reverse: Callable[[Dict], Dict]
+
+
+_METADATA_CONVERTERS: Dict[str, MetadataConverter] = {}
+
+
+def register_metadata_converter(converter: MetadataConverter) -> None:
+    """Register (or replace) the converter of `converter.version`."""
+    _METADATA_CONVERTERS[str(converter.version)] = converter
+
+
+def get_metadata_converter(version: str) -> MetadataConverter:
+    """The converter registered for `version`; raises UnsupportedMetadataVersion."""
+    try:
+        return _METADATA_CONVERTERS[str(version)]
+    except KeyError:
+        raise UnsupportedMetadataVersion(
+            f"No converter registered for brdr_metadata version {version!r} "
+            f"(supported: {sorted(_METADATA_CONVERTERS)})"
+        ) from None
+
+
+def detect_metadata_version(metadata: Dict) -> str:
+    """The version of a brdr_metadata dict.
+
+    Returns the declared `METADATA_VERSION_KEY`, else "1" when the structure is
+    that of format 1. Raises UnsupportedMetadataVersion for anything older
+    (e.g. the nested format of brdr 0.15.1) that can not be recognised.
+    """
+    declared = metadata.get(METADATA_VERSION_KEY)
+    if declared is not None:
+        return str(declared)
+    observations = metadata.get("observations")
+    actuation = metadata.get("actuation")
+    if (
+        isinstance(observations, list)
+        and isinstance(actuation, dict)
+        and isinstance(actuation.get("result"), str)
+        and all(
+            isinstance(obs, dict)
+            and isinstance(obs.get("has_feature_of_interest"), str)
+            for obs in observations
+        )
+    ):
+        return CURRENT_METADATA_VERSION
+    raise UnsupportedMetadataVersion(
+        "Unsupported brdr_metadata: not the structure of metadata written by "
+        "brdr 0.16.0 or later (metadata of brdr 0.15.3 or older is not "
+        "supported; recreate it with a current brdr)"
+    )
+
+
+def reverse_metadata_observations_to_brdr_observation(metadata: Dict) -> Dict:
+    """
+    Reconstruct a BRDR observation dictionary from brdr_metadata (Linked Data
+    observations).
+
+    The version of the metadata is detected and the registered reverse converter
+    is used. Empty metadata (or without `actuation`/`observations`, such as the
+    `{}` written by brdr 0.15.2/0.15.3) gives `{}`.
+
+    Raises
+    ------
+    UnsupportedMetadataVersion
+        If the version is unknown or too old to be converted. It is a
+        `ValueError`, so callers that catch `ValueError` keep working.
+    """
+    if not metadata or not "actuation" in metadata or not "observations" in metadata:
+        return {}
+    version = detect_metadata_version(metadata)
+    return get_metadata_converter(version).reverse(metadata)
+
+
+register_metadata_converter(
+    MetadataConverter(
+        version=CURRENT_METADATA_VERSION,
+        forward=get_metadata_observations_from_process_result,
+        reverse=_reverse_metadata_v1,
+    )
+)

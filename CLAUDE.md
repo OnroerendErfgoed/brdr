@@ -19,7 +19,8 @@ library: keep public API changes backwards compatible or deprecate them.
   depends on processor, descriptor, data and config, never on `brdr.aligner`
 - `brdr/processor/`: geometry processors (`base.py` template; `dieussaert`,
   `network`, `snap`, `anchor`, `topology`, `aligner_geometry`). New processors
-  only implement `_process_core`
+  only implement `_process_core` and get one `ProcessorSpec` in
+  `brdr/processor_registry.py` (see "Adding a processor")
 - `brdr/configs.py`: `ProcessorConfig` / `AlignerConfig` dataclasses
 - `brdr/loader.py`, `brdr/be/`, `brdr/nl/`, `brdr/osm/`: thematic and reference loaders
 - `brdr/geometry_utils.py`, `brdr/graph/` (`graph_utils.py` is a facade), `brdr/topo_utils.py`: geometry and graph helpers
@@ -173,6 +174,20 @@ imports (`from brdr...`) and check each is still importable on the branch.
 - Use the `###` sub-headings of earlier releases (`### Fixes`,
   `### Behaviour changes`, `### Performance`, `### Structure and API`,
   `### Docs and tooling`) and reference issues as `[#123]`.
+
+## Adding a processor
+
+1. `brdr/processor/<name>.py`: class with `processor_id` and `_process_core`.
+2. One `ProcessorSpec` line in `brdr/processor_registry.py`: `ProcessorID`,
+   `ProcessorChoice` (CLI/MCP), `build_processor` and `resolve_processor_id` derive
+   from it. Ids are persisted in metadata: never change one.
+3. Export in `brdr/processor/__init__.py`; API reference in `docs/great-docs.yml`.
+4. Docs: `docs/processor-selection.qmd`, `docs/algorithms/<name>.qmd` (+ `index.qmd`),
+   `docs/cli.qmd`, both skills in `.claude/skills/` then `tools/sync_claude_skills.py`.
+5. `python tools/gen_public_imports.py`.
+
+`tests/test_processor_registry.py` checks the registration and the docs/skills.
+Processors outside the repo use `brdr.processor.registry.register_processor`.
 
 ## Conventions
 

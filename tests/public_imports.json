@@ -389,9 +389,11 @@
   "VERSION_DATE",
   "buffer_pos",
   "compare_to_reference",
+  "get_logger",
   "get_metadata_observations_from_process_result",
   "is_brdr_observation",
   "local_timestamp",
+  "logger",
   "reverse_metadata_observations_to_brdr_observation",
   "urn_from_geom"
  ],
@@ -908,6 +910,9 @@
   "summarize_grb_actualisation"
  ],
  "brdr.metadata": [
+  "CURRENT_METADATA_VERSION",
+  "METADATA_VERSION_KEY",
+  "MetadataConverter",
   "OBS_PROP_AREA",
   "OBS_PROP_AREA_OPEN_DOMAIN",
   "OBS_PROP_AREA_OVERLAP",
@@ -929,9 +934,13 @@
   "PROC_AREA_OVERLAP_PERCENTAGE",
   "PROC_DE9IM",
   "ProcessResult",
+  "UnsupportedMetadataVersion",
+  "detect_metadata_version",
+  "get_metadata_converter",
   "get_metadata_observations_from_process_result",
   "is_brdr_observation",
   "local_timestamp",
+  "register_metadata_converter",
   "reverse_metadata_observations_to_brdr_observation"
  ],
  "brdr.nl": [],
@@ -1188,6 +1197,17 @@
   "safe_unary_union",
   "to_multi"
  ],
+ "brdr.processor.registry": [
+  "ProcessorSpec",
+  "SHARED_CONFIG_FIELDS",
+  "config_field_owners",
+  "get_processor_class",
+  "get_spec",
+  "get_spec_by_cli_name",
+  "register_processor",
+  "registered_specs",
+  "unregister_processor"
+ ],
  "brdr.processor.snap": [
   "AlignerFeatureCollection",
   "BaseProcessor",
@@ -1211,6 +1231,20 @@
   "build_reverse_index_wkb",
   "config_fingerprint",
   "flatten_iter"
+ ],
+ "brdr.processor_registry": [
+  "ProcessorSpec",
+  "SHARED_CONFIG_FIELDS",
+  "builtin_specs",
+  "config_field_owners",
+  "get_processor_class",
+  "get_spec",
+  "get_spec_by_cli_name",
+  "processor_choice_members",
+  "processor_id_members",
+  "register_processor",
+  "registered_specs",
+  "unregister_processor"
  ],
  "brdr.reference_comparison": [
   "AlignerFeatureCollection",

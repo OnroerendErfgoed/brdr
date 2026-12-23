@@ -1,5 +1,7 @@
 from enum import Enum
 
+from brdr import processor_registry as _processor_registry
+
 
 class OpenDomainStrategy(str, Enum):
     """
@@ -254,34 +256,25 @@ class Evaluation(str, Enum):
     NO_CHANGE = "no_change"
 
 
-class ProcessorID(str, Enum):
-    """
-    Stable identifiers for available processing algorithms.
+# Built from the processor registry with the functional API: real Enum members
+# with the same names, values and order as the former hand-written class. The
+# registry is a leaf module, so there is no import cycle with `brdr.processor`.
+ProcessorID = Enum(
+    "ProcessorID",
+    _processor_registry.processor_id_members(),
+    type=str,
+    module=__name__,
+    qualname="ProcessorID",
+)
+ProcessorID.__doc__ = """
+Stable identifiers for the built-in processing algorithms.
 
-    Attributes
-    ----------
-    DIEUSSAERT : str
-        Identifier for DieussaertGeometryProcessor.
-    SNAP : str
-        Identifier for SnapGeometryProcessor.
-    NETWORK : str
-        Identifier for NetworkGeometryProcessor.
-    ANCHOR : str
-        Identifier for AnchorGeometryProcessor.
-    ALIGNER : str
-        Identifier for AlignerGeometryProcessor.
-    TOPOLOGY : str
-        Identifier for TopologyProcessor.
-    """
-
-    DIEUSSAERT = "2024:dieussaert2024a"
-    SNAP = "2024:snap2024a"
-    NETWORK = "2024:network2024a"
-    ANCHOR = "2024:anchor2024a"
-    ALIGNER = "2024:aligner2024a"
-    TOPOLOGY = "2024:topology2024a"
-    DIRECTED_NETWORK = "2026:directed_network2026a"
-    DIRECTED_ANCHOR = "2026:directed_anchor2026a"
+The members are generated from the processor registry
+(`brdr.processor.registry`); the values are persisted in result metadata and
+never change. Members: ``DIEUSSAERT``, ``SNAP``, ``NETWORK``, ``ANCHOR``,
+``ALIGNER``, ``TOPOLOGY``, ``DIRECTED_NETWORK``, ``DIRECTED_ANCHOR``.
+Custom processors added with ``register_processor`` use a plain string id.
+"""
 
 
 class SnapStrategy(str, Enum):

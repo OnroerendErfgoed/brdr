@@ -200,6 +200,50 @@ Practical rule:
   `SNAP_ONLY_VERTICES`), are processed for every distance as before.
 - These optimizations are transparent; no extra configuration is needed besides optional profiling.
 
+## Which parameter applies to which processor
+
+`ProcessorConfig` is one flat set of fields shared by all processors; each
+processor reads only some of them and silently ignores the rest. The table
+shows which fields each processor reads (an `x`); it is generated from
+`ProcessorSpec.config_fields` in the processor registry
+(`brdr/processor_registry.py`) and checked against the source by the test suite.
+`aligner` is the default processor and delegates to `dieussaert` (polygons) and
+`network` (lines); `topology` aligns its arcs with `network`. The directed
+processors set `network_use_directed_graph` themselves. `brdr config init`
+groups the fields of the example file in the same way.
+
+<!-- config-field-table:start -->
+| Field | `aligner` | `dieussaert` | `snap` | `network` | `anchor` | `topology` | `directed-network` | `directed-anchor` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `multi_as_single_modus` | x | x |  |  |  |  |  |  |
+| `max_outer_buffer` | x | x | x |  | x |  |  | x |
+| `od_strategy` | x | x | x | x | x | x | x | x |
+| `threshold_overlap_percentage` | x | x |  |  |  |  |  |  |
+| `threshold_exclusion_area` | x | x |  |  |  |  |  |  |
+| `threshold_exclusion_percentage` | x | x |  |  |  |  |  |  |
+| `threshold_inclusion_percentage` | x | x |  |  |  |  |  |  |
+| `buffer_multiplication_factor` | x | x | x | x | x | x | x | x |
+| `threshold_circle_ratio` | x | x | x | x | x | x | x | x |
+| `snap_strategy` | x |  | x | x | x | x | x | x |
+| `snap_max_segment_length` |  |  | x |  |  |  |  |  |
+| `angle_threshold_degrees` | x | x | x | x | x | x | x | x |
+| `max_anchor_distance` |  |  |  |  | x |  |  | x |
+| `network_use_directed_graph` | x |  |  | x | x | x |  |  |
+| `network_graph_backend` | x |  |  | x | x | x | x | x |
+| `network_oneway_field` | x |  |  | x | x | x | x | x |
+| `network_oneway_forward_values` | x |  |  | x | x | x | x | x |
+| `network_oneway_reverse_values` | x |  |  | x | x | x | x | x |
+| `network_allow_connector_edges_when_directed` | x |  |  | x |  | x | x |  |
+| `network_directed_connector_penalty_factor` | x |  |  | x |  | x | x |  |
+| `network_max_paths` | x |  |  | x | x | x | x | x |
+| `network_corridor_factor` | x |  |  | x | x | x | x | x |
+| `network_path_scoring` | x |  |  | x | x | x | x | x |
+| `partial_snapping` | x | x |  |  |  |  |  |  |
+| `partial_snap_strategy` | x | x |  |  |  |  |  |  |
+| `partial_snap_max_segment_length` | x | x |  |  |  |  |  |  |
+| `area_limit` | x | x | x | x | x | x | x | x |
+<!-- config-field-table:end -->
+
 ## All parameters
 
 Generated from the docstrings of `brdr.configs`; `brdr config show` prints the

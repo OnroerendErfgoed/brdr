@@ -75,3 +75,83 @@ def test_logger_can_be_copied_and_pickled():
     clone = copy.deepcopy(Logger(feedback))
     clone.feedback_info("x")
     assert [text for _, text in clone.feedback.messages] == ["x"]
+
+
+class WarningAwareFeedback(RecordingFeedback):
+    def __init__(self):
+        super().__init__()
+        self.warnings = []
+
+    def pushWarning(self, text):
+        self.warnings.append(text)
+
+
+def test_warning_goes_to_push_warning_when_available():
+    """Regression #512: warnings use pushWarning, info stays on pushInfo."""
+    feedback = WarningAwareFeedback()
+    logger = Logger(feedback)
+    logger.feedback_info("info")
+    logger.feedback_warning("warn")
+    logger.feedback_debug("debug")
+    assert [m for _, m in feedback.messages] == ["info"]
+    assert feedback.warnings == ["warn"]
+
+
+def test_warning_falls_back_to_push_info_without_push_warning():
+    """Regression #512: old feedback objects keep getting warnings on pushInfo."""
+    feedback = RecordingFeedback()
+    logger = Logger(feedback)
+    logger.feedback_info("info")
+    logger.feedback_warning("warn")
+    assert [m for _, m in feedback.messages] == ["info", "warn"]
+
+
+def test_queued_worker_messages_keep_their_level_and_order():
+    """Regression #512: the level survives the queue of worker threads."""
+    order = []
+
+    class Ordered:
+        def pushInfo(self, text):
+            order.append(("info", text))
+
+        def pushWarning(self, text):
+            order.append(("warning", text))
+
+    logger = Logger(Ordered())
+
+    def work():
+        mark_worker_thread()
+        logger.feedback_info("a")
+        logger.feedback_warning("b")
+        logger.feedback_info("c")
+
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(work).result()
+    assert order == []
+    logger.flush()
+    assert order == [("info", "a"), ("warning", "b"), ("info", "c")]
+
+
+def test_report_sends_warning_level_to_push_warning():
+    """Regression #512: report() inside feedback_scope uses pushWarning."""
+    import logging
+
+    from brdr.logger import feedback_scope, get_logger, report
+
+    feedback = WarningAwareFeedback()
+    with feedback_scope(Logger(feedback)):
+        report(get_logger("x"), logging.WARNING, "w %s", 1)
+        report(get_logger("x"), logging.INFO, "i")
+    assert feedback.warnings == ["w 1"]
+    assert [m for _, m in feedback.messages] == ["i"]
+
+
+def test_feedback_exception_propagates():
+    class Broken:
+        def pushWarning(self, text):
+            raise RuntimeError("boom")
+
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        Logger(Broken()).feedback_warning("x")

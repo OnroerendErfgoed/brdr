@@ -416,6 +416,49 @@ Practical semantics:
   polygonal reference are controlled by `od_strategy` (see the
   [Parameter Guide](parameter-cookbook.qmd)).
 
+## Adding a processor
+
+A new processor is one class plus one registry entry:
+
+1. Write `brdr/processor/foo.py` with a `FooGeometryProcessor(BaseProcessor)` that sets
+   `processor_id` (`"<year>:<name><year>a"`, never changed afterwards: it is stored in
+   the result metadata) and implements `_process_core`.
+2. Add one `ProcessorSpec` line in `brdr/processor_registry.py` (member name, id,
+   `"module:Class"`, CLI name). `ProcessorID`, `ProcessorChoice` (CLI and MCP),
+   `build_processor` and `resolve_processor_id` are derived from it.
+3. Export the class from `brdr/processor/__init__.py` and add it to the API reference
+   in `docs/great-docs.yml`.
+4. Document it: a row and a section in this guide, an algorithm page in
+   `docs/algorithms/` (with the id), the CLI list in `docs/cli.qmd`, and the two skills in
+   `.claude/skills/` (then `python tools/sync_claude_skills.py`).
+5. Run `python tools/gen_public_imports.py`.
+
+`tests/test_processor_registry.py` fails when a processor is not registered or when the
+docs and skills do not mention it.
+
+A processor that lives outside brdr (your own package, a script) needs only
+`register_processor`; it then works with `build_processor`, the CLI `--processor` option
+and the MCP tools, with a plain string id:
+
+```python
+from brdr.ops import build_processor
+from brdr.processor import BaseProcessor
+from brdr.processor.registry import register_processor
+
+
+class MyProcessor(BaseProcessor):
+    processor_id = "mycompany:mine2026a"
+
+    def _process_core(self, *args, **kwargs): ...
+
+
+register_processor(MyProcessor, cli_name="mine")
+processor = build_processor("mycompany:mine2026a")
+```
+
+Register before `brdr.cli.app` is imported, or `mine` is not yet one of the `--processor`
+choices. See `examples/example_custom_processor.py`.
+
 ## Note on Descriptor
 
 Besides processor selection, `Aligner` also has a descriptor strategy.

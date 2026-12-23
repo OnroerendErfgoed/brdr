@@ -678,6 +678,16 @@ Identical results unless stated (A/B tested).
   | loader argument `_input=` | 0.18.0 | 0.20.0 |
   | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.19.0 | 0.20.0 |
 
+- `ProcessorConfig` stays one flat config, but the registry now records which fields each
+  processor reads ([#505](https://github.com/OnroerendErfgoed/brdr/issues/505), part 4a;
+  the nested per-processor configs of 4b are not done): `ProcessorSpec.config_fields`,
+  `SHARED_CONFIG_FIELDS`, `config_field_owners()` and a `config_fields=` argument of
+  `register_processor`. `tests/test_processor_config_fields.py` reads the processor modules
+  with `ast`, so a new `config.<field>` read that is not declared fails. Nothing changes in
+  the behaviour of the processors, and a field a processor does not read is still ignored
+  without warning. `brdr config init` groups the processor fields by the processors that
+  read them (comments only: the fields, defaults and YAML schema are unchanged).
+
 ### Docs and tooling
 
 - The processor guide is rewritten: per processor its use cases, how it
@@ -1285,6 +1295,16 @@ Identical results unless stated (A/B tested).
 
 # 0.21.0 (unreleased)
 
+### Behaviour changes
+
+- Warnings sent to a feedback object (`Logger.feedback_warning`, and the load-time
+  warnings of `report`) now go to `feedback.pushWarning` when the object has it, instead
+  of `pushInfo` ([#512](https://github.com/OnroerendErfgoed/brdr/issues/512)). Info
+  messages stay on `pushInfo`. A feedback object without `pushWarning` keeps getting
+  everything on `pushInfo`. The level is preserved for messages queued from worker
+  threads. brdrQ can now rely on `pushWarning` to show warnings as warnings in the QGIS
+  Processing log.
+
 ### Performance
 
 - Topology processor: scaling of the repair of crossing arcs and overlapping
@@ -1306,6 +1326,25 @@ Identical results unless stated (A/B tested).
   field) are now written as a base64 string in every JSON export, instead of
   the Python repr `"b'...'"`
   ([#491](https://github.com/OnroerendErfgoed/brdr/issues/491)).
+
+- Unreadable base metadata is no longer ignored silently
+  ([#510](https://github.com/OnroerendErfgoed/brdr/issues/510),
+  [#511](https://github.com/OnroerendErfgoed/brdr/issues/511)):
+  `AlignerDescriptor.get_base_observation` logs a warning in the `BRDR` logger (once
+  per feature) with the feature id, the field and the reason: double-encoded JSON,
+  Python-style text with single quotes, truncated text (e.g. a 254-character Shapefile
+  field), text that is not JSON, another type, or metadata of an unsupported version.
+  It still returns `None`, so the evaluation is unchanged. Warning rather than debug,
+  because the earlier alignment is lost otherwise (`equality_by_id` becomes
+  `to_check_prediction_multi_full`).
+- Metadata of brdr 0.15.1 made `reverse_metadata_observations_to_brdr_observation` raise
+  `TypeError: unhashable type: 'dict'`; it now raises `UnsupportedMetadataVersion`
+  (a `ValueError`) with a clear message
+  ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)).
+- `update_featurecollection_to_actual_grb` logs one warning per run when features have
+  no `last_version_date` in `base_metadata_field` (so all are checked), instead of a
+  debug message per feature
+  ([#509](https://github.com/OnroerendErfgoed/brdr/issues/509)).
 
 ### Structure and API
 
@@ -1346,6 +1385,19 @@ Identical results unless stated (A/B tested).
   imports from `brdr.graph`. Code that monkeypatches a name on `brdr.graph_utils`
   (for example `shortest_simple_paths`) must patch `brdr.graph.paths` instead.
 
+- Processor registry ([#501](https://github.com/OnroerendErfgoed/brdr/issues/501)):
+  the processors are listed once, as `ProcessorSpec` entries in the new leaf module
+  `brdr/processor_registry.py` (public face: `brdr.processor.registry`). `ProcessorID`,
+  `ProcessorChoice` (CLI and MCP names), `build_processor` and `resolve_processor_id` are
+  derived from it, so adding a processor no longer needs edits in `enums.py` and `ops.py`.
+  Names, values, order and pickles of both enums are unchanged (`ProcessorID` values are
+  stored in result metadata). New public `register_processor(cls, cli_name=...)` makes a
+  custom processor available to `build_processor`, `resolve_processor_id`, the CLI
+  `--processor` option and the MCP tools (custom processors use a plain string id; a
+  duplicate id or name raises `ValueError`). `ProcessorID` and `ProcessorChoice` are now
+  built with the functional Enum API; `ops._PROCESSOR_CLASSES` and
+  `ops._PROCESSOR_CHOICE_TO_ID` (private) are gone. `tests/test_processor_registry.py` fails
+  when a processor is unregistered or missing from the docs and skills.
 - `AlignerDescriptor.describe` no longer calls `Aligner.get_observation_properties`
   (which called the evaluator, which called the descriptor again, which called
   `compare_to_reference`). It derives `FULL_ACTUAL_FIELD_NAME` from the observation it just
@@ -1354,6 +1406,15 @@ Identical results unless stated (A/B tested).
   Results are identical. `Aligner.get_observation_properties` and
   `BaseEvaluator.get_observation_properties` stay as working delegates (same signature, for
   brdrQ); their docstrings now say they are not an extension point.
+
+- `brdr.metadata` can support several versions of `brdr_metadata`
+  ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)): a
+  `MetadataConverter` (`forward` and `reverse`) per version is registered with
+  `register_metadata_converter`; `reverse_metadata_observations_to_brdr_observation`
+  detects the version (`detect_metadata_version`, the `metadata_version` key or the
+  current structure) and dispatches. Unknown or too old versions raise
+  `UnsupportedMetadataVersion`. Only the current version ("1") is registered; metadata of
+  brdr 0.15.3 or older stays unsupported. Results for current metadata are identical.
 
 - The body of `Aligner.process` (about 250 lines with 5 closures over shared mutable state)
   is now `brdr.series_runner.SeriesRunner`, with the state of a run in an explicit
@@ -1382,3 +1443,15 @@ Identical results unless stated (A/B tested).
   release as before; started by hand with `build_only` it only builds the site and
   uploads it as a workflow artifact (dry run). Build locally: see `docs/README.md`.
   Fixed on the way: a broken `#edge-cases` anchor in the Anchor page.
+
+- `last_version_date` is not an element of `brdr_metadata`
+  ([#509](https://github.com/OnroerendErfgoed/brdr/issues/509)): the metadata guide, the CLI
+  page and the `base_metadata_field` docstring of `update_featurecollection_to_actual_grb`
+  now say it only lives in the brdr observation (`brdr_observations`). The guide also
+  documents the metadata versions and that metadata from brdr 0.15.3 or older is not
+  supported in the evaluation/update flow
+  ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)).
+
+- The parameter guide has a table "Which parameter applies to which processor"
+  ([#505](https://github.com/OnroerendErfgoed/brdr/issues/505)), checked against the
+  registry by the tests.
