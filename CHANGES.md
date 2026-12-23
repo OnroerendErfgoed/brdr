@@ -1359,6 +1359,14 @@ Identical results unless stated (A/B tested).
   built with the functional Enum API; `ops._PROCESSOR_CLASSES` and
   `ops._PROCESSOR_CHOICE_TO_ID` (private) are gone. `tests/test_processor_registry.py` fails
   when a processor is unregistered or missing from the docs and skills.
+- `AlignerDescriptor.describe` no longer calls `Aligner.get_observation_properties`
+  (which called the evaluator, which called the descriptor again, which called
+  `compare_to_reference`). It derives `FULL_ACTUAL_FIELD_NAME` from the observation it just
+  computed with `brdr.reference_comparison`, so the loop descriptor -> aligner -> evaluator
+  -> descriptor is gone ([#502](https://github.com/OnroerendErfgoed/brdr/issues/502)).
+  Results are identical. `Aligner.get_observation_properties` and
+  `BaseEvaluator.get_observation_properties` stay as working delegates (same signature, for
+  brdrQ); their docstrings now say they are not an extension point.
 
 ### Docs and tooling
 
