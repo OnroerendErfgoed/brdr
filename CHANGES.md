@@ -1356,6 +1356,19 @@ Identical results unless stated (A/B tested).
   imports from `brdr.graph`. Code that monkeypatches a name on `brdr.graph_utils`
   (for example `shortest_simple_paths`) must patch `brdr.graph.paths` instead.
 
+- Processor registry ([#501](https://github.com/OnroerendErfgoed/brdr/issues/501)):
+  the processors are listed once, as `ProcessorSpec` entries in the new leaf module
+  `brdr/processor_registry.py` (public face: `brdr.processor.registry`). `ProcessorID`,
+  `ProcessorChoice` (CLI and MCP names), `build_processor` and `resolve_processor_id` are
+  derived from it, so adding a processor no longer needs edits in `enums.py` and `ops.py`.
+  Names, values, order and pickles of both enums are unchanged (`ProcessorID` values are
+  stored in result metadata). New public `register_processor(cls, cli_name=...)` makes a
+  custom processor available to `build_processor`, `resolve_processor_id`, the CLI
+  `--processor` option and the MCP tools (custom processors use a plain string id; a
+  duplicate id or name raises `ValueError`). `ProcessorID` and `ProcessorChoice` are now
+  built with the functional Enum API; `ops._PROCESSOR_CLASSES` and
+  `ops._PROCESSOR_CHOICE_TO_ID` (private) are gone. `tests/test_processor_registry.py` fails
+  when a processor is unregistered or missing from the docs and skills.
 - `AlignerDescriptor.describe` no longer calls `Aligner.get_observation_properties`
   (which called the evaluator, which called the descriptor again, which called
   `compare_to_reference`). It derives `FULL_ACTUAL_FIELD_NAME` from the observation it just

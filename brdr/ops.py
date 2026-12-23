@@ -32,7 +32,6 @@ from typing import Iterable
 from typing import List
 from typing import Optional
 from typing import Tuple
-from typing import Type
 from typing import Union
 
 from brdr.be.grb.constants import GRB_DEFAULT_CRS
@@ -53,15 +52,19 @@ from brdr.loader import GeoJsonFileLoader
 from brdr.loader import GeoJsonLoader
 from brdr.loader import GeoJsonUrlLoader
 from brdr.loader import Loader
-from brdr.processor import AlignerGeometryProcessor
-from brdr.processor import AnchorGeometryProcessor
+
+# Re-exported for backwards compatibility (these used to be imported here for
+# the processor table).
+from brdr.processor import AlignerGeometryProcessor  # noqa: F401
+from brdr.processor import AnchorGeometryProcessor  # noqa: F401
+from brdr.processor import DieussaertGeometryProcessor  # noqa: F401
+from brdr.processor import DirectedAnchorGeometryProcessor  # noqa: F401
+from brdr.processor import DirectedNetworkGeometryProcessor  # noqa: F401
+from brdr.processor import NetworkGeometryProcessor  # noqa: F401
+from brdr.processor import SnapGeometryProcessor  # noqa: F401
+from brdr.processor import TopologyProcessor  # noqa: F401
+from brdr import processor_registry as _processor_registry
 from brdr.processor import BaseProcessor
-from brdr.processor import DieussaertGeometryProcessor
-from brdr.processor import DirectedAnchorGeometryProcessor
-from brdr.processor import DirectedNetworkGeometryProcessor
-from brdr.processor import NetworkGeometryProcessor
-from brdr.processor import SnapGeometryProcessor
-from brdr.processor import TopologyProcessor
 from brdr.typings import InputId
 
 # Defaults shared by the CLI and the MCP server, so both stay in line.
@@ -175,17 +178,6 @@ _OSM_PRESETS: Dict[str, Dict[str, Any]] = {
     "streets": {"highway": True},
 }
 
-_PROCESSOR_CLASSES: Dict[ProcessorID, Type[BaseProcessor]] = {
-    ProcessorID.ALIGNER: AlignerGeometryProcessor,
-    ProcessorID.DIEUSSAERT: DieussaertGeometryProcessor,
-    ProcessorID.SNAP: SnapGeometryProcessor,
-    ProcessorID.NETWORK: NetworkGeometryProcessor,
-    ProcessorID.ANCHOR: AnchorGeometryProcessor,
-    ProcessorID.TOPOLOGY: TopologyProcessor,
-    ProcessorID.DIRECTED_NETWORK: DirectedNetworkGeometryProcessor,
-    ProcessorID.DIRECTED_ANCHOR: DirectedAnchorGeometryProcessor,
-}
-
 
 def list_reference_sources() -> Tuple[ReferenceSourceInfo, ...]:
     """Returns the reference-source specs understood by `resolve_reference_loader`."""
@@ -194,11 +186,12 @@ def list_reference_sources() -> Tuple[ReferenceSourceInfo, ...]:
 
 
 def build_processor(
-    processor_id: ProcessorID = ProcessorID.ALIGNER,
+    processor_id: Union[ProcessorID, str] = ProcessorID.ALIGNER,
     processor_config: Optional[ProcessorConfig] = None,
 ) -> BaseProcessor:
     """
-    Builds a processor instance for a given `ProcessorID`.
+    Builds a processor instance for a given `ProcessorID` (or the string id of
+    a processor added with `brdr.processor.registry.register_processor`).
 
     Mirrors brdrQ's processor-class dropdown (`AlignerGeometryProcessor` by
     default, or one of the Dieussaert/Snap/Network/Anchor/Topology/Directed*
@@ -206,58 +199,43 @@ def build_processor(
     `(config: ProcessorConfig, feedback=None)` constructor.
     """
 
-    try:
-        processor_cls = _PROCESSOR_CLASSES[processor_id]
-    except KeyError as exc:
-        valid = ", ".join(p.name for p in _PROCESSOR_CLASSES)
-        raise ValueError(
-            f"Unknown processor id {processor_id!r}. Valid options: {valid}."
-        ) from exc
+    processor_cls = _processor_registry.get_processor_class(processor_id)
     return processor_cls(processor_config or ProcessorConfig())
 
 
-class ProcessorChoice(str, Enum):
-    """User-facing names for `brdr.enums.ProcessorID` -- the real `ProcessorID`
-    values are opaque versioned ids (e.g. "2024:snap2024a"), not something a
-    user (or an LLM filling in a tool call) should have to type verbatim.
-    Shared by the CLI's `--processor` flag and the MCP server's tool
-    arguments."""
-
-    aligner = "aligner"
-    dieussaert = "dieussaert"
-    snap = "snap"
-    network = "network"
-    anchor = "anchor"
-    topology = "topology"
-    directed_network = "directed-network"
-    directed_anchor = "directed-anchor"
-
-
-_PROCESSOR_CHOICE_TO_ID: Dict[ProcessorChoice, ProcessorID] = {
-    ProcessorChoice.aligner: ProcessorID.ALIGNER,
-    ProcessorChoice.dieussaert: ProcessorID.DIEUSSAERT,
-    ProcessorChoice.snap: ProcessorID.SNAP,
-    ProcessorChoice.network: ProcessorID.NETWORK,
-    ProcessorChoice.anchor: ProcessorID.ANCHOR,
-    ProcessorChoice.topology: ProcessorID.TOPOLOGY,
-    ProcessorChoice.directed_network: ProcessorID.DIRECTED_NETWORK,
-    ProcessorChoice.directed_anchor: ProcessorID.DIRECTED_ANCHOR,
-}
+#: User-facing names for `brdr.enums.ProcessorID` -- the real `ProcessorID`
+#: values are opaque versioned ids (e.g. "2024:snap2024a"), not something a
+#: user (or an LLM filling in a tool call) should have to type verbatim.
+#: Shared by the CLI's `--processor` flag and the MCP server's tool arguments.
+#: Generated from the processor registry; processors added with
+#: `register_processor` are appended.
+ProcessorChoice = Enum(
+    "ProcessorChoice",
+    _processor_registry.processor_choice_members(),
+    type=str,
+    module=__name__,
+    qualname="ProcessorChoice",
+)
+_processor_registry._attach_enum(ProcessorChoice)
 
 
-def resolve_processor_id(choice: "ProcessorChoice | str") -> ProcessorID:
+def resolve_processor_id(choice: "ProcessorChoice | str") -> Union[ProcessorID, str]:
     """Maps a `ProcessorChoice` (or its string value) to the real
-    `brdr.enums.ProcessorID` value expected by `build_processor`."""
+    `brdr.enums.ProcessorID` value expected by `build_processor` (a plain
+    string id for a custom processor)."""
 
-    if not isinstance(choice, ProcessorChoice):
-        try:
-            choice = ProcessorChoice(choice)
-        except ValueError as exc:
-            valid = ", ".join(p.value for p in ProcessorChoice)
-            raise ValueError(
-                f"Unknown processor {choice!r}. Valid options: {valid}."
-            ) from exc
-    return _PROCESSOR_CHOICE_TO_ID[choice]
+    name = getattr(choice, "value", choice)
+    try:
+        spec = _processor_registry.get_spec_by_cli_name(name)
+    except ValueError as exc:
+        valid = ", ".join(p.value for p in ProcessorChoice)
+        raise ValueError(
+            f"Unknown processor {choice!r}. Valid options: {valid}."
+        ) from exc
+    try:
+        return ProcessorID(spec.id)
+    except ValueError:
+        return spec.id
 
 
 def prediction_strategy_to_params(strategy: PredictionStrategy) -> Tuple[int, bool]:
