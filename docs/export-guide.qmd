@@ -98,6 +98,7 @@ CLI output) convert attribute values with the same rules
 | `UUID` | string |
 | `Enum` | its `.value` |
 | `set` / `frozenset` | sorted list |
+| `bytes`, `bytearray`, `memoryview` (e.g. a QGIS blob field) | base64 string (RFC 4648 standard alphabet, with padding); the string has no marker, so keep track of which fields are binary |
 | NaN, infinity, `NaT`, `pandas.NA` | `null` (the output is strict JSON) |
 | any other type | `str(value)`, with one warning per attribute name and type |
 
