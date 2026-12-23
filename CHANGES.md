@@ -1287,6 +1287,9 @@ Identical results unless stated (A/B tested).
 
 ### Fixes
 
+- `predict()` returns predictions with an identical resulting geometry once (lowest
+  relevant distance wins); the #70 de-duplication was no longer active
+  [#485].
 - GeoPackage export ([#492](https://github.com/OnroerendErfgoed/brdr/issues/492)):
   `write_featurecollection_to_geopackage` encodes dict and list values to JSON
   text per value, so strings in a column that mixes dicts and strings are
