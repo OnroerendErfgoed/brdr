@@ -166,6 +166,15 @@ reference:
         - BaseEvaluator
         - AlignerEvaluator
         - ConservativeAlignerEvaluator
+    - title: Strategy context
+      package: brdr.strategy_context
+      desc: What a custom predictor, evaluator or descriptor may use of the Aligner (`aligner=`).
+      contents:
+        - AlignerContext
+        - PredictionContext
+        - EvaluationContext
+        - DescriptionContext
+        - ReferenceContext
     - title: Enumerators
       package: brdr.enums
       desc: Enums used in the brdr package.

@@ -6,7 +6,6 @@ from typing import Collection
 from typing import Iterable
 from typing import List
 from typing import Optional
-from typing import TYPE_CHECKING
 
 import numpy as np
 from shapely.geometry.base import BaseGeometry
@@ -28,13 +27,12 @@ from brdr.enums import Evaluation
 from brdr.enums import FullReferenceStrategy
 from brdr.enums import ProcessRemark
 from brdr.logger import Logger
+from brdr.result import AlignerResult
+from brdr.strategy_context import AlignerContext
+from brdr.strategy_context import EvaluationContext
 from brdr.typings import InputId
 from brdr.utils.common import deep_merge
 from brdr.utils.common import is_brdr_observation
-
-if TYPE_CHECKING:
-    from brdr.aligner import Aligner
-    from brdr.result import AlignerResult
 
 
 @dataclass
@@ -78,6 +76,12 @@ class BaseEvaluator(ABC):
 
     An evaluator compares predictions with the source observation context and
     selects the most relevant candidate geometries.
+
+    `Aligner.evaluate` calls `evaluate` with the `Aligner` as ``aligner=``. That
+    keyword is a supported extension API: a custom evaluator may use the
+    members of `brdr.strategy_context.AlignerContext` of it (for example
+    ``aligner.predict``, ``aligner.process``, ``aligner.thematic_data`` and
+    ``aligner.descriptor``).
     """
 
     def __init__(self, feedback=None):
@@ -87,7 +91,7 @@ class BaseEvaluator(ABC):
     def evaluate(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         relevant_distances: Optional[Iterable[float]] = None,
         thematic_ids: Optional[List[InputId]] = None,
         metadata_field: str = METADATA_FIELD_NAME,
@@ -95,7 +99,7 @@ class BaseEvaluator(ABC):
         max_predictions: int = -1,
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
-    ) -> "AlignerResult":
+    ) -> AlignerResult:
         """Execute evaluation strategy for the given aligner context."""
         pass
 
@@ -103,7 +107,7 @@ class BaseEvaluator(ABC):
     def update_evaluation_with_original(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         metadata_field: str,
         original_geometry: BaseGeometry,
         process_results_evaluated,
@@ -117,7 +121,7 @@ class BaseEvaluator(ABC):
     def get_observation_properties(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         process_result,
     ) -> dict:
         """Build observation properties for a process result.
@@ -131,7 +135,7 @@ class BaseEvaluator(ABC):
     def get_observation_comparison_properties(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         process_result,
         base_brdr_observation=None,
     ) -> dict:
@@ -142,7 +146,7 @@ class BaseEvaluator(ABC):
     def get_brdr_observation_from_properties(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         id_theme: Any,
         base_metadata_field: str,
     ) -> dict:
@@ -153,12 +157,15 @@ class BaseEvaluator(ABC):
 class AlignerEvaluator(BaseEvaluator):
     """
     Default evaluator implementation with the original Aligner evaluate logic.
+
+    It only uses the members of `EvaluationContext` of ``aligner``, so any
+    object that has them can stand in for the `Aligner`.
     """
 
     def evaluate(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         relevant_distances: Optional[Iterable[float]] = None,
         thematic_ids: Optional[List[InputId]] = None,
         metadata_field: str = METADATA_FIELD_NAME,
@@ -166,9 +173,7 @@ class AlignerEvaluator(BaseEvaluator):
         max_predictions: int = -1,
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
-    ) -> "AlignerResult":
-        from brdr.result import AlignerResult
-
+    ) -> AlignerResult:
         thematic_ids, calculate_zeros = self._resolve_thematic_ids(
             aligner=aligner, thematic_ids=thematic_ids
         )
@@ -216,7 +221,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _get_observation_cached(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         process_result: dict,
     ) -> dict | None:
         return aligner.descriptor.get_actual_observation(
@@ -226,7 +231,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _resolve_thematic_ids(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         thematic_ids: Optional[List[InputId]],
     ) -> tuple[list[InputId], bool]:
         calculate_zeros = True
@@ -250,7 +255,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _validate_evaluation_inputs(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         thematic_ids: list[InputId],
         relevant_distances: list[float],
     ) -> None:
@@ -267,7 +272,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _prepare_process_results(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         thematic_ids: list[InputId],
         relevant_distances: list[float],
         calculate_zeros: bool,
@@ -304,7 +309,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _evaluate_theme(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         runtime: _EvaluationRuntime,
         thematic_ids: Collection[InputId],
         theme_id: InputId,
@@ -330,7 +335,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _evaluate_selected_theme(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         runtime: _EvaluationRuntime,
         theme_id: InputId,
         original_geometry: BaseGeometry,
@@ -438,7 +443,7 @@ class AlignerEvaluator(BaseEvaluator):
     def _score_prediction_candidate(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         runtime: _EvaluationRuntime,
         theme_id: InputId,
         dist: float,
@@ -556,7 +561,7 @@ class AlignerEvaluator(BaseEvaluator):
     def update_evaluation_with_original(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         metadata_field: str,
         original_geometry: BaseGeometry,
         process_results_evaluated,
@@ -605,7 +610,7 @@ class AlignerEvaluator(BaseEvaluator):
     def get_observation_properties(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         process_result,
     ) -> dict:
         geom_process_result = process_result["result"]
@@ -628,7 +633,7 @@ class AlignerEvaluator(BaseEvaluator):
     def get_observation_comparison_properties(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         process_result,
         base_brdr_observation=None,
     ) -> dict:
@@ -809,7 +814,7 @@ class AlignerEvaluator(BaseEvaluator):
     def get_brdr_observation_from_properties(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         id_theme: Any,
         base_metadata_field: str,
     ) -> dict:
@@ -848,7 +853,7 @@ class ConservativeAlignerEvaluator(AlignerEvaluator):
     def evaluate(
         self,
         *,
-        aligner: "Aligner",
+        aligner: EvaluationContext,
         relevant_distances: Optional[Iterable[float]] = None,
         thematic_ids: Optional[List[InputId]] = None,
         metadata_field: str = METADATA_FIELD_NAME,
@@ -856,9 +861,7 @@ class ConservativeAlignerEvaluator(AlignerEvaluator):
         max_predictions: int = -1,
         multi_to_best_prediction: bool = True,
         processing_area: BaseGeometry = None,
-    ) -> "AlignerResult":
-        from brdr.result import AlignerResult
-
+    ) -> AlignerResult:
         result = super().evaluate(
             aligner=aligner,
             relevant_distances=relevant_distances,

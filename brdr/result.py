@@ -5,12 +5,12 @@ from collections import defaultdict
 from typing import Any
 from typing import Dict
 from typing import Optional
-from typing import TYPE_CHECKING
 
 import geopandas as gpd
 from shapely.geometry.base import BaseGeometry
 
 from brdr.logger import get_logger
+from brdr.strategy_context import AlignerContext
 from brdr.constants import AREA_CHANGE
 from brdr.constants import AREA_PERCENTAGE_CHANGE
 from brdr.constants import EVALUATION_FIELD_NAME
@@ -38,9 +38,6 @@ from brdr.utils.metrics import get_geometry_difference_metrics_from_processresul
 from brdr.utils.serialization import dump_json
 
 log = get_logger(__name__)
-
-if TYPE_CHECKING:
-    from brdr.aligner import Aligner
 
 
 def _geometry_columns_as_geoseries(gdf: "gpd.GeoDataFrame") -> "gpd.GeoDataFrame":
@@ -137,7 +134,7 @@ class AlignerResult:
 
     def get_results(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
     ) -> Dict[InputId, Dict[float, Optional[ProcessResult]]]:
         """
@@ -254,7 +251,7 @@ class AlignerResult:
 
     def _geojson_collections(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
         add_metadata: bool = False,
         add_original_attributes: bool = False,
@@ -331,7 +328,7 @@ class AlignerResult:
 
     def _results_geodataframe(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
         add_metadata: bool = False,
         add_original_attributes: bool = False,
@@ -414,7 +411,7 @@ class AlignerResult:
     @_warns_zm_dropped("GeoDataFrame export", _result_geometries)
     def to_gdf(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         *,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
         profile: str = "full",
@@ -477,7 +474,7 @@ class AlignerResult:
     @_warns_zm_dropped("GeoJSON export", _result_geometries)
     def to_geojson(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         *,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
         geometry: str = "result",
@@ -570,7 +567,7 @@ class AlignerResult:
     @_warns_zm_dropped("GeoJSON file export", _result_geometries)
     def to_geojson_file(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         path: str,
         *,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
@@ -605,7 +602,7 @@ class AlignerResult:
     @_warns_zm_dropped("GeoParquet export", _result_geometries)
     def to_parquet(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         path: str,
         *,
         result_type: AlignerResultType = AlignerResultType.PROCESSRESULTS,
@@ -637,7 +634,7 @@ class AlignerResult:
     @_warns_zm_dropped("GeoPackage export", _result_geometries)
     def to_gpkg(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         path: str,
         *,
         layer: str = "results",
@@ -674,7 +671,7 @@ class AlignerResult:
 
     def export(
         self,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         format: str,
         path: str | None = None,
         *,

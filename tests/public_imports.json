@@ -376,16 +376,19 @@
   "ZERO_STREAK"
  ],
  "brdr.descriptor": [
+  "AlignerContext",
   "AlignerDescriptor",
   "BaseDescriptor",
   "BaseDescriptorCodec",
   "BrdrSosaObservationCodec",
+  "DescriptionContext",
   "FULL_ACTUAL_FIELD_NAME",
   "MAX_REFERENCE_BUFFER",
   "OBSERVATION_FIELD_NAME",
   "Observation",
   "ObservationSnapshot",
   "ProcessResult",
+  "ReferenceContext",
   "VERSION_DATE",
   "buffer_pos",
   "compare_to_reference",
@@ -415,7 +418,9 @@
   "BrdrServiceError"
  ],
  "brdr.evaluator": [
+  "AlignerContext",
   "AlignerEvaluator",
+  "AlignerResult",
   "AlignerResultType",
   "BaseEvaluator",
   "ConservativeAlignerEvaluator",
@@ -424,6 +429,7 @@
   "EQUAL_REFERENCE_FEATURES_FIELD_NAME",
   "EVALUATION_FIELD_NAME",
   "Evaluation",
+  "EvaluationContext",
   "FULL_ACTUAL_FIELD_NAME",
   "FULL_BASE_FIELD_NAME",
   "FullReferenceStrategy",
@@ -1048,7 +1054,9 @@
   "turning_angle_score"
  ],
  "brdr.predictor": [
+  "AlignerContext",
   "AlignerPredictor",
+  "AlignerResult",
   "BasePredictor",
   "ConservativeAlignerPredictor",
   "DEFAULT_LINE_STABILITY_TOLERANCE",
@@ -1057,6 +1065,7 @@
   "Logger",
   "PREDICTION_COUNT",
   "PREDICTION_SCORE",
+  "PredictionContext",
   "RELEVANT_DISTANCE_DECIMALS",
   "STABILITY",
   "ZERO_STREAK",
@@ -1398,6 +1407,7 @@
  "brdr.result": [
   "AREA_CHANGE",
   "AREA_PERCENTAGE_CHANGE",
+  "AlignerContext",
   "AlignerResult",
   "AlignerResultType",
   "DiffMetric",
@@ -1424,6 +1434,7 @@
   "log"
  ],
  "brdr.series_runner": [
+  "AlignerContext",
   "AlignerFeatureCollection",
   "BaseDescriptor",
   "BaseProcessor",
@@ -1439,6 +1450,13 @@
   "ensure_valid_output",
   "flush_feedback",
   "mark_worker_thread"
+ ],
+ "brdr.strategy_context": [
+  "AlignerContext",
+  "DescriptionContext",
+  "EvaluationContext",
+  "PredictionContext",
+  "ReferenceContext"
  ],
  "brdr.topo_utils": [
   "ProcessRemark",

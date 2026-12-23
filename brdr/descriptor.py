@@ -3,7 +3,6 @@ import uuid
 from abc import ABC
 from abc import abstractmethod
 from typing import Any
-from typing import TYPE_CHECKING
 
 from brdr.constants import FULL_ACTUAL_FIELD_NAME
 from brdr.constants import MAX_REFERENCE_BUFFER
@@ -12,6 +11,9 @@ from brdr.constants import VERSION_DATE
 from brdr.geometry.operations import buffer_pos
 from brdr.logger import get_logger
 from brdr.reference_comparison import compare_to_reference
+from brdr.strategy_context import AlignerContext
+from brdr.strategy_context import DescriptionContext
+from brdr.strategy_context import ReferenceContext
 from brdr.metadata import get_metadata_observations_from_process_result
 from brdr.metadata import reverse_metadata_observations_to_brdr_observation
 from brdr.typings import Observation
@@ -22,22 +24,25 @@ from brdr.utils.common import local_timestamp
 
 logger = get_logger(__name__)
 
-if TYPE_CHECKING:
-    from brdr.aligner import Aligner
-
 
 class BaseDescriptor(ABC):
     """
     Abstract base class for result description strategies.
 
     A descriptor enriches a ProcessResult with observations and/or metadata.
+
+    The `Aligner` is passed as ``aligner=``. That keyword is a supported
+    extension API: a custom descriptor may use the members of
+    `brdr.strategy_context.AlignerContext` of it (for example
+    ``aligner.reference_data``, ``aligner.thematic_data`` and
+    ``aligner.compare_to_reference``).
     """
 
     @abstractmethod
     def describe(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         thematic_id: Any,
         geometry,
         relevant_distance: float,
@@ -57,7 +62,7 @@ class BaseDescriptor(ABC):
     def get_actual_observation(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         process_result: ProcessResult,
         cache_key: Any = None,
     ) -> Observation | None:
@@ -105,7 +110,7 @@ class BrdrSosaObservationCodec(BaseDescriptorCodec):
         return reverse_metadata_observations_to_brdr_observation(metadata)
 
 
-def _compare_to_reference(aligner: "Aligner", geometry) -> dict:
+def _compare_to_reference(aligner: ReferenceContext, geometry) -> dict:
     """Compare `geometry` with the reference data of `aligner` (no Aligner call)."""
     return compare_to_reference(
         geometry,
@@ -169,7 +174,7 @@ class AlignerDescriptor(BaseDescriptor):
     def describe(
         self,
         *,
-        aligner: "Aligner",
+        aligner: DescriptionContext,
         thematic_id: Any,
         geometry,
         relevant_distance: float,
@@ -304,7 +309,7 @@ class AlignerDescriptor(BaseDescriptor):
     def get_actual_observation(
         self,
         *,
-        aligner: "Aligner",
+        aligner: ReferenceContext,
         process_result: ProcessResult,
         cache_key: Any = None,
     ) -> Observation | None:
