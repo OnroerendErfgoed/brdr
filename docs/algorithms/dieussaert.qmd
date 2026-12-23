@@ -290,18 +290,18 @@ by a strip along one side, for *rd* = 2 m:
 
 ## Where in the code
 
-| Step | Code (`brdr/processor/dieussaert.py` unless noted) |
+| Step | Code (`brdr/processor/dieussaert/processor.py` unless noted) |
 |---|---|
-| Entry, validation | `BaseProcessor.process` (`base.py`), `DieussaertGeometryProcessor._validate_input` |
+| Entry, validation | `BaseProcessor.process` (`brdr/processor/base/processor.py`), `DieussaertGeometryProcessor._validate_input` |
 | Multipolygons | `_process_core`, `_merge_process_results` |
 | One polygon | `_process` |
-| Inner / outer | `BaseProcessor._calculate_inner_outer` (`base.py`) |
-| References and union | `_candidate_ids` (`base.py`), `local_reference_union` (`base.py`), `_reference_overlay_cache`, `_reference_work_zone`, `preselect_reference_union` |
-| Open domain | `_calculate_intersection_between_geometry_and_od`, `_od_full_area`, `_od_snap`, `_od_snap_all_side`, `BaseProcessor._create_virtual_reference` (`base.py`) |
-| Decision per reference | `_calculate_geom_by_intersection_and_reference` |
-| Far from borders | `_keep_input_far_from_reference_borders`, `_reference_core`, `_compute_reference_core` |
-| Cleaning | `BaseProcessor._postprocess_preresult` (`base.py`) |
-| Distance groups | `plan_distance_groups`, `_distance_signatures`, `derive_process_result` |
+| Inner / outer | `BaseProcessor._calculate_inner_outer` (`brdr/processor/base/postprocess.py`) |
+| References and union | `_candidate_ids` and `local_reference_union` (`brdr/processor/base/reference.py`), `_reference_overlay_cache`, `_reference_work_zone` and `preselect_reference_union` (`brdr/processor/dieussaert/reference.py`) |
+| Open domain | `_calculate_intersection_between_geometry_and_od`, `_od_full_area`, `_od_snap`, `_od_snap_all_side` (`brdr/processor/dieussaert/open_domain.py`), `BaseProcessor._create_virtual_reference` (`brdr/processor/base/postprocess.py`) |
+| Decision per reference | `_calculate_geom_by_intersection_and_reference` (`open_domain.py`) |
+| Far from borders | `_keep_input_far_from_reference_borders`, `_reference_core`, `_compute_reference_core` (`reference.py`) |
+| Cleaning | `BaseProcessor._postprocess_preresult` (`brdr/processor/base/postprocess.py`) |
+| Distance groups | `plan_distance_groups`, `_distance_signatures`, `derive_process_result` (`planning.py`) |
 
 Tests: `tests/test_dieussaert_far_borders.py` (far from borders, #292),
 `tests/test_reuse_equal_results.py` (distance groups), `tests/test_processor.py`.

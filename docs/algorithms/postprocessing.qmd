@@ -251,16 +251,16 @@ distance is `None`; in `evaluate` such a feature gets
 
 ## Where in the code
 
-| Step | Code (`brdr/processor/base.py` unless noted) |
+| Step | Code (`brdr/processor/base/postprocess.py` unless noted) |
 |---|---|
 | The pipeline | `BaseProcessor._postprocess_preresult` and its inner functions `_smooth_geom`, `_denoise_geom` |
-| Normalise | `_ring_as_line`, `ensure_valid` (`brdr/geometry/validity.py`) |
+| Normalise | `_ring_as_line` (`brdr/processor/base/_helpers.py`), `ensure_valid` (`brdr/geometry/validity.py`) |
 | Circle | `get_shape_index` (`brdr/geometry/shapes.py`), `ProcessorConfig.threshold_circle_ratio` |
-| Unchanged | `_EqualityCache.equal`, `geometric_equality` (`brdr/geometry/shapes.py`) |
+| Unchanged | `_EqualityCache.equal` (`brdr/processor/base/_helpers.py`), `geometric_equality` (`brdr/geometry/shapes.py`) |
 | Wide changes, holes | `buffer_neg_pos`, `fill_and_remove_gaps` (`brdr/geometry/operations.py`, `brdr/geometry/shapes.py`) |
 | Fields | `union_process_result` (`brdr/utils/common.py`), `ProcessResult` (`brdr/typings.py`) |
-| Derived results | `BaseProcessor._postprocess_returns_input`, `DieussaertGeometryProcessor.derive_process_result` |
-| Area limit | `BaseProcessor.check_area_limit`, `Aligner.process` (`process_failed`) |
+| Derived results | `BaseProcessor._postprocess_returns_input`, `DieussaertGeometryProcessor.derive_process_result` (`brdr/processor/dieussaert/planning.py`) |
+| Area limit | `BaseProcessor.check_area_limit` (`brdr/processor/base/processor.py`), `Aligner.process` (`process_failed`) |
 | After the processor | `ensure_valid_output` (`brdr/geometry/validity.py`), `AlignerResult.get_results` (`brdr/result.py`) |
 | Remarks | `ProcessRemark` (`brdr/enums.py`), `REMARK_FIELD_NAME` (`brdr/constants.py`) |
 | Callers | `DieussaertGeometryProcessor._process`, `NetworkGeometryProcessor._process_core`, `AnchorGeometryProcessor._process_core`, `SnapGeometryProcessor._process_core` |

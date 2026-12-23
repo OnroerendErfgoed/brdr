@@ -15,7 +15,7 @@ library: keep public API changes backwards compatible or deprecate them.
 ## Layout
 
 - `brdr/aligner.py`: `Aligner` (process / predict / evaluate), the main entry point
-- `brdr/processor/`: geometry processors (`base.py` template; `dieussaert`,
+- `brdr/processor/`: geometry processors (`base/` template package; `dieussaert/`,
   `network`, `snap`, `anchor`, `topology`, `aligner_geometry`). New processors
   only implement `_process_core` and get one `ProcessorSpec` in
   `brdr/processor_registry.py` (see "Adding a processor")
