@@ -116,3 +116,45 @@ def test_grb_change_dates_default_to_the_day_of_the_call(monkeypatch):
     assert grb_utils._date_or_today(None) is None  # explicit None: no filter
     given = dt.date(2020, 1, 1)
     assert grb_utils._date_or_today(given) is given
+
+
+def test_geopackage_column_with_dicts_and_strings_is_not_double_encoded(tmp_path):
+    """Regression #492: only dict/list values become JSON text; a string in
+    the same column stays as it is (no extra quotes/escapes)."""
+    import json
+
+    import geopandas as gpd
+
+    fc = {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "EPSG:31370"}},
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"info": {"a": 1, "b": [1, 2]}},
+                "geometry": {"type": "Point", "coordinates": [0, 0]},
+            },
+            {
+                "type": "Feature",
+                "properties": {"info": "plain text"},
+                "geometry": {"type": "Point", "coordinates": [1, 1]},
+            },
+            {
+                "type": "Feature",
+                "properties": {"info": '{"already": "json"}'},
+                "geometry": {"type": "Point", "coordinates": [2, 2]},
+            },
+            {
+                "type": "Feature",
+                "properties": {"info": None},
+                "geometry": {"type": "Point", "coordinates": [3, 3]},
+            },
+        ],
+    }
+    path = tmp_path / "mixed.gpkg"
+    write_featurecollection_to_geopackage(str(path), fc, layer_name="mixed")
+    values = gpd.read_file(path, layer="mixed")["info"].tolist()
+    assert json.loads(values[0]) == {"a": 1, "b": [1, 2]}
+    assert values[1] == "plain text"
+    assert values[2] == '{"already": "json"}'
+    assert values[3] is None or values[3] != values[3]  # null reads back as None/NaN

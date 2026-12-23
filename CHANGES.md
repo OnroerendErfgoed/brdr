@@ -1284,3 +1284,10 @@ Identical results unless stated (A/B tested).
   change).
 
 # 0.21.0 (unreleased)
+
+### Fixes
+
+- GeoPackage export ([#492](https://github.com/OnroerendErfgoed/brdr/issues/492)):
+  `write_featurecollection_to_geopackage` encodes dict and list values to JSON
+  text per value, so strings in a column that mixes dicts and strings are
+  no longer double-encoded.
