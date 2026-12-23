@@ -106,7 +106,7 @@ Wraps `brdr.be.grb.grb.update_featurecollection_to_actual_grb`: re-evaluates
 a previous brdr result against the *current* Flemish GRB, to detect and
 realign the features affected by GRB updates since their last alignment.
 The input is a GeoJSON whose features carry their alignment observation (with
-its `last_version_date`) in `--metadata-field`. Only the features affected by
+its `last_version_date`, so `brdr_observations`, not `brdr_metadata`) in `--metadata-field`. Only the features affected by
 GRB changes since the earliest of those dates are re-evaluated; when a feature
 has no date, all features are.
 

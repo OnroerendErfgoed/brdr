@@ -26,8 +26,10 @@ from brdr.processor import BaseProcessor
 
 
 def _last_version_date(properties, base_metadata_field):
-    """The `LAST_VERSION_DATE` stored in the observation (dict or JSON string)
-    in `properties[base_metadata_field]`, or None if it is missing or invalid."""
+    """The `LAST_VERSION_DATE` of the brdr observation (dict or JSON string,
+    the content of `brdr_observations`) in `properties[base_metadata_field]`, or
+    None if it is missing or invalid. `brdr_metadata` (actuation/observations)
+    never holds this date."""
     if base_metadata_field is None:
         return None
     try:
@@ -72,10 +74,15 @@ def update_featurecollection_to_actual_grb(
     id_theme_fieldname : str, optional
         The property field name containing the unique ID for each feature.
     base_metadata_field : str, default METADATA_FIELD_NAME
-        Name of the attribute field that stores the existing alignment observation
-        (dict or JSON string) with its `last_version_date`. Only the features
-        affected by GRB changes since the earliest date are re-evaluated; if a
-        feature has no date, all features are.
+        Name of the attribute field that stores the existing alignment
+        observation (dict or JSON string). Its default is `brdr_metadata`, which
+        is read for the evaluation but never contains `last_version_date`; that
+        date is only in the brdr observation (the `brdr_observations` field).
+        Only the features affected by GRB changes since the earliest
+        `last_version_date` are re-evaluated; if a feature has no date (for
+        example when the field holds `brdr_metadata`), all features are, and a
+        warning says so. Metadata written by brdr 0.15.3 or older is not
+        supported in this flow.
     grb_type : GRBType, default GRBType.ADP
         The type of GRB reference data to align against.
     max_distance_for_actualisation : float, default 2.0
@@ -163,18 +170,25 @@ def update_featurecollection_to_actual_grb(
     # The GRB changes since the earliest last_version_date of the features
     # are checked. A feature without a usable date can't be checked, so then
     # every feature counts as affected (independent of the feature order).
-    missing_date = False
+    missing_date = []
     for id_theme, feature in aligner.thematic_data.features.items():
         lvd = _last_version_date(feature.properties, base_metadata_field)
         if lvd is None:
             logger.feedback_debug(
                 f"No {LAST_VERSION_DATE} in {base_metadata_field} for id {id_theme}"
             )
-            missing_date = True
+            missing_date.append(id_theme)
         elif last_version_date is None or lvd < last_version_date:
             last_version_date = lvd
     if missing_date:
         last_version_date = None
+        logger.feedback_warning(
+            f"No {LAST_VERSION_DATE} in field '{base_metadata_field}' for "
+            f"{len(missing_date)} of {len(aligner.thematic_data.features)} features: "
+            "all features are checked against the current GRB. brdr_metadata does "
+            "not contain this date; use the field with the brdr observation "
+            "(brdr_observations) to narrow the check."
+        )
 
     if last_version_date is not None:
         datetime_start = last_version_date
