@@ -28,10 +28,10 @@ from brdr.graph_backend import NoPath
 from brdr.graph_backend import NodeNotFound
 from brdr.graph_backend import new_graph
 from brdr.graph_backend import shortest_path
-from brdr.graph_utils import _add_reference_edge
-from brdr.graph_utils import _select_network_node_by_snap_strategy
-from brdr.graph_utils import find_best_path_in_network
-from brdr.graph_utils import nearest_node
+from brdr.graph.edges import _add_reference_edge
+from brdr.graph.snapping import _select_network_node_by_snap_strategy
+from brdr.graph.paths import find_best_path_in_network
+from brdr.graph.nodes import nearest_node
 from brdr.processor.base import BaseProcessor
 from brdr.processor.base import _context
 from brdr.processor.network import NetworkGeometryProcessor

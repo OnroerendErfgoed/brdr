@@ -36,7 +36,7 @@ documentation of the Network processors.
 
 The scorer only *chooses* between the candidates. The candidates themselves
 are still generated shortest-first by closeness to the line (see
-`brdr.graph_utils.find_best_path_in_network`), so a strategy can only prefer
+`brdr.graph.paths.find_best_path_in_network`), so a strategy can only prefer
 a path within the ``network_max_paths`` candidates.
 """
 

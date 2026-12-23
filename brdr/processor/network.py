@@ -27,9 +27,9 @@ from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_intersection
 from brdr.geometry_utils import safe_unary_union
 from brdr.geometry_utils import to_multi
-from brdr.graph_utils import build_custom_network
-from brdr.graph_utils import find_best_path_in_network
-from brdr.graph_utils import get_non_pseudo_coords
+from brdr.graph.build import build_custom_network
+from brdr.graph.paths import find_best_path_in_network
+from brdr.graph.nodes import get_non_pseudo_coords
 from brdr.processor.base import BaseProcessor
 from brdr.processor.base import _difference_with_part_buffers
 from brdr.processor.base import _context

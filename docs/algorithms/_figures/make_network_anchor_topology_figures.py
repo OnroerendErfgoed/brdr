@@ -45,9 +45,9 @@ from brdr.geometry_utils import (  # noqa: E402
     safe_unary_union,
 )
 from brdr.graph_backend import all_simple_paths, new_graph  # noqa: E402
-from brdr.graph_utils import (  # noqa: E402
+from brdr.graph.build import build_custom_network  # noqa: E402
+from brdr.graph.paths import (  # noqa: E402
     _prepare_network_path_search,
-    build_custom_network,
     find_best_path_in_network,
 )
 from brdr.loader import DictLoader  # noqa: E402

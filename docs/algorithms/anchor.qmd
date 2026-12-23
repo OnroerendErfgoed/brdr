@@ -247,11 +247,11 @@ ends and at the junction. (c) The same street with a vertex every
 |---|---|
 | Entry, polygons | `AnchorGeometryProcessor._process_core`, `_delegate` (`base.py`), `NetworkGeometryProcessor` |
 | Routing area | `_routing_distance`, `preselect_reference_union`, `reference_elements_for_ids` (`base.py`) |
-| Graphs | `_build_reference_graph`, `_add_reference_edge` (`brdr/graph_utils.py`), `new_graph` (`brdr/graph_backend.py`) |
+| Graphs | `_build_reference_graph`, `_add_reference_edge` (`brdr/graph/`), `new_graph` (`brdr/graph_backend.py`) |
 | Points | `_has_nearby_snap_candidate`, `_snap_point_to_graph` |
 | Anchors | `_anchor_points`, `_angle_between_vectors_degrees` (`brdr/geometry_utils.py`) |
-| Matching | `_align_linestring_anchor_routing`, `_select_network_node_by_snap_strategy`, `nearest_node` (`brdr/graph_utils.py`) |
-| Routing | `find_best_path_in_network` (`graph_utils.py`), `_path_search_options` (`brdr/processor/network.py`), `shortest_path` (`graph_backend.py`) |
+| Matching | `_align_linestring_anchor_routing`, `_select_network_node_by_snap_strategy`, `nearest_node` (`brdr/graph/`) |
+| Routing | `find_best_path_in_network` (`brdr/graph/paths.py`), `_path_search_options` (`brdr/processor/network.py`), `shortest_path` (`graph_backend.py`) |
 | Directed variant | `DirectedAnchorGeometryProcessor`, `_directed_reference_index` (`base.py`) |
 | Tests | `tests/test_network_path_search.py`, `tests/test_processor.py`, `tests/test_path_scoring.py`, `tests/test_graph_backend.py` |
 

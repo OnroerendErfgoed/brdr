@@ -1316,3 +1316,12 @@ Identical results unless stated (A/B tested).
   `tools/gen_public_imports.py`) and for the layering (`brdr.processor` does not
   import `brdr.aligner`); `tools/benchmark.py` as a before/after baseline; a brdrQ
   smoke recipe in `CLAUDE.md`. No change to the library.
+
+- `brdr.graph_utils` is split into the `brdr.graph` package
+  ([#500](https://github.com/OnroerendErfgoed/brdr/issues/500), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)): `edges`, `nodes`,
+  `connect`, `snapping`, `build` and `paths`. Pure move, no change in behaviour or
+  results. `brdr.graph_utils` stays as a temporary facade that re-exports every
+  name it offered before, so all existing imports keep working; brdr itself now
+  imports from `brdr.graph`. Code that monkeypatches a name on `brdr.graph_utils`
+  (for example `shortest_simple_paths`) must patch `brdr.graph.paths` instead.
