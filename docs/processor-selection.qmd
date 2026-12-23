@@ -368,7 +368,10 @@ plots or plans) where gaps and overlaps between neighbours are unacceptable
 after alignment.
 
 **Speed.** By far the slowest (~10–20× Dieussaert): the topology of the whole
-layer is built, and every arc goes through the Network processor.
+layer is built, and every arc goes through the Network processor. Measured
+(#486): about 60 ms per parcel and relevant distance, linear (10,000 parcels
+~10 min); see the limitations of the
+[Topology page](algorithms/topology.qmd).
 
 **Pros.** Keeps neighbours consistent: no new gaps or overlaps along shared
 borders.

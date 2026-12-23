@@ -653,3 +653,56 @@ def test_topology_replaced_reference_never_returns_stale_arcs():
         result = aligner.process([1.0])
         geom = result.results["a"][1.0]["result"]
         assert geom.bounds[2] == pytest.approx(edge, abs=0.2)
+
+
+class TestTopologyProblemFinder(unittest.TestCase):
+    """Regression #486: the incremental finder reports the same problem as
+    the full scan `_find_topology_problem`, after every change."""
+
+    def test_incremental_finder_matches_full_scan(self):
+        import random
+
+        from brdr.topo_utils import _TopologyProblemFinder
+        from brdr.topo_utils import _find_topology_problem
+        from shapely.geometry import box
+
+        rng = random.Random(486)
+        side = 7
+        features = {}
+        for i in range(side):
+            for j in range(side):
+                features[f"{i}_{j}"] = _Feature(
+                    box(i * 10, j * 10, i * 10 + 10, j * 10 + 10)
+                )
+
+        def jittered(key):
+            i, j = map(int, key.split("_"))
+            return box(
+                i * 10 + rng.uniform(-3, 1),
+                j * 10 + rng.uniform(-3, 1),
+                i * 10 + 10 + rng.uniform(-1, 3),
+                j * 10 + 10 + rng.uniform(-1, 3),
+            )
+
+        results = {key: {"result": jittered(key)} for key in features}
+        finder = _TopologyProblemFinder(results, features)
+        for _ in range(60):
+            expected = _find_topology_problem(results, features)
+            found = finder.first()
+            if expected is None:
+                self.assertIsNone(found)
+                break
+            self.assertEqual(found[0], expected[0])
+            self.assertTrue(found[1].equals(expected[1]))
+            # Repair like `_resolve_overlaps`: put the original back
+            changed = list(expected[0])
+            for key in changed:
+                results[key] = {"result": features[key].geometry}
+            finder.update(changed)
+        else:
+            self.fail("the problems were not resolved")
+
+
+class _Feature:
+    def __init__(self, geometry):
+        self.geometry = geometry
