@@ -253,7 +253,7 @@ distance is `None`; in `evaluate` such a feature gets
 
 | Step | Code (`brdr/processor/base/postprocess.py` unless noted) |
 |---|---|
-| The pipeline | `BaseProcessor._postprocess_preresult` and its inner functions `_smooth_geom`, `_denoise_geom` |
+| The pipeline | `BaseProcessor._postprocess_preresult`, which calls `_validate_preresult`, `_postprocess_non_polygonal`, `_restrict_to_polygonal_reference`, `_input_if_circle_or_unchanged` and `_clean_polygonal_result`, with the memoised `_GeomCleanup._smooth_geom` and `_denoise_geom` |
 | Normalise | `_ring_as_line` (`brdr/processor/base/_helpers.py`), `ensure_valid` (`brdr/geometry/validity.py`) |
 | Circle | `get_shape_index` (`brdr/geometry/shapes.py`), `ProcessorConfig.threshold_circle_ratio` |
 | Unchanged | `_EqualityCache.equal` (`brdr/processor/base/_helpers.py`), `geometric_equality` (`brdr/geometry/shapes.py`) |

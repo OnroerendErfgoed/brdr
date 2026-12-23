@@ -1421,6 +1421,11 @@ Identical results unless stated (A/B tested).
   `brdr.processor.dieussaert.open_domain.snap_geometry_to_reference`). The "Where in the
   code" tables of the algorithm pages name the new files. Results and timings are
   identical (`tools/benchmark.py` checksums).
+  In a second commit `PostprocessMixin._postprocess_preresult` (about 300 lines) is split
+  into `_validate_preresult`, `_postprocess_non_polygonal`, `_restrict_to_polygonal_reference`,
+  `_input_if_circle_or_unchanged` and `_clean_polygonal_result`; the memoised smoothing and
+  denoising moved from inner functions to the private class `_GeomCleanup`. Same results
+  (benchmark checksums and an A/B on 144 processor/strategy/config combinations).
 
 ### Docs and tooling
 

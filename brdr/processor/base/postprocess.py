@@ -28,6 +28,68 @@ from brdr.utils.common import union_process_result
 from brdr.processor.base._helpers import _ring_as_line
 from brdr.processor.base._helpers import _EQUALITY_CACHE
 
+# Geometry types without a polygonal cleanup: only their differences are calculated.
+_NON_POLYGONAL_TYPES = (
+    "Point",
+    "MultiPoint",
+    "LineString",
+    "MultiLineString",
+    "GeometryCollection",
+)
+
+
+class _GeomCleanup:
+    """
+    Memoised smoothing and denoising for one `_postprocess_preresult` call
+    (the same cleanup chains are repeated inside one call).
+    """
+
+    def __init__(self, mitre_limit: float):
+        self.mitre_limit = mitre_limit
+        self._smooth_cache: dict = {}
+        self._denoise_cache: dict = {}
+
+    def _key(self, geom: BaseGeometry, dist: float) -> tuple[bytes, float, float]:
+        # Use geometry content (WKB) instead of object identity to avoid
+        # accidental cache hits when Python reuses object ids.
+        return (geom.wkb, float(dist), float(self.mitre_limit))
+
+    def _smooth_geom(self, geom: BaseGeometry, dist: float) -> BaseGeometry:
+        """Grow, shrink and grow by ``dist``: removes spikes and thin slivers."""
+        key = self._key(geom, dist)
+        cached = self._smooth_cache.get(key)
+        if cached is not None:
+            return cached
+        out = buffer_pos(
+            buffer_neg(
+                buffer_pos(geom, dist, mitre_limit=self.mitre_limit),
+                2 * dist,
+                mitre_limit=self.mitre_limit,
+            ),
+            dist,
+            mitre_limit=self.mitre_limit,
+        )
+        self._smooth_cache[key] = out
+        return out
+
+    def _denoise_geom(self, geom: BaseGeometry, dist: float) -> BaseGeometry:
+        """Shrink then grow by ``dist``: removes parts narrower than ``2 * dist``."""
+        key = self._key(geom, dist)
+        cached = self._denoise_cache.get(key)
+        if cached is not None:
+            return cached
+        out = buffer_pos(
+            buffer_neg(
+                geom,
+                dist,
+                mitre_limit=self.mitre_limit,
+            ),
+            dist,
+            mitre_limit=self.mitre_limit,
+        )
+        self._denoise_cache[key] = out
+        return out
+
 
 class PostprocessMixin:
     """Cleaning of the raw result, mixed into `BaseProcessor`."""
@@ -113,50 +175,86 @@ class PostprocessMixin:
         """
         remarks = []
         # Local memoization for expensive repeated cleanup chains inside one call.
-        _smooth_cache: dict[tuple[int, float, float], BaseGeometry] = {}
-        _denoise_cache: dict[tuple[int, float, float], BaseGeometry] = {}
+        cleanup = _GeomCleanup(mitre_limit)
 
-        def _geom_cache_key(
-            geom: BaseGeometry, dist: float
-        ) -> tuple[bytes, float, float]:
-            # Use geometry content (WKB) instead of object identity to avoid
-            # accidental cache hits when Python reuses object ids.
-            return (geom.wkb, float(dist), float(mitre_limit))
+        geom_preresult, geom_thematic = self._validate_preresult(
+            geom_preresult, geom_thematic, remarks
+        )
 
-        def _smooth_geom(geom: BaseGeometry, dist: float) -> BaseGeometry:
-            key = _geom_cache_key(geom, dist)
-            cached = _smooth_cache.get(key)
-            if cached is not None:
-                return cached
-            out = buffer_pos(
-                buffer_neg(
-                    buffer_pos(geom, dist, mitre_limit=mitre_limit),
-                    2 * dist,
-                    mitre_limit=mitre_limit,
-                ),
-                dist,
-                mitre_limit=mitre_limit,
+        if geom_preresult.geom_type in _NON_POLYGONAL_TYPES:
+            return self._postprocess_non_polygonal(
+                geom_preresult=geom_preresult,
+                geom_thematic=geom_thematic,
+                relevant_intersection=relevant_intersection,
+                relevant_diff=relevant_diff,
+                reference_union=reference_union,
+                correction_distance=correction_distance,
+                remarks=remarks,
             )
-            _smooth_cache[key] = out
-            return out
 
-        def _denoise_geom(geom: BaseGeometry, dist: float) -> BaseGeometry:
-            key = _geom_cache_key(geom, dist)
-            cached = _denoise_cache.get(key)
-            if cached is not None:
-                return cached
-            out = buffer_pos(
-                buffer_neg(
-                    geom,
-                    dist,
-                    mitre_limit=mitre_limit,
-                ),
-                dist,
-                mitre_limit=mitre_limit,
+        buffer_distance = relevant_distance / 2
+        geom_thematic_for_add_delete, geom_preresult = (
+            self._restrict_to_polygonal_reference(
+                geom_preresult, geom_thematic, reference_union
             )
-            _denoise_cache[key] = out
-            return out
+        )
 
+        unchanged = self._input_if_circle_or_unchanged(
+            geom_preresult,
+            geom_thematic,
+            correction_distance=correction_distance,
+            mitre_limit=mitre_limit,
+            remarks=remarks,
+        )
+        if unchanged is not None:
+            return unchanged
+
+        geom_thematic_result = self._clean_polygonal_result(
+            geom_preresult,
+            geom_thematic_for_add_delete,
+            buffer_distance=buffer_distance,
+            correction_distance=correction_distance,
+            mitre_limit=mitre_limit,
+            cleanup=cleanup,
+            remarks=remarks,
+        )
+
+        geom_result_diff = cleanup._denoise_geom(
+            safe_symmetric_difference(geom_thematic_result, geom_thematic),
+            correction_distance,
+        )
+        geom_result_diff_plus = cleanup._denoise_geom(
+            safe_difference(geom_thematic_result, geom_thematic),
+            correction_distance,
+        )
+        geom_result_diff_min = cleanup._denoise_geom(
+            safe_difference(geom_thematic, geom_thematic_result),
+            correction_distance,
+        )
+
+        return union_process_result(
+            {
+                "result": geom_thematic_result,
+                "result_diff": geom_result_diff,
+                "result_diff_plus": geom_result_diff_plus,
+                "result_diff_min": geom_result_diff_min,
+                "result_relevant_intersection": relevant_intersection,
+                "result_relevant_diff": relevant_diff,
+                "properties": {REMARK_FIELD_NAME: remarks},
+            }
+        )
+
+    def _validate_preresult(
+        self,
+        geom_preresult: BaseGeometry,
+        geom_thematic: BaseGeometry,
+        remarks: list,
+    ) -> tuple[BaseGeometry, BaseGeometry]:
+        """
+        Step 1-2 of `_postprocess_preresult`: normalise rings and apply the strict
+        fallback rule (an empty or type-mismatched pre-result becomes an empty
+        collection, with a remark appended to ``remarks``).
+        """
         geom_preresult = _ring_as_line(geom_preresult)
         geom_thematic = ensure_valid(_ring_as_line(geom_thematic))
         if geom_preresult is None or geom_preresult.is_empty:
@@ -172,56 +270,73 @@ class PostprocessMixin:
             remark = ProcessRemark.INVALID_EMPTY_RETURNED
             remarks.append(remark)
             self.logger.feedback_warning(remark)
+        return geom_preresult, geom_thematic
 
-        if geom_preresult.geom_type in [
-            "Point",
-            "MultiPoint",
-            "LineString",
-            "MultiLineString",
-            "GeometryCollection",
-        ]:
-            geom_thematic_for_diff = geom_thematic
-            geom_preresult_for_diff = geom_preresult
-            polygonal_reference_union = self._get_polygonal_reference_union_cached(
-                reference_union
+    def _postprocess_non_polygonal(
+        self,
+        geom_preresult: BaseGeometry,
+        geom_thematic: BaseGeometry,
+        relevant_intersection: BaseGeometry,
+        relevant_diff: BaseGeometry,
+        reference_union: BaseGeometry,
+        correction_distance: float,
+        remarks: list,
+    ) -> ProcessResult:
+        """
+        Points, lines and empty results skip the cleaning steps: only the
+        differences are calculated.
+        """
+        geom_thematic_for_diff = geom_thematic
+        geom_preresult_for_diff = geom_preresult
+        polygonal_reference_union = self._get_polygonal_reference_union_cached(
+            reference_union
+        )
+        if (
+            self.config.od_strategy == OpenDomainStrategy.EXCLUDE
+            and not polygonal_reference_union.is_empty
+        ):
+            geom_thematic_for_diff = safe_intersection(
+                geom_thematic_for_diff, polygonal_reference_union
             )
-            if (
-                self.config.od_strategy == OpenDomainStrategy.EXCLUDE
-                and not polygonal_reference_union.is_empty
-            ):
-                geom_thematic_for_diff = safe_intersection(
-                    geom_thematic_for_diff, polygonal_reference_union
-                )
-                geom_preresult_for_diff = safe_intersection(
-                    geom_preresult_for_diff, polygonal_reference_union
-                )
-                if geom_thematic_for_diff is None:
-                    geom_thematic_for_diff = GeometryCollection()
-                if geom_preresult_for_diff is None:
-                    geom_preresult_for_diff = GeometryCollection()
-            result_diff_plus = safe_difference(
-                geom_preresult_for_diff,
-                buffer_pos(geom_thematic_for_diff, correction_distance),
+            geom_preresult_for_diff = safe_intersection(
+                geom_preresult_for_diff, polygonal_reference_union
             )
-            result_diff_min = safe_difference(
-                geom_thematic_for_diff,
-                buffer_pos(geom_preresult_for_diff, correction_distance),
-            )
-            result_diff = safe_unary_union([result_diff_plus, result_diff_min])
-            return union_process_result(
-                {
-                    "result": geom_preresult_for_diff,
-                    "result_diff": result_diff,
-                    "result_diff_plus": result_diff_plus,
-                    "result_diff_min": result_diff_min,
-                    "result_relevant_intersection": relevant_intersection,
-                    "result_relevant_diff": relevant_diff,
-                    "properties": {REMARK_FIELD_NAME: remarks},
-                }
-            )
+            if geom_thematic_for_diff is None:
+                geom_thematic_for_diff = GeometryCollection()
+            if geom_preresult_for_diff is None:
+                geom_preresult_for_diff = GeometryCollection()
+        result_diff_plus = safe_difference(
+            geom_preresult_for_diff,
+            buffer_pos(geom_thematic_for_diff, correction_distance),
+        )
+        result_diff_min = safe_difference(
+            geom_thematic_for_diff,
+            buffer_pos(geom_preresult_for_diff, correction_distance),
+        )
+        result_diff = safe_unary_union([result_diff_plus, result_diff_min])
+        return union_process_result(
+            {
+                "result": geom_preresult_for_diff,
+                "result_diff": result_diff,
+                "result_diff_plus": result_diff_plus,
+                "result_diff_min": result_diff_min,
+                "result_relevant_intersection": relevant_intersection,
+                "result_relevant_diff": relevant_diff,
+                "properties": {REMARK_FIELD_NAME: remarks},
+            }
+        )
 
-        buffer_distance = relevant_distance / 2
-        result = []
+    def _restrict_to_polygonal_reference(
+        self,
+        geom_preresult: BaseGeometry,
+        geom_thematic: BaseGeometry,
+        reference_union: BaseGeometry,
+    ) -> tuple[BaseGeometry, BaseGeometry]:
+        """
+        With ``OpenDomainStrategy.EXCLUDE`` the thematic geometry (used for the
+        added/removed parts) and the pre-result are clipped to the polygonal
+        reference. Returns ``(geom_thematic_for_add_delete, geom_preresult)``.
+        """
         geom_thematic_for_add_delete = geom_thematic
         polygonal_reference_union = self._get_polygonal_reference_union_cached(
             reference_union
@@ -237,39 +352,72 @@ class PostprocessMixin:
             geom_preresult = safe_intersection(
                 geom_preresult, polygonal_reference_union
             )
+        return geom_thematic_for_add_delete, geom_preresult
 
-        if not (geom_thematic is None or geom_thematic.is_empty):
-            if (
-                get_shape_index(geom_thematic.area, geom_thematic.length)
-                > self.config.threshold_circle_ratio
-            ):
-                remark = ProcessRemark.INPUT_CIRCLE
-                remarks.append(remark)
-                self.logger.feedback_debug(remark)
-                return union_process_result(
-                    {
-                        "result": geom_thematic,
-                        "properties": {REMARK_FIELD_NAME: remarks},
-                    }
-                )
+    def _input_if_circle_or_unchanged(
+        self,
+        geom_preresult: BaseGeometry,
+        geom_thematic: BaseGeometry,
+        correction_distance: float,
+        mitre_limit: float,
+        remarks: list,
+    ) -> ProcessResult | None:
+        """
+        Step 3 of `_postprocess_preresult` (stability checks): the input itself
+        as the result when it is a circle or the pre-result equals it, else None.
+        """
+        if geom_thematic is None or geom_thematic.is_empty:
+            return None
+        if (
+            get_shape_index(geom_thematic.area, geom_thematic.length)
+            > self.config.threshold_circle_ratio
+        ):
+            remark = ProcessRemark.INPUT_CIRCLE
+            remarks.append(remark)
+            self.logger.feedback_debug(remark)
+            return union_process_result(
+                {
+                    "result": geom_thematic,
+                    "properties": {REMARK_FIELD_NAME: remarks},
+                }
+            )
 
-            if _EQUALITY_CACHE.equal(
-                geom_preresult,
-                geom_thematic,
-                correction_distance=correction_distance,
-                mitre_limit=mitre_limit,
-            ):
-                remark = ProcessRemark.RESULT_UNCHANGED
-                remarks.append(remark)
-                self.logger.feedback_debug(remark)
-                return union_process_result(
-                    {
-                        "result": geom_thematic,
-                        "properties": {REMARK_FIELD_NAME: remarks},
-                    }
-                )
+        if _EQUALITY_CACHE.equal(
+            geom_preresult,
+            geom_thematic,
+            correction_distance=correction_distance,
+            mitre_limit=mitre_limit,
+        ):
+            remark = ProcessRemark.RESULT_UNCHANGED
+            remarks.append(remark)
+            self.logger.feedback_debug(remark)
+            return union_process_result(
+                {
+                    "result": geom_thematic,
+                    "properties": {REMARK_FIELD_NAME: remarks},
+                }
+            )
+        return None
 
-        geom_thematic_dissolved = _smooth_geom(geom_preresult, correction_distance)
+    def _clean_polygonal_result(
+        self,
+        geom_preresult: BaseGeometry,
+        geom_thematic_for_add_delete: BaseGeometry,
+        buffer_distance: float,
+        correction_distance: float,
+        mitre_limit: float,
+        cleanup: "_GeomCleanup",
+        remarks: list,
+    ) -> BaseGeometry:
+        """
+        Steps 4-6 of `_postprocess_preresult`: smooth, undo the changes wider than
+        the relevant distance, fill holes and drop narrow parts, smooth again and
+        make the geometry valid. A collapse to nothing gives an empty collection
+        (with a remark appended to ``remarks``).
+        """
+        geom_thematic_dissolved = cleanup._smooth_geom(
+            geom_preresult, correction_distance
+        )
 
         geom_diff_add = safe_difference(
             geom_thematic_for_add_delete, geom_thematic_dissolved
@@ -295,7 +443,7 @@ class PostprocessMixin:
             ),
         )
 
-        geom_thematic_preresult = _smooth_geom(
+        geom_thematic_preresult = cleanup._smooth_geom(
             geom_diff_removed_added, correction_distance
         )
 
@@ -303,7 +451,7 @@ class PostprocessMixin:
             geom_thematic_preresult, buffer_distance
         )
 
-        geom_thematic_result = _smooth_geom(
+        geom_thematic_result = cleanup._smooth_geom(
             geom_thematic_cleaned_holes, correction_distance
         )
         geom_thematic_result = ensure_valid(
@@ -316,38 +464,7 @@ class PostprocessMixin:
             remark = ProcessRemark.INVALID_EMPTY_RETURNED
             remarks.append(remark)
             self.logger.feedback_warning(remark)
-
-        result.append(geom_thematic_result)
-        # Fast path: in this scope we only append one geometry.
-        if len(result) == 1:
-            geom_thematic_result = result[0]
-        else:
-            geom_thematic_result = safe_unary_union(result)
-
-        geom_result_diff = _denoise_geom(
-            safe_symmetric_difference(geom_thematic_result, geom_thematic),
-            correction_distance,
-        )
-        geom_result_diff_plus = _denoise_geom(
-            safe_difference(geom_thematic_result, geom_thematic),
-            correction_distance,
-        )
-        geom_result_diff_min = _denoise_geom(
-            safe_difference(geom_thematic, geom_thematic_result),
-            correction_distance,
-        )
-
-        return union_process_result(
-            {
-                "result": geom_thematic_result,
-                "result_diff": geom_result_diff,
-                "result_diff_plus": geom_result_diff_plus,
-                "result_diff_min": geom_result_diff_min,
-                "result_relevant_intersection": relevant_intersection,
-                "result_relevant_diff": relevant_diff,
-                "properties": {REMARK_FIELD_NAME: remarks},
-            }
-        )
+        return geom_thematic_result
 
     def _postprocess_returns_input(
         self,
