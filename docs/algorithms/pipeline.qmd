@@ -168,7 +168,7 @@ Reproduce the numbers and the figure:
 | `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`, `NOT_EVALUATED_ORIGINAL_RETURNED` | `evaluate` |
 
 - **Errors are per result.** A `ValueError` for one (feature, distance) is
-  logged as a warning and that result is `None` (`process_failed`). A
+  logged as a warning and that result is `None` (`SeriesRunner._record_failure`). A
   `BrdrConfigError` (e.g. Dieussaert with line references) stops the whole run.
   An input larger than `area_limit` is such a `ValueError`.
 - **Derived results.** A result derived with `derive_process_result` is not
@@ -188,7 +188,8 @@ Reproduce the numbers and the figure:
 
 | Step | Code |
 |---|---|
-| `Aligner.process` and its inner functions `preselect`, `process_geom_for_rd`, `run_tasks` | `brdr/aligner.py` |
+| `Aligner.process` (validation, `AlignerResult`) | `brdr/aligner.py` |
+| `SeriesRunner` and its methods `_preselect`, `_process_one`, `_run_tasks` (threads, feedback flush, failures) | `brdr/series_runner.py` |
 | `BaseProcessor.process`, `plan_distance_groups`, `derive_process_result` | `brdr/processor/base/processor.py` |
 | `build_reference_context` | `brdr/processor/base/reference.py` |
 | `_process_with_processing_area` | `brdr/processor/base/processing_area.py` |

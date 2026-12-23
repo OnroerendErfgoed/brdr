@@ -678,6 +678,16 @@ Identical results unless stated (A/B tested).
   | loader argument `_input=` | 0.18.0 | 0.20.0 |
   | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.19.0 | 0.20.0 |
 
+- `ProcessorConfig` stays one flat config, but the registry now records which fields each
+  processor reads ([#505](https://github.com/OnroerendErfgoed/brdr/issues/505), part 4a;
+  the nested per-processor configs of 4b are not done): `ProcessorSpec.config_fields`,
+  `SHARED_CONFIG_FIELDS`, `config_field_owners()` and a `config_fields=` argument of
+  `register_processor`. `tests/test_processor_config_fields.py` reads the processor modules
+  with `ast`, so a new `config.<field>` read that is not declared fails. Nothing changes in
+  the behaviour of the processors, and a field a processor does not read is still ignored
+  without warning. `brdr config init` groups the processor fields by the processors that
+  read them (comments only: the fields, defaults and YAML schema are unchanged).
+
 ### Docs and tooling
 
 - The processor guide is rewritten: per processor its use cases, how it
@@ -1427,6 +1437,19 @@ Identical results unless stated (A/B tested).
   denoising moved from inner functions to the private class `_GeomCleanup`. Same results
   (benchmark checksums and an A/B on 144 processor/strategy/config combinations).
 
+- The body of `Aligner.process` (about 250 lines with 5 closures over shared mutable state)
+  is now `brdr.series_runner.SeriesRunner`, with the state of a run in an explicit
+  `SeriesRunState` ([#503](https://github.com/OnroerendErfgoed/brdr/issues/503), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)). The runner depends on the
+  processor, descriptor, data and configuration values, not on the Aligner (a layering test
+  checks it). `Aligner.process` keeps the validation, its signature and docstring, and
+  delegates; results, remarks, observations, metadata, feedback messages, errors
+  (`BrdrConfigError` stops a threaded run first), threading and the reuse of equal results
+  are unchanged (A/B on `development`, benchmark checksums identical). The descriptor still
+  gets the Aligner as `aligner=`. `SeriesRunner` is internal: not part of the documented
+  API, and not an extension point. `brdr.aligner._PerfCollector` and
+  `Aligner._flush_feedback` stay.
+
 ### Docs and tooling
 
 - The docs are built with [great-docs](https://posit-dev.github.io/great-docs/)
@@ -1449,3 +1472,7 @@ Identical results unless stated (A/B tested).
   documents the metadata versions and that metadata from brdr 0.15.3 or older is not
   supported in the evaluation/update flow
   ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)).
+
+- The parameter guide has a table "Which parameter applies to which processor"
+  ([#505](https://github.com/OnroerendErfgoed/brdr/issues/505)), checked against the
+  registry by the tests.
