@@ -1285,6 +1285,16 @@ Identical results unless stated (A/B tested).
 
 # 0.21.0 (unreleased)
 
+### Behaviour changes
+
+- Warnings sent to a feedback object (`Logger.feedback_warning`, and the load-time
+  warnings of `report`) now go to `feedback.pushWarning` when the object has it, instead
+  of `pushInfo` ([#512](https://github.com/OnroerendErfgoed/brdr/issues/512)). Info
+  messages stay on `pushInfo`. A feedback object without `pushWarning` keeps getting
+  everything on `pushInfo`. The level is preserved for messages queued from worker
+  threads. brdrQ can now rely on `pushWarning` to show warnings as warnings in the QGIS
+  Processing log.
+
 ### Performance
 
 - Topology processor: scaling of the repair of crossing arcs and overlapping

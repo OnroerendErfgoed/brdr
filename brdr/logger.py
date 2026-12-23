@@ -87,6 +87,13 @@ class Logger:
     threads. Messages from brdr worker threads (see `mark_worker_thread`) are
     therefore queued, and pushed to the feedback object by `flush` or by the
     next message from a non-worker thread, in their original order.
+
+    Warnings (`feedback_warning`) go to ``feedback.pushWarning`` when the
+    feedback object has that method (a QgsProcessingFeedback has), so the host
+    can show them as warnings. Info messages go to ``pushInfo``. A feedback
+    object without ``pushWarning`` gets the warnings on ``pushInfo``, as before.
+    The level is kept while messages are queued. Debug messages are not sent to
+    a feedback object. Exceptions raised by the feedback object are not caught.
     """
 
     def __init__(self, feedback=None):
@@ -109,23 +116,27 @@ class Logger:
 
     def feedback_info(self, text):
         if self.feedback is not None:
-            self._push(text)
+            self._push(text, warning=False)
             return
         LOGGER.info(text)
 
     def feedback_warning(self, text):
         if self.feedback is not None:
-            self._push(text)
+            self._push(text, warning=True)
             return
         LOGGER.warning(text)
 
-    def _push(self, text):
+    def _send(self, text, warning):
+        method = getattr(self.feedback, "pushWarning", None) if warning else None
+        (method or self.feedback.pushInfo)(text)
+
+    def _push(self, text, warning):
         if in_worker_thread():
             with self._pending_lock:
-                self._pending.append(text)
+                self._pending.append((text, warning))
             return
         self.flush()
-        self.feedback.pushInfo(text)
+        self._send(text, warning)
 
     def flush(self):
         """
@@ -136,8 +147,8 @@ class Logger:
             return
         with self._pending_lock:
             pending, self._pending = self._pending, []
-        for text in pending:
-            self.feedback.pushInfo(text)
+        for text, warning in pending:
+            self._send(text, warning)
 
 
 # The `Logger` of the Aligner that is loading data, if any (see
