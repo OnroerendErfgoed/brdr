@@ -19,7 +19,6 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
 from dataclasses import dataclass
 from dataclasses import field
-from typing import Any
 from typing import Iterable
 from typing import Optional
 
@@ -34,6 +33,7 @@ from brdr.geometry.validity import ensure_valid_output
 from brdr.logger import Logger
 from brdr.logger import mark_worker_thread
 from brdr.processor import BaseProcessor
+from brdr.strategy_context import AlignerContext
 from brdr.typings import InputId
 from brdr.typings import ProcessResult
 
@@ -118,10 +118,11 @@ class SeriesRunner:
     logger : Logger
         Receives the feedback of the run. Worker threads only queue messages;
         they are flushed from the calling thread.
-    describe_context : object
+    describe_context : AlignerContext
         Passed unchanged as ``aligner=`` to `BaseDescriptor.describe` (a
         documented extension point whose implementations read the Aligner's
-        data and configuration). The runner does not use it otherwise.
+        data and configuration, see `brdr.strategy_context`). The runner does
+        not use it otherwise.
     perf_collector : _PerfCollector, optional
         Collects timings when given.
     """
@@ -137,7 +138,7 @@ class SeriesRunner:
         mitre_limit: float,
         reuse_equal_results: bool,
         logger: Logger,
-        describe_context: Any,
+        describe_context: AlignerContext,
         perf_collector: Optional[_PerfCollector] = None,
     ):
         self.processor = processor

@@ -1429,6 +1429,25 @@ Identical results unless stated (A/B tested).
   API, and not an extension point. `brdr.aligner._PerfCollector` and
   `Aligner._flush_feedback` stay.
 
+- `aligner=` in `BasePredictor.predict`, `BaseEvaluator.evaluate` and `BaseDescriptor`
+  is a supported public extension API
+  ([#504](https://github.com/OnroerendErfgoed/brdr/issues/504), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)): it is kept, documented as
+  such (Getting started), and described by protocols in the new `brdr.strategy_context`
+  (`AlignerContext`: what a custom strategy may rely on; the narrower
+  `PredictionContext`, `EvaluationContext`, `DescriptionContext` and `ReferenceContext`:
+  what the built-in `AlignerPredictor`, `AlignerEvaluator` and `AlignerDescriptor` use).
+  `Aligner.predict`, `evaluate` and `process` still pass the Aligner itself, so existing
+  custom strategies work unchanged (tests with a strategy written against the old contract).
+  The built-in strategies and `AlignerResult.get_results` no longer reference the Aligner
+  class: the function-local `from brdr.aligner import AlignerResult` and the `TYPE_CHECKING`
+  imports of `brdr.aligner` are gone (a layering test checks that `predictor`, `evaluator`,
+  `descriptor`, `result` and `strategy_context` do not import it). The `getattr` fallback
+  for `line_stability_tolerance` in the predictor is gone: it is a member of the contract
+  (`AlignerConfig.line_stability_tolerance`, default 0.5, always set on the `Aligner`).
+  Additive, nothing deprecated; results are identical (A/B of `predict` and `evaluate` on
+  `development`, benchmark checksums identical).
+
 ### Docs and tooling
 
 - The docs are built with [great-docs](https://posit-dev.github.io/great-docs/)

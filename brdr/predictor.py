@@ -2,7 +2,6 @@ from abc import ABC
 from abc import abstractmethod
 from typing import List
 from typing import Optional
-from typing import TYPE_CHECKING
 from typing import Union
 
 import numpy as np
@@ -15,17 +14,18 @@ from brdr.constants import STABILITY
 from brdr.constants import ZERO_STREAK
 from brdr.enums import DiffMetric
 from brdr.logger import Logger
+from brdr.result import AlignerResult
+from brdr.strategy_context import AlignerContext
+from brdr.strategy_context import PredictionContext
 from brdr.typings import InputId
 from brdr.utils.metrics import coverage_ratio
 from brdr.utils.metrics import determine_stability
-from brdr.utils.metrics import DEFAULT_LINE_STABILITY_TOLERANCE
+from brdr.utils.metrics import (  # noqa: F401 (re-exported)
+    DEFAULT_LINE_STABILITY_TOLERANCE,
+)
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresults
 from brdr.utils.metrics import line_change_series
 from brdr.utils.metrics import resolve_diff_metric
-
-if TYPE_CHECKING:
-    from brdr.aligner import Aligner
-    from brdr.aligner import AlignerResult
 
 
 class BasePredictor(ABC):
@@ -34,6 +34,12 @@ class BasePredictor(ABC):
 
     A predictor analyzes process results across a series of relevant distances
     and marks interesting candidate results with prediction metadata.
+
+    `Aligner.predict` calls `predict` with the `Aligner` as ``aligner=``. That
+    keyword is a supported extension API: a custom predictor may use the
+    members of `brdr.strategy_context.AlignerContext` of it (for example
+    ``aligner.process``, ``aligner.thematic_data``, ``aligner.reference_data``
+    and ``aligner.diff_metric``).
     """
 
     def __init__(self, feedback=None):
@@ -43,12 +49,12 @@ class BasePredictor(ABC):
     def predict(
         self,
         *,
-        aligner: "Aligner",
+        aligner: AlignerContext,
         relevant_distances: Optional[Union[List[float], np.ndarray]] = None,
         thematic_ids: Optional[List[InputId]] = None,
         diff_metric: Optional[DiffMetric] = None,
         processing_area: BaseGeometry = None,
-    ) -> "AlignerResult":
+    ) -> AlignerResult:
         """Execute prediction strategy for the given aligner context."""
         pass
 
@@ -56,19 +62,20 @@ class BasePredictor(ABC):
 class AlignerPredictor(BasePredictor):
     """
     Default predictor implementation with the original Aligner prediction logic.
+
+    It only uses the members of `PredictionContext` of ``aligner``, so any
+    object that has them can stand in for the `Aligner`.
     """
 
     def predict(
         self,
         *,
-        aligner: "Aligner",
+        aligner: PredictionContext,
         relevant_distances: Optional[Union[List[float], np.ndarray]] = None,
         thematic_ids: Optional[List[InputId]] = None,
         diff_metric: Optional[DiffMetric] = None,
         processing_area: BaseGeometry = None,
-    ) -> "AlignerResult":
-        from brdr.aligner import AlignerResult
-
+    ) -> AlignerResult:
         if thematic_ids is None:
             thematic_ids = aligner.thematic_data.features.keys()
         if any(
@@ -119,9 +126,7 @@ class AlignerPredictor(BasePredictor):
             if diff_metric == DiffMetric.REFERENCE_USAGE
             else None
         )
-        line_stability_tolerance = getattr(
-            aligner, "line_stability_tolerance", DEFAULT_LINE_STABILITY_TOLERANCE
-        )
+        line_stability_tolerance = aligner.line_stability_tolerance
         for theme_id, process_result in process_results.items():
             geom_thematic = aligner.thematic_data.features.get(theme_id).geometry
             if any(pr is None for pr in process_result.values()):
@@ -270,12 +275,12 @@ class ConservativeAlignerPredictor(AlignerPredictor):
     def predict(
         self,
         *,
-        aligner: "Aligner",
+        aligner: PredictionContext,
         relevant_distances: Optional[Union[List[float], np.ndarray]] = None,
         thematic_ids: Optional[List[InputId]] = None,
         diff_metric: Optional[DiffMetric] = None,
         processing_area: BaseGeometry = None,
-    ) -> "AlignerResult":
+    ) -> AlignerResult:
         result = super().predict(
             aligner=aligner,
             relevant_distances=relevant_distances,

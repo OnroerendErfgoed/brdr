@@ -127,6 +127,31 @@ generation behave internally — most users never do.
 3. `evaluator`: evaluation/classification of predictions
 4. `descriptor`: construction of observations and metadata on `ProcessResult`
 
+### The `aligner=` argument
+
+`BasePredictor.predict`, `BaseEvaluator.evaluate` and the methods of
+`BaseDescriptor` get the `Aligner` as the keyword argument `aligner`. This is a
+**supported extension API**: `Aligner.process`, `predict` and `evaluate` pass
+the Aligner itself, and a custom strategy may use the members listed in
+`brdr.strategy_context.AlignerContext` (see the [API reference](reference/index.qmd)):
+
+| Member | Use |
+|---|---|
+| `thematic_data`, `reference_data` | the loaded feature collections (`.features`, `.union`, ...) |
+| `crs`, `diff_metric`, `line_stability_tolerance` | the working CRS and the configured metric and tolerance |
+| `correction_distance`, `mitre_limit`, `logger` | buffer parameters and feedback |
+| `add_observations`, `log_metadata`, `processor` | the descriptor switches and the processor that produced a result |
+| `descriptor` | the descriptor in use (observations) |
+| `process(...)`, `predict(...)`, `compare_to_reference(...)` | run the series, the prediction, or compare a geometry with the reference |
+
+Other attributes of the Aligner are not part of the contract and can change.
+The built-in strategies only use a part of it (`PredictionContext`,
+`EvaluationContext`, `DescriptionContext`), so they do not depend on the
+`Aligner` class itself. Keep the keyword name `aligner` and call
+`super().predict(aligner=aligner, ...)` or pass `**kwargs` on, as in
+`examples/example_custom_predictor_strategy.py` and
+`examples/example_custom_evaluator_strategy.py`.
+
 ### Descriptor/evaluator contract
 
 If you provide a custom descriptor, keep this internal contract in mind:

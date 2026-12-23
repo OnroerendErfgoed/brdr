@@ -233,6 +233,8 @@ class TestAligner(unittest.TestCase):
                 )()
                 self.reference_data = type("R", (), {"union": geom})()
                 self.diff_metric = None
+                # a member of `brdr.strategy_context.PredictionContext` (#504)
+                self.line_stability_tolerance = 0.5
 
             def process(
                 self, thematic_ids=None, relevant_distances=None, processing_area=None
