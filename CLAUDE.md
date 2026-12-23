@@ -127,7 +127,7 @@ Assert what must stay true, not what today's algorithm happens to output.
 
 - Oldest version first: new entries go at the **bottom** of the file.
 - Unreleased work goes in a section `# <next version> (unreleased)` (currently
-  `# 0.20.0 (unreleased)`); create it at the bottom if it does not exist yet.
+  `# 0.21.0 (unreleased)`); create it at the bottom if it does not exist yet.
 - Use the `###` sub-headings of earlier releases (`### Fixes`,
   `### Behaviour changes`, `### Performance`, `### Structure and API`,
   `### Docs and tooling`) and reference issues as `[#123]`.
