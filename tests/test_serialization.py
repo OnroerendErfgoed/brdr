@@ -1,5 +1,6 @@
 """JSON serialization of attribute values in every GeoJSON export path (#114)."""
 
+import base64
 import enum
 import json
 import logging
@@ -79,7 +80,11 @@ CASES = {
     ),
     "set": ({2, 1}, [1, 2], False),
     "Enum": (_Color.RED, "red", False),
-    "bytes": (b"\x00ab", "b'\\x00ab'", True),
+    # base64 of the raw bytes (#491), not the Python repr "b'...'"
+    "bytes": (b"\x00ab", "AGFi", False),
+    "bytearray": (bytearray(b"\x00ab"), "AGFi", False),
+    "memoryview": (memoryview(b"\x00ab"), "AGFi", False),
+    "np_bytes": (np.bytes_(b"\x00ab"), "AGFi", False),
     "FakeQDate": (_FakeQDate(), "FakeQDate(2024, 10, 8)", True),
     "None": (None, None, False),
     "str": ("abc", "abc", False),
@@ -173,7 +178,7 @@ def test_unknown_type_warns_once_per_attribute_and_type(caplog):
         {
             "type": "Feature",
             "geometry": None,
-            "properties": {"a": _FakeQDate(), "b": _FakeQDate(), "c": b"x"},
+            "properties": {"a": _FakeQDate(), "b": _FakeQDate(), "c": _FakeQDate()},
         }
         for _ in range(5)
     ]
@@ -185,10 +190,22 @@ def test_unknown_type_warns_once_per_attribute_and_type(caplog):
     assert len(warnings) == 3
     assert any("'a'" in m and "_FakeQDate" in m for m in warnings)
     assert any("'b'" in m and "_FakeQDate" in m for m in warnings)
-    assert any("'c'" in m and "bytes" in m for m in warnings)
+    assert any("'c'" in m and "_FakeQDate" in m for m in warnings)
     assert json.loads(text)["features"][4]["properties"]["a"] == (
         "FakeQDate(2024, 10, 8)"
     )
+
+
+def test_bytes_attribute_roundtrips_via_base64(tmp_path):
+    """Regression #491: bytes were written as the repr "b'...'"."""
+    blob = bytes(range(256))
+    aligner = _aligner(blob)
+    result = aligner.process(relevant_distances=[1])
+    path = tmp_path / "out.geojson"
+    result.to_geojson_file(aligner, str(path), add_original_attributes=True)
+    value = _strict_load(path)["features"][0]["properties"]["attr"]
+    assert isinstance(value, str) and not value.startswith("b'")
+    assert base64.b64decode(value, validate=True) == blob
 
 
 def test_nested_values_and_input_not_modified():

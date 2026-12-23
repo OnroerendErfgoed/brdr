@@ -1291,3 +1291,7 @@ Identical results unless stated (A/B tested).
   `write_featurecollection_to_geopackage` encodes dict and list values to JSON
   text per value, so strings in a column that mixes dicts and strings are
   no longer double-encoded.
+- `bytes`, `bytearray` and `memoryview` attribute values (e.g. a QGIS blob
+  field) are now written as a base64 string in every JSON export, instead of
+  the Python repr `"b'...'"`
+  ([#491](https://github.com/OnroerendErfgoed/brdr/issues/491)).
