@@ -11,6 +11,8 @@ the submodules hold one processor family each:
 - `anchor`: `AnchorGeometryProcessor`, `DirectedAnchorGeometryProcessor`
 - `aligner_geometry`: `AlignerGeometryProcessor` (the default)
 - `topology`: `TopologyProcessor`
+- `registry`: `register_processor` and the processor registry (a new processor is
+  one entry there, see ``CLAUDE.md``)
 """
 
 from brdr.processor.aligner_geometry import AlignerGeometryProcessor

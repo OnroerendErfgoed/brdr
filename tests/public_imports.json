@@ -1185,6 +1185,15 @@
   "safe_unary_union",
   "to_multi"
  ],
+ "brdr.processor.registry": [
+  "ProcessorSpec",
+  "get_processor_class",
+  "get_spec",
+  "get_spec_by_cli_name",
+  "register_processor",
+  "registered_specs",
+  "unregister_processor"
+ ],
  "brdr.processor.snap": [
   "AlignerFeatureCollection",
   "BaseProcessor",
@@ -1208,6 +1217,18 @@
   "build_reverse_index_wkb",
   "config_fingerprint",
   "flatten_iter"
+ ],
+ "brdr.processor_registry": [
+  "ProcessorSpec",
+  "builtin_specs",
+  "get_processor_class",
+  "get_spec",
+  "get_spec_by_cli_name",
+  "processor_choice_members",
+  "processor_id_members",
+  "register_processor",
+  "registered_specs",
+  "unregister_processor"
  ],
  "brdr.reference_comparison": [
   "AlignerFeatureCollection",
