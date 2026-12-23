@@ -1,11 +1,6 @@
-import copy
 import math
 import numbers
-import threading
 import time
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import as_completed
 from typing import Any
 from typing import Dict
 from typing import Iterable
@@ -26,15 +21,15 @@ from brdr.enums import FullReferenceStrategy
 from brdr.evaluator import AlignerEvaluator
 from brdr.evaluator import BaseEvaluator
 from brdr.feature_data import AlignerFeatureCollection
-from brdr.geometry.validity import ensure_valid
-from brdr.geometry.normalize import drop_fixed_precision
-from brdr.geometry.validity import ensure_valid_output
+from brdr.geometry.validity import ensure_valid  # noqa: F401 (re-exported)
+from brdr.geometry.normalize import drop_fixed_precision  # noqa: F401 (re-exported)
+from brdr.geometry.validity import ensure_valid_output  # noqa: F401 (re-exported)
 from brdr.geometry.convert import to_crs
 from brdr.loader import Loader
-from brdr.errors import BrdrConfigError
+from brdr.errors import BrdrConfigError  # noqa: F401 (re-exported)
 from brdr.logger import Logger
 from brdr.logger import feedback_scope
-from brdr.logger import mark_worker_thread
+from brdr.logger import mark_worker_thread  # noqa: F401 (re-exported)
 from brdr.predictor import AlignerPredictor
 from brdr.predictor import BasePredictor
 from brdr.processor import AlignerGeometryProcessor
@@ -58,37 +53,11 @@ from brdr.typings import InputId
 from brdr.typings import ProcessResult
 from brdr.result import AlignerResult  # noqa: F401 (re-exported)
 from brdr.result import RESULT_GEOMETRY_NAMES  # noqa: F401 (re-exported)
+from brdr.series_runner import _PerfCollector
+from brdr.series_runner import SeriesRunner
+from brdr.series_runner import flush_feedback
 
 ###################
-
-
-class _PerfCollector:
-    """Thread-safe lightweight performance accumulator."""
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._timings: dict[str, float] = defaultdict(float)
-        self._counts: dict[str, int] = defaultdict(int)
-
-    def add(self, key: str, seconds: float) -> None:
-        with self._lock:
-            self._timings[key] += float(seconds)
-            self._counts[key] += 1
-
-    def snapshot(self) -> dict[str, dict[str, float | int]]:
-        with self._lock:
-            keys = sorted(set(self._timings.keys()) | set(self._counts.keys()))
-            return {
-                key: {
-                    "seconds_total": round(self._timings.get(key, 0.0), 6),
-                    "count": int(self._counts.get(key, 0)),
-                    "seconds_avg": round(
-                        self._timings.get(key, 0.0) / max(1, self._counts.get(key, 0)),
-                        6,
-                    ),
-                }
-                for key in keys
-            }
 
 
 def _validate_relevant_distances(relevant_distances) -> list:
@@ -336,10 +305,7 @@ class Aligner:
     def _flush_feedback(self) -> None:
         """Pushes the queued feedback messages of worker threads (of the
         Aligner and its processor) to the feedback object, from this thread."""
-        self.logger.flush()
-        processor_logger = getattr(self.processor, "logger", None)
-        if processor_logger is not None and processor_logger is not self.logger:
-            processor_logger.flush()
+        flush_feedback(self.logger, self.processor)
 
     def _check_loader_crs(self, loader: Loader) -> None:
         """
@@ -445,231 +411,23 @@ class Aligner:
         perf_collector = _PerfCollector() if self.config.profile_performance else None
         t_process_start = time.perf_counter()
 
-        self.logger.feedback_debug("Process series" + str(relevant_distances))
-
-        processing_area_valid = None
-        if processing_area is not None:
-            # shared by the worker threads: see `drop_fixed_precision`
-            processing_area_valid = ensure_valid(
-                drop_fixed_precision(processing_area, context="processing")
-            )
-            if processing_area_valid is None or processing_area_valid.is_empty:
-                processing_area_valid = None
-
-        process_results: dict[InputId, dict[float, ProcessResult | None]] = {}
-
-        def process_geom_for_rd(
-            thematic_id,
-            geometry,
-            relevant_distance,
-            aligner=self,
-            reference_context=None,
-            base_result=None,
-        ):
-            """Process one distance and describe the result. With
-            `base_result` (the raw result of the first distance of its group)
-            the result is derived from it instead. Returns (described result,
-            raw result); the raw result is a copy kept before the descriptor
-            changes it."""
-            t0 = time.perf_counter()
-            processor_kwargs = dict(
-                correction_distance=aligner.correction_distance,
-                reference_data=aligner.reference_data,
-                mitre_limit=aligner.mitre_limit,
-                input_geometry=geometry,
-                thematic_id=thematic_id,
-                relevant_distance=relevant_distance,
-                thematic_data=aligner.thematic_data,
-                reference_context=reference_context,
-                perf_collector=perf_collector,
-            )
-            if base_result is not None:
-                result = aligner.processor.derive_process_result(
-                    base_result, **processor_kwargs
-                )
-            else:
-                result = aligner.processor.process(
-                    processing_area=processing_area_valid, **processor_kwargs
-                )
-            # Final guard with a real (uncached) validity check: whatever path a
-            # processor took, every output geometry is valid.
-            if result is not None:
-                for key, value in result.items():
-                    if isinstance(value, BaseGeometry):
-                        result[key] = ensure_valid_output(value)
-            raw = None
-            if result is not None:
-                raw = dict(result)
-                if "properties" in raw:
-                    raw["properties"] = copy.deepcopy(raw["properties"])
-            if perf_collector is not None:
-                perf_collector.add(
-                    "aligner.process.single_rd_total", time.perf_counter() - t0
-                )
-            described = aligner.descriptor.describe(
-                aligner=aligner,
-                thematic_id=thematic_id,
-                geometry=geometry,
-                relevant_distance=relevant_distance,
-                process_result=result,
-            )
-            return described, raw
-
-        def preselect(thematic_id):
-            """Reference preselection for one thematic feature, reused for all
-            relevant distances, and the groups of distances with the same
-            result (or None). Runs in the worker threads when available."""
-            # With a processing area the processor works on the area plus a
-            # context band (including whole nearby reference polygons), which
-            # a preselection based on the geometry could miss: let the
-            # processor query the references itself.
-            if len(relevant_distances) <= 1 or processing_area_valid is not None:
-                return None, None
-            t_pre = time.perf_counter()
-            geometry = self.thematic_data.features.get(thematic_id).geometry
-            context = self.processor.build_reference_context(
-                self.reference_data,
-                geometry,
-                max(relevant_distances),
-                self.correction_distance,
-                self.mitre_limit,
-            )
-            if perf_collector is not None:
-                perf_collector.add(
-                    "aligner.process.reference_preselection",
-                    time.perf_counter() - t_pre,
-                )
-            groups = None
-            if self.config.reuse_equal_results:
-                t_plan = time.perf_counter()
-                groups = self.processor.plan_distance_groups(
-                    input_geometry=geometry,
-                    reference_data=self.reference_data,
-                    relevant_distances=relevant_distances,
-                    mitre_limit=self.mitre_limit,
-                    correction_distance=self.correction_distance,
-                )
-                if perf_collector is not None:
-                    perf_collector.add(
-                        "aligner.process.distance_planning",
-                        time.perf_counter() - t_plan,
-                    )
-            return context, groups
-
-        def process_failed(thematic_id, rd, error: ValueError):
-            # Same handling in serial and threaded runs: warn and keep None.
-            self.logger.feedback_warning(
-                f"error for thematic id {str(thematic_id)} processed with "
-                f"relevant distance (m) {rd}: {error}"
-            )
-            process_results[thematic_id][rd] = None
-
-        # raw results of the first distance of the groups with more than one
-        # distance (the base of the others), by (id, rd)
-        raw_results = {}
-        keep_raw = set()
-
-        def run_tasks(tasks, executor: ThreadPoolExecutor = None):
-            """Run (thematic_id, rd, reference_context, base_rd) tasks; base_rd
-            is the first distance of the group to derive the result from."""
-
-            def call(thematic_id, rd, reference_context, base_rd):
-                geom = self.thematic_data.features.get(thematic_id).geometry
-                base = None
-                if base_rd is not None:
-                    base = raw_results.get((thematic_id, base_rd))
-                    if base is None:
-                        # The first distance failed: so does this one.
-                        return None, None
-                return process_geom_for_rd(
-                    thematic_id, geom, rd, self, reference_context, base
-                )
-
-            def store(task, value):
-                thematic_id, rd, _, base_rd = task
-                described, raw = value
-                process_results[thematic_id][rd] = described
-                if raw is not None and (thematic_id, rd) in keep_raw:
-                    raw_results[(thematic_id, rd)] = raw
-
-            if executor is None:
-                for task in tasks:
-                    try:
-                        store(task, call(*task))
-                    except BrdrConfigError:
-                        raise
-                    except ValueError as e:
-                        process_failed(task[0], task[1], e)
-                return
-            futures = {executor.submit(call, *task): task for task in tasks}
-            for future in as_completed(futures):
-                self._flush_feedback()
-                task = futures[future]
-                thematic_id, rd = task[0], task[1]
-                try:
-                    store(task, future.result())
-                except BrdrConfigError:
-                    # Affects every feature: stop instead of one warning
-                    # per feature and distance.
-                    executor.shutdown(wait=True, cancel_futures=True)
-                    self._flush_feedback()
-                    raise
-                except ValueError as e:
-                    process_failed(thematic_id, rd, e)
-                except BaseException:
-                    # Unexpected error (or KeyboardInterrupt): do not start
-                    # the remaining calculations before raising it.
-                    executor.shutdown(wait=True, cancel_futures=True)
-                    self._flush_feedback()
-                    raise
-
-        def run_process(executor: ThreadPoolExecutor = None):
-            ids = list(thematic_ids)
-            preselections = {}
-            if len(relevant_distances) > 1:
-                # Build the lazy spatial index once, before threads use it.
-                _ = self.reference_data.tree, self.reference_data.items
-                if executor:
-                    preselections = dict(zip(ids, executor.map(preselect, ids)))
-                else:
-                    preselections = {i: preselect(i) for i in ids}
-            first_tasks, derived_tasks = [], []
-            for thematic_id in ids:
-                self.logger.feedback_debug(
-                    f"thematic id {str(thematic_id)} processed with "
-                    f"relevant distances (m) [{str(relevant_distances)}]"
-                )
-                process_results[thematic_id] = {rd: None for rd in relevant_distances}
-                reference_context, groups = preselections.get(thematic_id, (None, None))
-                if groups is None:
-                    groups = [[rd] for rd in relevant_distances]
-                for group in groups:
-                    first_tasks.append((thematic_id, group[0], reference_context, None))
-                    if len(group) > 1:
-                        keep_raw.add((thematic_id, group[0]))
-                    for rd in group[1:]:
-                        derived_tasks.append(
-                            (thematic_id, rd, reference_context, group[0])
-                        )
-            if executor:
-                self.logger.feedback_debug("processing started RD calculations")
-            run_tasks(first_tasks, executor)
-            run_tasks(derived_tasks, executor)
-            raw_results.clear()
-
-        if max_workers == -1:
-            run_process()
-        else:
-            # Worker threads never call the feedback object (not thread-safe
-            # in QGIS); their messages are flushed here, in this thread.
-            with ThreadPoolExecutor(
-                max_workers, initializer=mark_worker_thread
-            ) as executor:
-                run_process(executor)
-
-        self._flush_feedback()
-        self.logger.feedback_info(
-            "End of processing series: " + str(relevant_distances)
+        runner = SeriesRunner(
+            processor=self.processor,
+            descriptor=self.descriptor,
+            thematic_data=self.thematic_data,
+            reference_data=self.reference_data,
+            correction_distance=self.correction_distance,
+            mitre_limit=self.mitre_limit,
+            reuse_equal_results=self.config.reuse_equal_results,
+            logger=self.logger,
+            describe_context=self,
+            perf_collector=perf_collector,
+        )
+        process_results = runner.run(
+            relevant_distances,
+            thematic_ids,
+            max_workers=max_workers,
+            processing_area=processing_area,
         )
 
         aligner_result = AlignerResult(process_results)

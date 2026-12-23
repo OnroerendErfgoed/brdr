@@ -1355,6 +1355,19 @@ Identical results unless stated (A/B tested).
   `BaseEvaluator.get_observation_properties` stay as working delegates (same signature, for
   brdrQ); their docstrings now say they are not an extension point.
 
+- The body of `Aligner.process` (about 250 lines with 5 closures over shared mutable state)
+  is now `brdr.series_runner.SeriesRunner`, with the state of a run in an explicit
+  `SeriesRunState` ([#503](https://github.com/OnroerendErfgoed/brdr/issues/503), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)). The runner depends on the
+  processor, descriptor, data and configuration values, not on the Aligner (a layering test
+  checks it). `Aligner.process` keeps the validation, its signature and docstring, and
+  delegates; results, remarks, observations, metadata, feedback messages, errors
+  (`BrdrConfigError` stops a threaded run first), threading and the reuse of equal results
+  are unchanged (A/B on `development`, benchmark checksums identical). The descriptor still
+  gets the Aligner as `aligner=`. `SeriesRunner` is internal: not part of the documented
+  API, and not an extension point. `brdr.aligner._PerfCollector` and
+  `Aligner._flush_feedback` stay.
+
 ### Docs and tooling
 
 - The docs are built with [great-docs](https://posit-dev.github.io/great-docs/)
