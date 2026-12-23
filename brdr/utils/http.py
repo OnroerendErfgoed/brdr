@@ -17,13 +17,13 @@ from urllib3.util.retry import Retry
 
 from brdr.logger import get_logger
 from brdr.constants import DOWNLOAD_LIMIT
-from brdr.geometry_utils import from_crs
-from brdr.geometry_utils import geodataframe_to_geojson
-from brdr.geometry_utils import get_bbox
-from brdr.geometry_utils import get_partitions
-from brdr.geometry_utils import gml_response_to_geojson
-from brdr.geometry_utils import require_crs
-from brdr.geometry_utils import to_crs
+from brdr.geometry.convert import from_crs
+from brdr.geometry.convert import geodataframe_to_geojson
+from brdr.geometry.shapes import get_bbox
+from brdr.geometry.shapes import get_partitions
+from brdr.geometry.convert import gml_response_to_geojson
+from brdr.geometry.convert import require_crs
+from brdr.geometry.convert import to_crs
 from brdr.logger import LOGGER
 from brdr.utils.features import make_feature_collection
 

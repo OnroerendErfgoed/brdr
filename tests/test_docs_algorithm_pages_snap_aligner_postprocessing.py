@@ -20,7 +20,12 @@ import pytest
 from shapely import GeometryCollection
 from shapely.geometry import LineString, Point, Polygon, box
 
-import brdr.geometry_utils as geometry_utils
+import brdr.geometry.convert
+import brdr.geometry.normalize
+import brdr.geometry.operations
+import brdr.geometry.shapes
+import brdr.geometry.snap
+import brdr.geometry.validity
 import brdr.processor as processors
 from brdr.aligner import Aligner
 from brdr.configs import AlignerConfig, ProcessorConfig
@@ -100,8 +105,24 @@ def test_the_postprocessing_page_describes_every_remark():
         assert f"`{remark.name}`" in POST, remark.name
 
 
+def _geometry_function(name):
+    """The function `name` from whichever `brdr.geometry` module defines it."""
+    modules = (
+        brdr.geometry.convert,
+        brdr.geometry.normalize,
+        brdr.geometry.operations,
+        brdr.geometry.shapes,
+        brdr.geometry.snap,
+        brdr.geometry.validity,
+    )
+    for module in modules:
+        if name in vars(module):
+            return vars(module)[name]
+    raise AssertionError(f"{name} is not defined in brdr.geometry")
+
+
 def test_functions_are_where_the_code_tables_say():
-    # snap.qmd: "brdr/geometry_utils.py" and "brdr/processor/base.py" rows
+    # snap.qmd: "brdr/geometry/" modules and "brdr/processor/base.py" rows
     for name in (
         "snap_geometry_to_reference",
         "_snap_point_to_reference",
@@ -125,7 +146,7 @@ def test_functions_are_where_the_code_tables_say():
         "ensure_valid",
         "ensure_valid_output",
     ):
-        assert callable(getattr(geometry_utils, name)), name
+        assert callable(_geometry_function(name)), name
         assert f"`{name}`" in SNAP + POST, name
     for name in (
         "check_area_limit",

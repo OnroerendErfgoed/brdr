@@ -28,11 +28,11 @@ from brdr.constants import METADATA_FIELD_NAME
 from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.constants import PERIMETER_ATTRIBUTE
 from brdr.constants import SHAPE_INDEX_ATTRIBUTE
-from brdr.geometry_utils import from_crs
-from brdr.geometry_utils import get_shape_index
-from brdr.geometry_utils import _has_z_or_m
-from brdr.geometry_utils import _warns_zm_dropped
-from brdr.geometry_utils import normalize_geometry
+from brdr.geometry.convert import from_crs
+from brdr.geometry.shapes import get_shape_index
+from brdr.geometry.normalize import _has_z_or_m
+from brdr.geometry.normalize import _warns_zm_dropped
+from brdr.geometry.normalize import normalize_geometry
 from brdr.logger import LOGGER
 from brdr.logger import report
 from brdr.typings import ProcessResult

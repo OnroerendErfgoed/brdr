@@ -15,14 +15,8 @@ from brdr.be.grb.loader import GRBActualLoader
 from brdr.configs import AlignerConfig
 from brdr.constants import RELEVANT_DISTANCE_DECIMALS
 from brdr.enums import AlignerResultType
-from brdr.geometry_utils import (
-    buffer_neg,
-    geom_to_wkt,
-    safe_unary_union,
-    buffer_pos,
-    to_crs,
-    from_crs,
-)
+from brdr.geometry.operations import buffer_neg, safe_unary_union, buffer_pos
+from brdr.geometry.convert import geom_to_wkt, to_crs, from_crs
 from brdr.loader import DictLoader
 from brdr.logger import get_logger
 from brdr.utils.features import geojson_geometry_to_shapely

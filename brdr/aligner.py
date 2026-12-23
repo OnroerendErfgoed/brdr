@@ -26,10 +26,10 @@ from brdr.enums import FullReferenceStrategy
 from brdr.evaluator import AlignerEvaluator
 from brdr.evaluator import BaseEvaluator
 from brdr.feature_data import AlignerFeatureCollection
-from brdr.geometry_utils import ensure_valid
-from brdr.geometry_utils import drop_fixed_precision
-from brdr.geometry_utils import ensure_valid_output
-from brdr.geometry_utils import to_crs
+from brdr.geometry.validity import ensure_valid
+from brdr.geometry.normalize import drop_fixed_precision
+from brdr.geometry.validity import ensure_valid_output
+from brdr.geometry.convert import to_crs
 from brdr.loader import Loader
 from brdr.errors import BrdrConfigError
 from brdr.logger import Logger
@@ -42,11 +42,11 @@ from brdr.processor import BaseProcessor
 from brdr.constants import DATE_FORMAT  # noqa: F401 (re-exported)
 from brdr.constants import LAST_VERSION_DATE  # noqa: F401 (re-exported)
 from brdr.constants import VERSION_DATE  # noqa: F401 (re-exported)
-from brdr.geometry_utils import buffer_neg  # noqa: F401 (re-exported)
-from brdr.geometry_utils import buffer_pos  # noqa: F401 (re-exported)
-from brdr.geometry_utils import safe_difference  # noqa: F401 (re-exported)
-from brdr.geometry_utils import safe_intersection  # noqa: F401 (re-exported)
-from brdr.geometry_utils import safe_unary_union  # noqa: F401 (re-exported)
+from brdr.geometry.operations import buffer_neg  # noqa: F401 (re-exported)
+from brdr.geometry.operations import buffer_pos  # noqa: F401 (re-exported)
+from brdr.geometry.operations import safe_difference  # noqa: F401 (re-exported)
+from brdr.geometry.operations import safe_intersection  # noqa: F401 (re-exported)
+from brdr.geometry.operations import safe_unary_union  # noqa: F401 (re-exported)
 from brdr.utils.metrics import (  # noqa: F401 (re-exported)
     get_geometry_difference_metrics_from_processresults,
 )

@@ -12,9 +12,9 @@ from shapely import polygonize
 from shapely.geometry.base import BaseGeometry
 
 from brdr.logger import get_logger
-from brdr.geometry_utils import buffer_neg
-from brdr.geometry_utils import ensure_valid_output
-from brdr.geometry_utils import safe_unary_union
+from brdr.geometry.operations import buffer_neg
+from brdr.geometry.validity import ensure_valid_output
+from brdr.geometry.operations import safe_unary_union
 from brdr.typings import ProcessResult
 
 log = get_logger(__name__)

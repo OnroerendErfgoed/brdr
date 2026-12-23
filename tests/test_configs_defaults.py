@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from brdr import geometry_utils
+from brdr.geometry import convert, normalize, operations, shapes, snap, validity
 from brdr.graph import build as graph_build
 from brdr.graph import connect as graph_connect
 from brdr.graph import edges as graph_edges
@@ -139,7 +139,13 @@ GRAPH_MODULES = [
 ]
 
 
-@pytest.mark.parametrize("modules", [GRAPH_MODULES, [geometry_utils]])
+@pytest.mark.parametrize(
+    "modules",
+    [
+        GRAPH_MODULES,
+        [convert, normalize, operations, shapes, snap, validity],
+    ],
+)
 def test_no_other_helper_has_a_literal_angle_threshold_default(modules):
     # Every function in the module(s) with an `angle_threshold_degrees` default
     # uses the shared constant (found by inspection, so a renamed or new helper

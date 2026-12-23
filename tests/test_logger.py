@@ -49,12 +49,12 @@ def test_module_messages_go_through_the_brdr_logger_only():
     configuring "BRDR" covers all messages, and brdr does not configure the
     root logger (logging.warning() would call logging.basicConfig())."""
     code = (
-        "import logging, brdr.geometry_utils as g, brdr.logger as l;"
+        "import logging, brdr.geometry.operations as g, brdr.logger as l;"
         "seen = [];"
         "h = logging.Handler(); h.emit = lambda r: seen.append(r.name);"
         "l.LOGGER.addHandler(h); l.LOGGER.propagate = False;"
         "g.log.warning('module-message');"
-        "assert seen == ['BRDR.geometry_utils'], seen;"
+        "assert seen == ['BRDR.geometry.operations'], seen;"
         "assert not logging.getLogger().handlers, logging.getLogger().handlers"
     )
     subprocess.run([sys.executable, "-c", code], check=True)

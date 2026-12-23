@@ -23,12 +23,9 @@ from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES
 from brdr.graph_backend import (
     Graph,
 )
-from brdr.geometry_utils import (
-    _angle_between_vectors_degrees,
-    _point_distance,
-    safe_unary_union,
-    to_multi,
-)
+from brdr.geometry.snap import _angle_between_vectors_degrees, _point_distance
+from brdr.geometry.operations import safe_unary_union
+from brdr.geometry.convert import to_multi
 from brdr.graph.edges import (
     _add_edge_auto,
     _degree_graph,

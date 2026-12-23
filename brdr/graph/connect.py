@@ -23,9 +23,7 @@ from brdr.graph_backend import (
     shortest_path_length,
     weakly_connected_components,
 )
-from brdr.geometry_utils import (
-    to_multi,
-)
+from brdr.geometry.convert import to_multi
 from brdr.graph.edges import (
     _add_edge_auto,
     _add_reference_edge,

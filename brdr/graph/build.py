@@ -4,9 +4,7 @@ from brdr.graph_backend import (
     DEFAULT_BACKEND,
     new_graph,
 )
-from brdr.geometry_utils import (
-    multilinestring_multipoint_from_reference_intersection,
-)
+from brdr.geometry.shapes import multilinestring_multipoint_from_reference_intersection
 from brdr.graph.connect import (
     _multilinestring_to_edges,
     connect_network_components,

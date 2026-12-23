@@ -9,11 +9,11 @@ from brdr.logger import get_logger
 from brdr.constants import STABILITY
 from brdr.constants import ZERO_STREAK
 from brdr.enums import DiffMetric
-from brdr.geometry_utils import LocalClipper
-from brdr.geometry_utils import buffer_pos
-from brdr.geometry_utils import safe_difference
-from brdr.geometry_utils import safe_intersection
-from brdr.geometry_utils import total_vertex_distance
+from brdr.geometry.normalize import LocalClipper
+from brdr.geometry.operations import buffer_pos
+from brdr.geometry.operations import safe_difference
+from brdr.geometry.operations import safe_intersection
+from brdr.geometry.shapes import total_vertex_distance
 from brdr.typings import ProcessResult
 
 log = get_logger(__name__)

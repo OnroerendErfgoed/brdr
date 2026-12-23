@@ -9,7 +9,7 @@ from shapely.geometry import Point, LineString
 from shapely.geometry.multilinestring import MultiLineString
 
 from brdr.logger import get_logger
-from brdr.geometry_utils import require_crs
+from brdr.geometry.convert import require_crs
 from brdr.typings import ProcessResult
 
 log = get_logger(__name__)

@@ -67,10 +67,10 @@ from brdr.graph.paths import (  # noqa: F401
 # Names that used to be importable from this module through its own imports.
 from brdr.constants import DEFAULT_ANGLE_THRESHOLD_DEGREES  # noqa: F401
 from brdr.enums import SnapStrategy  # noqa: F401
-from brdr.geometry_utils import (  # noqa: F401
+from brdr.geometry.convert import to_multi  # noqa: F401
+from brdr.geometry.operations import safe_unary_union  # noqa: F401
+from brdr.geometry.shapes import (  # noqa: F401
     multilinestring_multipoint_from_reference_intersection,
-    safe_unary_union,
-    to_multi,
     total_vertex_distance,
 )
 from brdr.graph_backend import (  # noqa: F401

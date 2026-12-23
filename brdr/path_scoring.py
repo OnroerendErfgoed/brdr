@@ -13,7 +13,7 @@ The scorer is chosen by name with ``ProcessorConfig.network_path_scoring``
 
 ``"distance"`` (default)
     Mean distance of the vertices of both lines to the other line
-    (`brdr.geometry_utils.total_vertex_distance`): exactly the criterion of
+    (`brdr.geometry.shapes.total_vertex_distance`): exactly the criterion of
     brdr 0.19.
 ``"hausdorff"``
     Hausdorff distance: the largest deviation between the two lines.
@@ -61,8 +61,8 @@ _FRECHET_DENSIFY = 0.05
 
 def distance_score(candidate: LineString, original: LineString) -> float:
     """Mean vertex distance between the lines (the criterion of brdr 0.19)."""
-    # Imported here: geometry_utils is a large module that imports a lot.
-    from brdr.geometry_utils import total_vertex_distance
+    # Imported here: the geometry package is large and imports a lot.
+    from brdr.geometry.shapes import total_vertex_distance
 
     return total_vertex_distance(candidate, original)
 

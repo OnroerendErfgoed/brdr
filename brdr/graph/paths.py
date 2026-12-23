@@ -36,10 +36,8 @@ from brdr.graph_backend import (
     single_source_dijkstra_path_length,
     single_source_shortest_paths,
 )
-from brdr.geometry_utils import (
-    _point_distance,
-    safe_unary_union,
-)
+from brdr.geometry.snap import _point_distance
+from brdr.geometry.operations import safe_unary_union
 from brdr.graph.connect import _multilinestring_to_edges, connect_network_components
 from brdr.graph.edges import _is_directed_graph, _node_points
 from brdr.graph.snapping import (

@@ -5,7 +5,7 @@ from brdr.constants import (
     VERSION_DATE,
     DOWNLOAD_LIMIT,
 )
-from brdr.geometry_utils import to_crs, from_crs
+from brdr.geometry.convert import to_crs, from_crs
 from brdr.loader import ExtentReferenceLoader
 from brdr.nl.constants import (
     BRK_VERSION_DATE,
