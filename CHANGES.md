@@ -1345,3 +1345,18 @@ Identical results unless stated (A/B tested).
   name it offered before, so all existing imports keep working; brdr itself now
   imports from `brdr.graph`. Code that monkeypatches a name on `brdr.graph_utils`
   (for example `shortest_simple_paths`) must patch `brdr.graph.paths` instead.
+
+### Docs and tooling
+
+- The docs are built with [great-docs](https://posit-dev.github.io/great-docs/)
+  instead of quartodoc ([#334](https://github.com/OnroerendErfgoed/brdr/issues/334)).
+  Configuration moved from `docs/_quarto.yml` to `docs/great-docs.yml` (API reference
+  sections, navbar, theme) and the version is pinned in `docs/requirements.txt`; the
+  quartodoc interlinks extension and the `quartodoc build` step are gone. All pages keep
+  their URL, as do the reference pages (`reference/<Name>.html`). Changes: the navbar has
+  dropdown menus (Guides, How-to, Tools) instead of 15 flat entries, the algorithm pages
+  have a grouped sidebar, and every page has an `.md` copy and a "Copy page" button, plus a
+  site search. `publish.yml` builds with great-docs and deploys on a published
+  release as before; started by hand with `build_only` it only builds the site and
+  uploads it as a workflow artifact (dry run). Build locally: see `docs/README.md`.
+  Fixed on the way: a broken `#edge-cases` anchor in the Anchor page.

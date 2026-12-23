@@ -205,9 +205,30 @@ def test_links_and_figures_exist(page):
     ), "a page needs a flow diagram"
 
 
+def _algorithms_section():
+    """The `algorithms` entry of `sections:` in docs/great-docs.yml (#334)."""
+    import yaml
+
+    config = yaml.safe_load((ROOT / "docs" / "great-docs.yml").read_text("utf-8"))
+    sections = [s for s in config["sections"] if s.get("dir") == "algorithms"]
+    assert len(sections) == 1, "great-docs.yml needs one `algorithms` section"
+    return sections[0]
+
+
 def test_pages_are_in_the_algorithms_sidebar():
-    """The folder is wired to the `algorithms` sidebar, which is in the config."""
-    assert "sidebar: algorithms" in (PAGES_DIR / "_metadata.yml").read_text()
-    config = (ROOT / "docs" / "_quarto.yml").read_text(encoding="utf-8")
-    assert "id: algorithms" in config
-    assert 'auto: "algorithms/*.qmd"' in config
+    """The folder is a great-docs section with a sidebar of its own, reached
+    from the Processor Guide and not from the navbar. The sidebar groups name
+    existing pages and keep the reading order of the `order:` front matter."""
+    section = _algorithms_section()
+    assert section.get("sidebar", True) is True
+    assert section.get("navbar") is False
+    listed = [name for group in section["sidebar_groups"] for name in group["contents"]]
+    pages = {p.name for p in PAGES if p.name != "index.qmd"}
+    assert len(listed) == len(set(listed)), "a page is listed twice"
+    assert set(listed) == pages, "every page is in exactly one sidebar group"
+
+    def order(name):
+        text = (PAGES_DIR / name).read_text(encoding="utf-8")
+        return int(re.search(r"^order:\s*(\d+)\s*$", text, re.M).group(1))
+
+    assert listed == sorted(listed, key=order)

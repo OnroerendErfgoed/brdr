@@ -25,7 +25,7 @@ library: keep public API changes backwards compatible or deprecate them.
 - `brdr/ops.py`, `brdr/cli/`, `brdr/mcp_server/`: shared operations behind the CLI and MCP server
 - `.claude/skills/`: the skills (source of truth); `plugins/brdr/` is the installable
   Claude Code plugin, its `skills/` a copy made by `python tools/sync_claude_skills.py`
-- `tests/`: pytest suite; `docs/`: Quarto + quartodoc site; `examples/`: runnable examples
+- `tests/`: pytest suite; `docs/`: [great-docs](https://posit-dev.github.io/great-docs/) site (Quarto pages + API reference, config in `docs/great-docs.yml`); `examples/`: runnable examples
 
 ## Branches and pull requests
 
@@ -58,8 +58,12 @@ docs.
 - Pre-releases (marked "pre-release" on GitHub) do not publish the docs. After
   promoting a pre-release to a full release, run the workflow by hand.
 - To rebuild the docs by hand (failed run, promoted pre-release, older tag):
-  Actions -> "Publish Quarto site to GitHub Pages" -> Run workflow, with an
+  Actions -> "Publish docs (great-docs) to GitHub Pages" -> Run workflow, with an
   optional tag (empty = latest release).
+- Dry run (build only, no deploy): run the same workflow with `build_only`
+  checked. Without a tag it builds the branch you started the run on (use it to
+  check a docs change); the site is uploaded as the workflow artifact
+  `brdr-docs-site`. The build runs the examples and takes about 20 minutes.
 - Known gap: the docs follow the GitHub release, not PyPI. Upload to PyPI
   before creating the GitHub release, otherwise the docs describe a version
   that `pip install brdr` does not deliver yet.
@@ -72,6 +76,7 @@ python -m pytest -q                # full suite
 python -m pytest -m "not native and not network and not slow"   # CI fast lane
 black --check .                    # formatting (black, NOT ruff format)
 ruff check .                       # lint (rules in pyproject.toml)
+great-docs build --no-execute      # docs site -> docs/_site (needs Quarto >= 1.9.18, docs/requirements.txt; see docs/README.md)
 ```
 
 CI (`.github/workflows/python-package.yml`) runs black, ruff and the fast lane
@@ -175,5 +180,5 @@ imports (`from brdr...`) and check each is still importable on the branch.
 - Deprecations name their removal version and are registered in
   `brdr.utils.common.DEPRECATIONS`.
 - Public functions get numpy-style docstrings; add new public API to the
-  quartodoc section in `docs/_quarto.yml`.
+  `reference:` sections in `docs/great-docs.yml`.
 - Code, comments, docs, commit messages and issues are in English.

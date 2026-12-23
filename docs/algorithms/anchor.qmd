@@ -91,7 +91,7 @@ choice.
 8. **Remarks.** When at least one anchor of a line is unmatched (step 6), the
    result gets the remark `ANCHOR_UNMATCHED_ORIGINAL_KEPT`: the original
    points of those anchors stay in the result. Routing is not changed by the
-   remark; it only reports the situation (see [Edge cases](#edge-cases)).
+   remark; it only reports the situation (see [Edge cases and remarks](#edge-cases-and-remarks)).
 9. **Join and clean:** the route coordinates form one `LineString`;
    `safe_unary_union` for multiple parts and `_postprocess_preresult`.
 
