@@ -1284,3 +1284,10 @@ Identical results unless stated (A/B tested).
   change).
 
 # 0.21.0 (unreleased)
+
+### Fixes
+
+- `bytes`, `bytearray` and `memoryview` attribute values (e.g. a QGIS blob
+  field) are now written as a base64 string in every JSON export, instead of
+  the Python repr `"b'...'"`
+  ([#491](https://github.com/OnroerendErfgoed/brdr/issues/491)).
