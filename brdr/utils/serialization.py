@@ -13,6 +13,10 @@ rules below, so all export paths give the same result:
 - ``Decimal`` becomes ``float``; ``UUID`` becomes ``str``; an ``Enum``
   becomes its ``.value``; a ``set``/``frozenset`` becomes a sorted list;
   a ``tuple`` becomes a list.
+- ``bytes``, ``bytearray`` and ``memoryview`` (e.g. a QGIS blob field) become
+  a base64 string (RFC 4648 standard alphabet, with padding, ASCII). The
+  string carries no marker: a reader must know which fields are binary. It
+  is never the Python repr (``"b.."``).
 - NaN, infinity, ``NaT`` and ``pandas.NA`` become ``null``, so the output is
   strict JSON (RFC 8259).
 - Any other type is written as ``str(value)``, with one ``BRDR`` logger
@@ -25,6 +29,7 @@ data to brdr; otherwise they end up as ``str(value)``.
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 from datetime import date
@@ -126,6 +131,8 @@ def to_json_compatible(
         if np.isnat(value):
             return None
         return str(np.datetime_as_string(value))
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return base64.b64encode(bytes(value)).decode("ascii")
     if isinstance(value, np.generic):
         return to_json_compatible(value.item(), name=name, warned=warned)
     if isinstance(value, Decimal):
