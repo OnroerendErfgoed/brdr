@@ -318,13 +318,21 @@ def _resolve_crossing_arcs(process_results, original_arcs, node_positions):
             line = _original_line(original, node_positions)
         lines[key] = line
     keys = list(lines)
+    # A pair is only tested again after one of its lines changed (#486)
+    version = dict.fromkeys(keys, 0)
+    crossing = {}
     while True:
         tree = STRtree([lines[k] for k in keys])
         candidates = None
         for key in keys:
             for j in tree.query(lines[key]):
                 other = keys[j]
-                if other <= key or not _arcs_cross(lines[key], lines[other]):
+                if other <= key:
+                    continue
+                pair = (key, other, version[key], version[other])
+                if pair not in crossing:
+                    crossing[pair] = _arcs_cross(lines[key], lines[other])
+                if not crossing[pair]:
                     continue
                 candidates = [k for k in (key, other) if k not in reverted]
                 if candidates:
@@ -340,6 +348,7 @@ def _resolve_crossing_arcs(process_results, original_arcs, node_positions):
             key=lambda k: lines[k].hausdorff_distance(original_arcs[k]),
         )
         reverted.add(bad)
+        version[bad] += 1
         lines[bad] = _original_line(original_arcs[bad], node_positions)
     arcs = {}
     for key in keys:
@@ -396,6 +405,105 @@ def _find_topology_problem(results, features, tolerance=1e-6):
             if overlap.area > tolerance:
                 return [key, ids[j]], overlap
     return None
+
+
+class _TopologyProblemFinder:
+    """
+    Incremental version of `_find_topology_problem`: finds the same (first)
+    problem, but after a few results changed (`update`) only those results are
+    checked again, not every pair of results (#486).
+
+    ``results`` is the live ``{id: process_result}`` dict, changed in place by
+    the caller; call `update` with the ids that changed before `first`.
+    """
+
+    def __init__(self, results, features, tolerance=1e-6):
+        self._results = results
+        self._features = features
+        self._tolerance = tolerance
+        self._ids = list(results)
+        self._index = {key: i for i, key in enumerate(self._ids)}
+        self._invalid = set()
+        # {(i, j): overlap geometry} with i < j
+        self._overlaps = {}
+        # Per feature: the partners it overlaps
+        self._partners = {i: set() for i in range(len(self._ids))}
+        self._tree = None
+        self._dirty = set()
+        self._rebuild_tree()
+        self._check(range(len(self._ids)))
+
+    def _geom(self, i):
+        return self._results[self._ids[i]]["result"]
+
+    def _rebuild_tree(self):
+        self._tree = STRtree([self._geom(i) for i in range(len(self._ids))])
+        self._dirty = set()
+
+    def _is_invalid(self, i):
+        key = self._ids[i]
+        geom = self._geom(i)
+        return self._features[key].geometry.geom_type.endswith("Polygon") and (
+            geom.geom_type not in ("Polygon", "MultiPolygon") or not geom.is_valid
+        )
+
+    def _check(self, changed):
+        """Checks the changed results against themselves and all others."""
+        changed = set(changed)
+        for i in changed:
+            self._invalid.discard(i)
+            for j in self._partners[i]:
+                self._partners[j].discard(i)
+                self._overlaps.pop((min(i, j), max(i, j)), None)
+            self._partners[i] = set()
+            if self._is_invalid(i):
+                self._invalid.add(i)
+        for i in changed:
+            geom = self._geom(i)
+            # The tree is stale for results that changed after it was built:
+            # those are checked directly.
+            candidates = {j for j in self._tree.query(geom)} - self._dirty
+            candidates |= self._dirty | changed
+            for j in candidates:
+                if j == i or (j in changed and j < i):
+                    continue
+                a, b = min(i, j), max(i, j)
+                if (a, b) in self._overlaps:
+                    continue
+                overlap = safe_intersection(self._geom(a), self._geom(b))
+                if overlap.area > self._tolerance:
+                    self._overlaps[(a, b)] = overlap
+                    self._partners[a].add(b)
+                    self._partners[b].add(a)
+
+    def update(self, keys):
+        """Checks the results of ``keys`` again after they changed."""
+        changed = {self._index[key] for key in keys}
+        self._dirty |= changed
+        # Keep the number of directly checked results small
+        if len(self._dirty) > max(32, len(self._ids) // 8):
+            self._rebuild_tree()
+        self._check(changed)
+
+    def first(self):
+        """Same as `_find_topology_problem`: ``(ids involved, geometry)`` or None."""
+        if self._invalid:
+            i = min(self._invalid)
+            return [self._ids[i]], self._geom(i)
+        if self._overlaps:
+            i = min(a for a, _ in self._overlaps)
+            partners = {b for a, b in self._overlaps if a == i}
+            if len(partners) == 1:
+                j = partners.pop()
+            else:
+                # `_find_topology_problem` takes the first partner in the
+                # order of a tree over the current results; do the same
+                # (cheap: only the tree is rebuilt, no intersections).
+                if self._dirty:
+                    self._rebuild_tree()
+                j = next(j for j in self._tree.query(self._geom(i)) if j in partners)
+            return [self._ids[i], self._ids[j]], self._overlaps[(i, j)]
+        return None
 
 
 def _remove_spikes(result, input_geometry):

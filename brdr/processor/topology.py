@@ -11,7 +11,7 @@ from brdr.feature_data import AlignerFeatureCollection
 from brdr.processor.base import BaseProcessor
 from brdr.processor.network import NetworkGeometryProcessor
 from brdr.topo_utils import _dissolve_topo
-from brdr.topo_utils import _find_topology_problem
+from brdr.topo_utils import _TopologyProblemFinder
 from brdr.topo_utils import _generate_topo
 from brdr.topo_utils import _node_key
 from brdr.topo_utils import _resolve_crossing_arcs
@@ -273,8 +273,16 @@ class TopologyProcessor(BaseProcessor):
             results[key] = self._dissolve_feature(
                 key, feature.geometry, resolved, relevant_distance
             )
+        # Arc -> features that use it, to rebuild only those after a revert
+        arc_features = {}
+        for key, arcs in arc_ids.items():
+            for arc in arcs:
+                arc_features.setdefault(arc, []).append(key)
+        # Incremental: after a revert only the changed features are checked
+        # again, not every pair of features (#486).
+        finder = _TopologyProblemFinder(results, features)
         for _ in range(len(self.thematic_geometries_to_process) + 1):
-            problem = _find_topology_problem(results, features)
+            problem = finder.first()
             if problem is None:
                 return
             involved, area = problem
@@ -301,11 +309,12 @@ class TopologyProcessor(BaseProcessor):
                 ),
             )
             resolved["arcs"][bad] = {"result": None, "reverted": True}
-            for key in features:
-                if bad in arc_ids[key]:
-                    results[key] = self._dissolve_feature(
-                        key, features[key].geometry, resolved, relevant_distance
-                    )
+            changed = arc_features.get(bad, [])
+            for key in changed:
+                results[key] = self._dissolve_feature(
+                    key, features[key].geometry, resolved, relevant_distance
+                )
+            finder.update(changed)
 
     def _build_topo_cache(self, thematic_data: AlignerFeatureCollection):
         """

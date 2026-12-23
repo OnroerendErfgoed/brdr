@@ -1285,6 +1285,14 @@ Identical results unless stated (A/B tested).
 
 # 0.21.0 (unreleased)
 
+### Performance
+
+- Topology processor: scaling of the repair of crossing arcs and overlapping
+  features ([#486](https://github.com/OnroerendErfgoed/brdr/issues/486)).
+  After a reverted arc only the affected features (and arc pairs) are checked
+  again instead of all of them, with identical results (messy data, 900
+  parcels: ~195 s to ~26 s). The measured limits (~60 ms per parcel and
+  relevant distance, 10,000 parcels ~10 min) are in the Topology page.
 ### Fixes
 
 - `predict()` returns predictions with an identical resulting geometry once (lowest
