@@ -1298,3 +1298,13 @@ Identical results unless stated (A/B tested).
   field) are now written as a base64 string in every JSON export, instead of
   the Python repr `"b'...'"`
   ([#491](https://github.com/OnroerendErfgoed/brdr/issues/491)).
+
+### Structure and API
+
+- Refactor safety net for the module splits of [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)
+  ([#497](https://github.com/OnroerendErfgoed/brdr/issues/497)): tests for the
+  pickle/deepcopy round trip of every processor, for the public names of every
+  `brdr` module (generated snapshot `tests/public_imports.json`, regenerate with
+  `tools/gen_public_imports.py`) and for the layering (`brdr.processor` does not
+  import `brdr.aligner`); `tools/benchmark.py` as a before/after baseline; a brdrQ
+  smoke recipe in `CLAUDE.md`. No change to the library.
