@@ -10,6 +10,7 @@ from brdr.constants import MAX_REFERENCE_BUFFER
 from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.constants import VERSION_DATE
 from brdr.geometry.operations import buffer_pos
+from brdr.logger import get_logger
 from brdr.reference_comparison import compare_to_reference
 from brdr.metadata import get_metadata_observations_from_process_result
 from brdr.metadata import reverse_metadata_observations_to_brdr_observation
@@ -18,6 +19,8 @@ from brdr.typings import ProcessResult
 from brdr.utils.common import is_brdr_observation
 from brdr.utils.common import urn_from_geom
 from brdr.utils.common import local_timestamp
+
+logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from brdr.aligner import Aligner
@@ -132,6 +135,27 @@ def _observation_properties(process_result: ProcessResult) -> dict:
     return properties
 
 
+def _load_json_text(text: str):
+    """Parse JSON text; explains Python-style (single quote) and truncated text."""
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        stripped = text.lstrip()
+        if stripped.startswith(("{'", "[{'")):
+            raise json.JSONDecodeError(
+                "Python-style text with single quotes, not JSON", text, exc.pos
+            ) from None
+        if len(text) == 254:
+            raise json.JSONDecodeError(
+                f"{exc.msg}; the text is exactly 254 characters, probably truncated "
+                "by a Shapefile text field",
+                text,
+                exc.pos,
+            ) from None
+        raise
+    return payload
+
+
 class AlignerDescriptor(BaseDescriptor):
     """
     Default descriptor implementation that adds BRDR observations and metadata.
@@ -230,28 +254,48 @@ class AlignerDescriptor(BaseDescriptor):
             return self._base_observation_cache[cache_key]
 
         base_observation = None
+        reason = None
         try:
             if not isinstance(feature_properties, dict):
                 raise ValueError("feature_properties must be a dict")
             payload = feature_properties.get(metadata_field)
+            if payload is None:
+                logger.debug(
+                    "No %s on feature %s: no base observation",
+                    metadata_field,
+                    cache_key,
+                )
             if isinstance(payload, str):
-                payload = json.loads(payload)
+                payload = _load_json_text(payload)
             if is_brdr_observation(payload):
                 base_observation = payload
             elif isinstance(payload, dict):
                 decoded = self.codec.from_metadata(payload)
-                base_observation = (
-                    ObservationSnapshot(decoded).value
-                    if is_brdr_observation(decoded)
-                    else None
+                if is_brdr_observation(decoded):
+                    base_observation = ObservationSnapshot(decoded).value
+                else:
+                    reason = "it holds no brdr observation (empty metadata, e.g. written by brdr 0.15.2/0.15.3)"
+            elif isinstance(payload, str):
+                reason = (
+                    "it is double-encoded JSON (a JSON string that holds JSON text)"
                 )
-        except (
-            ValueError,
-            TypeError,
-            AttributeError,
-            json.JSONDecodeError,
-        ):
-            base_observation = None
+            elif payload is not None:
+                reason = f"it is a {type(payload).__name__}, not a JSON object"
+        except json.JSONDecodeError as exc:
+            reason = f"it is not valid JSON ({exc})"
+        except (ValueError, TypeError, AttributeError) as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+
+        if reason is not None:
+            # Warning, not debug: the earlier alignment is lost silently otherwise
+            # (the evaluation becomes e.g. to_check_prediction_multi_full). Cached
+            # per feature below, so a batch run warns once per feature.
+            logger.warning(
+                "The metadata in field '%s' of feature %s could not be used: %s",
+                metadata_field,
+                cache_key,
+                reason,
+            )
 
         if cache_key is not None:
             self._base_observation_cache[cache_key] = base_observation

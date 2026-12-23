@@ -1317,6 +1317,25 @@ Identical results unless stated (A/B tested).
   the Python repr `"b'...'"`
   ([#491](https://github.com/OnroerendErfgoed/brdr/issues/491)).
 
+- Unreadable base metadata is no longer ignored silently
+  ([#510](https://github.com/OnroerendErfgoed/brdr/issues/510),
+  [#511](https://github.com/OnroerendErfgoed/brdr/issues/511)):
+  `AlignerDescriptor.get_base_observation` logs a warning in the `BRDR` logger (once
+  per feature) with the feature id, the field and the reason: double-encoded JSON,
+  Python-style text with single quotes, truncated text (e.g. a 254-character Shapefile
+  field), text that is not JSON, another type, or metadata of an unsupported version.
+  It still returns `None`, so the evaluation is unchanged. Warning rather than debug,
+  because the earlier alignment is lost otherwise (`equality_by_id` becomes
+  `to_check_prediction_multi_full`).
+- Metadata of brdr 0.15.1 made `reverse_metadata_observations_to_brdr_observation` raise
+  `TypeError: unhashable type: 'dict'`; it now raises `UnsupportedMetadataVersion`
+  (a `ValueError`) with a clear message
+  ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)).
+- `update_featurecollection_to_actual_grb` logs one warning per run when features have
+  no `last_version_date` in `base_metadata_field` (so all are checked), instead of a
+  debug message per feature
+  ([#509](https://github.com/OnroerendErfgoed/brdr/issues/509)).
+
 ### Structure and API
 
 - Refactor safety net for the module splits of [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)
@@ -1378,6 +1397,15 @@ Identical results unless stated (A/B tested).
   `BaseEvaluator.get_observation_properties` stay as working delegates (same signature, for
   brdrQ); their docstrings now say they are not an extension point.
 
+- `brdr.metadata` can support several versions of `brdr_metadata`
+  ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)): a
+  `MetadataConverter` (`forward` and `reverse`) per version is registered with
+  `register_metadata_converter`; `reverse_metadata_observations_to_brdr_observation`
+  detects the version (`detect_metadata_version`, the `metadata_version` key or the
+  current structure) and dispatches. Unknown or too old versions raise
+  `UnsupportedMetadataVersion`. Only the current version ("1") is registered; metadata of
+  brdr 0.15.3 or older stays unsupported. Results for current metadata are identical.
+
 ### Docs and tooling
 
 - The docs are built with [great-docs](https://posit-dev.github.io/great-docs/)
@@ -1392,3 +1420,11 @@ Identical results unless stated (A/B tested).
   release as before; started by hand with `build_only` it only builds the site and
   uploads it as a workflow artifact (dry run). Build locally: see `docs/README.md`.
   Fixed on the way: a broken `#edge-cases` anchor in the Anchor page.
+
+- `last_version_date` is not an element of `brdr_metadata`
+  ([#509](https://github.com/OnroerendErfgoed/brdr/issues/509)): the metadata guide, the CLI
+  page and the `base_metadata_field` docstring of `update_featurecollection_to_actual_grb`
+  now say it only lives in the brdr observation (`brdr_observations`). The guide also
+  documents the metadata versions and that metadata from brdr 0.15.3 or older is not
+  supported in the evaluation/update flow
+  ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)).
