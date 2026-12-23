@@ -1,0 +1,229 @@
+---
+title: "Topology processor"
+order: 6
+---
+
+## Purpose and when to use
+
+`TopologyProcessor` (`ProcessorID.TOPOLOGY`, `2024:topology2024a`) aligns a
+whole thematic **layer** as a coverage: every border that two neighbours share
+is aligned **once**, and the features are rebuilt from the aligned borders, so
+neighbours keep fitting: no new gaps, no new overlaps along shared borders.
+The alignment itself is done by the [Network processor](network.qmd); the
+Topology processor adds the bookkeeping around it. The
+[Processor Guide](../processor-selection.qmd) compares it with the other
+processors; it is the slowest one and marked experimental there.
+
+Use it when the thematic layer is itself a partition (plots, zones, plans) and
+the result must stay a partition. For independent features use the default
+processor.
+
+## Inputs and parameters that matter
+
+The processor needs the **complete thematic layer** (`thematic_data`, passed by
+the Aligner): the topology is built from all features, not from the one being
+processed. All configuration is that of the Network processor, because the
+arcs are aligned by a delegate (`_delegate(NetworkGeometryProcessor)`):
+`snap_strategy`, `network_max_paths`, `network_corridor_factor`,
+`network_path_scoring`, `od_strategy`, ... (see the
+[Network page](network.qmd)). The `relevant_distance` is also the reach with
+which nodes are moved (`_resolve_node`).
+
+## Step by step
+
+`TopologyProcessor._process_core` for the feature `id_thematic`:
+
+1. **Topology cache** (`_build_topo_cache`, once per thematic layer, under
+   `_TOPO_BUILD_LOCK`). `_generate_topo` runs `topojson.Topology` over all
+   features (`prequantize=False`, so the coordinates stay exact). Every border
+   that is shared by features, and every remaining stretch of a boundary, is an
+   **arc**: `thematic_geometries_to_process` maps an arc id to its
+   `LineString`; `id_to_arcs` (`_topojson_id_to_arcs`) says which arcs
+   (a reversed arc is `~i`) form each feature. A node is the first or last point
+   of an arc.
+2. **Which feature?** The `thematic_id` argument, else the feature whose WKB
+   equals the input (`wkb_to_ids`): `ValueError` when several share a geometry,
+   `KeyError` when there is none.
+3. **Resolve all arcs** (`_resolve_arcs`; cached per relevant distance,
+   correction distance, mitre limit, reference layer and config, so the work
+   is done on the first feature of each distance):
+   1. **Align every arc on its own** with `NetworkGeometryProcessor.process`.
+   2. **One position per node** (`_resolve_node`, #420): the nearest reference
+      **vertex** within *rd*; else the nearest point on a reference **border**
+      within *rd*; else the node itself. It does not depend on which arcs meet
+      there, so they cannot dangle or overshoot. The first and last coordinate
+      of every aligned arc is set to it (`_snap_arc_ends`).
+   3. **Crossing arcs** (`_resolve_crossing_arcs`, #421): two aligned arcs may
+      only meet at their ends. When they cross somewhere else (`_arcs_cross`),
+      the one that moved furthest from its original (Hausdorff distance) goes
+      back to its **original** arc (ends at the node positions), and the check
+      is repeated until no crossing is left.
+   4. **Rebuild and repair** (`_resolve_overlaps`): every feature is rebuilt
+      (`_dissolve_feature`); `_find_topology_problem` looks for a result that
+      is not a valid polygon or that overlaps a neighbour. Then the arc of the
+      involved features that moved furthest (preferably one within *rd* of the
+      problem area) is also returned to its original, the affected features
+      are rebuilt, and so on, at most once per arc.
+4. **Answer.** The prepared result of the feature when the input geometry is
+   exactly the stored one; otherwise (e.g. a clipped geometry)
+   `_dissolve_feature` rebuilds it from the resolved arcs.
+5. **Dissolve** (`_dissolve_topo`): a small TopoJSON with only this feature
+   and its arcs (`_single_feature_topo`); every arc is replaced by its aligned
+   line (the longest line of a `MultiLineString`), by the original arc when
+   there is no usable line (then the feature gets
+   `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED`) or when the arc was reverted
+   to keep the topology valid (then
+   `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`); `to_geojson` and
+   `geojson_geometry_to_shapely` give the geometry; `_remove_spikes` makes a
+   result valid again and drops zero-area slivers (arcs along the same
+   reference line give spikes). `result_diff`, `result_diff_plus` and
+   `result_diff_min` are computed against the input;
+   `result_relevant_intersection` and `result_relevant_diff` are empty.
+
+### Junction handling (#439)
+
+Aligning every arc separately gave gaps and overlaps at the nodes where three
+or more features meet. Three mechanisms fix that, all in `brdr/topo_utils.py`:
+
+| Problem | Mechanism |
+|---|---|
+| Arcs that meet at a node end at different places (gap, or an overshoot) | one position per node (`_resolve_node`), applied to both arc ends (#420) |
+| Two aligned arcs cross each other (bow-tie, overlap) | `_resolve_crossing_arcs`: the arc that moved furthest returns to its original (#421) |
+| Zero-width spikes where arcs run along the same reference line; a still invalid or overlapping result | `_remove_spikes`; `_resolve_overlaps` with `_find_topology_problem` (#421) |
+
+The same decision is taken once per arc for all features, so all neighbours see
+the same border.
+
+## Flow diagram
+
+```{mermaid}
+flowchart TD
+    P["BaseProcessor.process()"] --> C["_process_core()<br/>check_area_limit()"]
+    C --> B["_build_topo_cache()<br/>_generate_topo()<br/>_topojson_id_to_arcs()"]
+    B --> I["thematic_id or wkb_to_ids"]
+    I --> R["_resolve_arcs()<br/>(cached per distance and config)"]
+    R --> A1["NetworkGeometryProcessor.process()<br/>for every arc"]
+    A1 --> A2["_resolve_node()<br/>one position per node"]
+    A2 --> A3["_resolve_crossing_arcs()<br/>_arcs_cross()"]
+    A3 --> A4["_resolve_overlaps()<br/>_dissolve_feature()<br/>_find_topology_problem()"]
+    A4 --> OKQ{"input equals<br/>the stored geometry?"}
+    OKQ -- "yes" --> RES["prepared result"]
+    OKQ -- "no" --> D["_dissolve_feature()"]
+    D --> DT["_dissolve_topo()<br/>_single_feature_topo()<br/>_snap_arc_ends()<br/>_remove_spikes()"]
+    DT --> RES
+```
+
+The repair loop of `_resolve_overlaps`:
+
+```{mermaid}
+flowchart TD
+    S["_dissolve_feature() for every feature"] --> F["_find_topology_problem()"]
+    F --> Q{"problem?"}
+    Q -- "no" --> E["done"]
+    Q -- "yes" --> C["candidate arcs of the involved features<br/>that still have an aligned result"]
+    C --> N{"any?"}
+    N -- "no" --> E
+    N -- "yes" --> M["prefer arcs within relevant_distance of the problem<br/>take the one with the largest hausdorff_distance"]
+    M --> RV["arc = original (result None)<br/>rebuild the features that use it"]
+    RV --> F
+```
+
+## Worked example
+
+![A 2 × 2 grid of parcels (four-way junction at (8.6, 9.5)); the reference
+parcels (dashed) are shifted and have their junction elsewhere; rd = 2 m. (1)
+The 8 arcs. (2) Each parcel aligned on its own with the Network processor. (3)
+`TopologyProcessor`.](_figures/topology_grid.png)
+
+The scene is the 2 × 2 grid of the regression test for #420 in
+`tests/test_topology.py` (the one about the gap between neighbours).
+
+1. `_generate_topo` finds 8 arcs and 5 nodes. The parcel `p00` is built from
+   arcs `-3, -4, 0` (3 and 4 reversed), `p01` from `1, -6, 2`, and so on. Arc 5
+   is the border between the two upper parcels, 7 the one between the two right
+   parcels.
+2. **Each parcel with the Network processor alone** gives four valid polygons
+   that together have an area of 410.12 m², where the input has 400.00 m²: they
+   overlap by 10.12 m² (red in the figure), at the junction.
+3. `_resolve_node` for the five nodes: three move to a reference vertex within
+   2 m, e.g. (0, 11.3) → (0.4, 10.8); two move to the nearest point on a
+   reference border: (8.3, 0) → (8.3, 0.6) and the four-way junction (8.6, 9.5)
+   → (8.55, 11.06), because the nearest reference vertex, (9.9, 11.1), is 2.06 m
+   away, just outside *rd*.
+4. All 8 arcs are aligned and their ends set to the node positions. Arc 5
+   then crosses another aligned arc, so `_resolve_crossing_arcs` returns **arc
+   5 to its original geometry** (dotted in (3)); the other 7 arcs stay
+   aligned. The features that use arc 5 (`p01`, `p11`) get the remark
+   `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` (arc 5 itself was aligned, so this
+   is not `TOPOLOGY_ARC_ORIGINAL_RETURNED`).
+5. `_find_topology_problem` finds nothing more. The four results are valid
+   polygons, overlap by 0.0 m², and their union is one polygon of 400.00 m², as
+   large as the input (no gap).
+
+## Edge cases and remarks
+
+- `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED`: an arc of the feature could
+  not be aligned (no usable aligned line), so it kept its original geometry.
+- `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`: an arc of the feature
+  was aligned, but returned to its original geometry because it crossed another
+  aligned arc (`_resolve_crossing_arcs`) or was returned by the repair loop
+  (`_resolve_overlaps`). The alignment of the arc did not fail; the topology of
+  the neighbours would not have been valid with it.
+
+In both cases that part of the border is not aligned.
+- `thematic_id` is passed by the Aligner; without it two features with the
+  same geometry raise a `ValueError`.
+- The caches are rebuilt when the thematic layer changes (`_build_topo_cache`
+  compares `thematic_data`) or when the config or reference layer changes
+  (`config_fingerprint` is part of the key of `_resolved_cache`).
+- With a `processing_area` the input is a clipped geometry, so the prepared
+  result is not used and `_dissolve_feature` rebuilds it (`test_topology.py`).
+- The repair loop returns one arc per iteration and runs at most
+  `len(arcs) + 1` times, so it always ends.
+- Lines in the thematic layer give arcs as well; `_remove_spikes` only
+  repairs polygons.
+
+## Limitations
+
+- A reverted arc is **not aligned**: the coverage stays consistent, the border
+  stays where it was drawn (arc 5 in the example).
+- The cost is that of the Network processor for **every arc of the layer** on
+  the first feature of each relevant distance, plus one rebuild per feature:
+  the slowest processor. With `Aligner.process` over many distances the arcs
+  are aligned for each distance.
+- Measured scaling (#486): a synthetic grid of square parcels (20 m) against
+  a shifted reference, `relevant_distance` 2 m, one distance, one machine
+  (Windows, Python 3.12): about 60 ms per parcel, linear. 900 parcels take
+  ~30 s, 2,500 ~2.5 min, 10,000 ~10 min. The arcs are aligned one after the
+  other (the first feature holds a global lock); this is the bulk of the time.
+  Results are cached per set of parameters (one entry per relevant distance,
+  until the thematic data change), so `predict` over many distances multiplies
+  the cost and the cache with the number of distances. Plan for several
+  minutes per 10,000 parcels and per relevant distance.
+- Messy data (reference borders that deviate from the thematic borders in
+  random directions, so that many arcs have to be reverted to keep the
+  topology valid) costs more: the repair of crossings and overlaps is
+  incremental since 0.21.0 (only the features around a reverted arc are
+  checked again), 900 such parcels went from ~195 s to ~26 s.
+- Arcs are the shared borders `topojson` finds; two borders that merely lie
+  close to each other are two separate arcs, aligned independently.
+- The positions of the nodes depend on the reference only (vertex, border,
+  itself), never on the thematic neighbours.
+
+## Where in the code
+
+| Step | Code (`brdr/processor/topology.py` unless noted) |
+|---|---|
+| Entry, feature id | `TopologyProcessor._process_core`, `thematic_id`, `wkb_to_ids` |
+| Cache | `_build_topo_cache`, `_TOPO_BUILD_LOCK`, `_generate_topo`, `_topojson_id_to_arcs` (`brdr/topo_utils.py`) |
+| Arcs | `_resolve_arcs`, `NetworkGeometryProcessor.process` (`brdr/processor/network.py`), `config_fingerprint` (`brdr/utils/common.py`) |
+| Node positions | `_resolve_node`, `_snap_arc_ends`, `_node_key` (`topo_utils.py`) |
+| Crossings | `_resolve_crossing_arcs`, `_arcs_cross`, `_aligned_line`, `_original_line` (`topo_utils.py`) |
+| Repair | `_resolve_overlaps`, `_find_topology_problem` (`topo_utils.py`), `_dissolve_feature` |
+| Dissolve | `_dissolve_topo`, `_single_feature_topo`, `_remove_spikes`, `longest_linestring_from_multilinestring` (`brdr/graph_utils.py`) |
+| Remarks | `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED`, `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` (`brdr/enums.py`) |
+| Tests | `tests/test_topology.py` (the 2 × 2 grid, node-position and crossing-arc tests are the regressions of #420 and #421) |
+
+Reproduce the figure and numbers:
+`python docs/algorithms/_figures/make_network_anchor_topology_figures.py`
+(needs `matplotlib`).

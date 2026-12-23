@@ -189,35 +189,29 @@ def test_feature_collection_geojson_without_geometry_has_valid_features():
 
 
 # --------------------------------------------------------------------------
-# Deprecated methods: still work, but warn
+# Methods removed in 0.20.0 (#476)
 # --------------------------------------------------------------------------
 
 
-def test_deprecated_result_methods_warn_and_match_new_api(aligned, tmp_path):
-    aligner, result = aligned
+@pytest.mark.parametrize(
+    "name",
+    [
+        "get_results_as_geojson",
+        "get_results_as_geodataframe",
+        "save_results",
+    ],
+)
+def test_deprecated_result_methods_are_removed(name):
+    from brdr.result import AlignerResult
 
-    with pytest.warns(DeprecationWarning, match="to_geojson"):
-        old = result.get_results_as_geojson(aligner)
-    for name in RESULT_GEOMETRY_NAMES:
-        assert old[name] == result.to_geojson(
-            aligner, geometry=name, include_metadata=False
-        )
-
-    with pytest.warns(DeprecationWarning, match="to_gdf"):
-        old_gdf = result.get_results_as_geodataframe(aligner)
-    assert list(old_gdf.columns) == list(result.to_gdf(aligner).columns)
-
-    with pytest.warns(DeprecationWarning, match="to_geojson_file"):
-        result.save_results(aligner, str(tmp_path))
+    assert not hasattr(AlignerResult, name)
 
 
-def test_deprecated_feature_collection_methods_warn():
-    collection = _build_feature_collection()
+@pytest.mark.parametrize("name", ["to_geojson", "to_geodataframe"])
+def test_deprecated_feature_collection_methods_are_removed(name):
+    from brdr.feature_data import AlignerFeatureCollection
 
-    with pytest.warns(DeprecationWarning, match="to_geojson_dict"):
-        collection.to_geojson()
-    with pytest.warns(DeprecationWarning, match="to_gdf"):
-        collection.to_geodataframe()
+    assert not hasattr(AlignerFeatureCollection, name)
 
 
 def test_tabular_export_keeps_metadata_in_one_json_column(tmp_path):

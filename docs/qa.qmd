@@ -99,6 +99,8 @@ Marker meaning:
 - `INVALID_EMPTY_RETURNED`:
   - processor intermediate output was unusable (e.g. invalid/empty/type mismatch path);
     `brdr` returned empty geometry.
+- `OD_EXCLUDED_OUTSIDE_REFERENCE`:
+  - `od_strategy=EXCLUDE` (Network processor): (a part of) the geometry lies outside the reference polygons and was dropped; the result is empty when nothing is left.
 - `CHANGED_AMOUNT_GEOMETRIES`:
   - the resulting (multi)geometry has a different number of parts than the original.
 - `MULTIPLE_PREDICTIONS_ORIGINAL_RETURNED`:
@@ -111,6 +113,8 @@ Marker meaning:
   - Network processor (undirected graph): no path through the network between the start and end of a line; the original line is returned.
 - `TOPOLOGY_ARC_ORIGINAL_RETURNED`:
   - Topology processor: an arc (a part of the boundary, possibly shared with neighbours) had no usable aligned line (empty, or not a line); the original arc is kept for it. Check the result: the kept arc may no longer meet the aligned arcs next to it.
+- `TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`:
+  - Topology processor: an arc was aligned, but is returned to its original geometry because it crossed another aligned arc or caused an invalid or overlapping feature. The alignment of the arc did not fail; that part of the border is simply not aligned.
 
 A feature whose processing fails (e.g. larger than `ProcessorConfig.area_limit`)
 gets a warning and no result (`None`) in `process`, and

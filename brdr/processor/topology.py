@@ -11,7 +11,7 @@ from brdr.feature_data import AlignerFeatureCollection
 from brdr.processor.base import BaseProcessor
 from brdr.processor.network import NetworkGeometryProcessor
 from brdr.topo_utils import _dissolve_topo
-from brdr.topo_utils import _find_topology_problem
+from brdr.topo_utils import _TopologyProblemFinder
 from brdr.topo_utils import _generate_topo
 from brdr.topo_utils import _node_key
 from brdr.topo_utils import _resolve_crossing_arcs
@@ -204,19 +204,22 @@ class TopologyProcessor(BaseProcessor):
         -------
         dict
             ``{"node_positions": {...}, "arcs": {arc_id: process_result}}``; an
-            arc that keeps its original geometry has ``{"result": None}``.
+            arc that keeps its original geometry has ``{"result": None}``; an aligned arc returned to its original
+            geometry to keep the topology valid also has ``"reverted": True``.
         """
         cache_key = (
             float(relevant_distance),
             float(correction_distance),
             float(mitre_limit),
-            id(reference_data.features),
             (config_fingerprint(self.config),),
         )
+        features = reference_data.features
         with _TOPO_RESOLVE_LOCK:
             cached = self._resolved_cache.get(cache_key)
-            if cached is not None:
-                return cached
+            # The entry keeps the features object alive and is compared by
+            # identity: an `id()` can be reused after a reference reload.
+            if cached is not None and cached[0] is features:
+                return cached[1]
             processor = self._delegate(NetworkGeometryProcessor)
             arcs = {}
             for key, geometry in self.thematic_geometries_to_process.items():
@@ -246,7 +249,7 @@ class TopologyProcessor(BaseProcessor):
                 "results": {},
             }
             self._resolve_overlaps(resolved, relevant_distance)
-            self._resolved_cache[cache_key] = resolved
+            self._resolved_cache[cache_key] = (features, resolved)
             return resolved
 
     def _resolve_overlaps(self, resolved: dict, relevant_distance: float) -> None:
@@ -270,8 +273,16 @@ class TopologyProcessor(BaseProcessor):
             results[key] = self._dissolve_feature(
                 key, feature.geometry, resolved, relevant_distance
             )
+        # Arc -> features that use it, to rebuild only those after a revert
+        arc_features = {}
+        for key, arcs in arc_ids.items():
+            for arc in arcs:
+                arc_features.setdefault(arc, []).append(key)
+        # Incremental: after a revert only the changed features are checked
+        # again, not every pair of features (#486).
+        finder = _TopologyProblemFinder(results, features)
         for _ in range(len(self.thematic_geometries_to_process) + 1):
-            problem = _find_topology_problem(results, features)
+            problem = finder.first()
             if problem is None:
                 return
             involved, area = problem
@@ -297,12 +308,13 @@ class TopologyProcessor(BaseProcessor):
                     self.thematic_geometries_to_process[arc]
                 ),
             )
-            resolved["arcs"][bad] = {"result": None}
-            for key in features:
-                if bad in arc_ids[key]:
-                    results[key] = self._dissolve_feature(
-                        key, features[key].geometry, resolved, relevant_distance
-                    )
+            resolved["arcs"][bad] = {"result": None, "reverted": True}
+            changed = arc_features.get(bad, [])
+            for key in changed:
+                results[key] = self._dissolve_feature(
+                    key, features[key].geometry, resolved, relevant_distance
+                )
+            finder.update(changed)
 
     def _build_topo_cache(self, thematic_data: AlignerFeatureCollection):
         """

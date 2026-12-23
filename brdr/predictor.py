@@ -164,7 +164,9 @@ class AlignerPredictor(BasePredictor):
             for rd in outliers:
                 if rd in dict_stability:
                     dict_stability[rd][STABILITY] = False
+            _drop_trivial_baseline_streak(rd_prediction, dict_stability)
             prediction_count = 0
+            predicted_geoms = []
             for rd in rd_prediction:
                 if rd not in relevant_distances:
                     del process_results[theme_id][rd]
@@ -184,6 +186,13 @@ class AlignerPredictor(BasePredictor):
                     if result_geom is None or result_geom.is_empty:
                         continue
                     if cvg_ratio > cvg_ratio_threshold:
+                        # De-duplication (#70, #485): the same geometry at a
+                        # higher rd is not a new prediction (lowest rd wins).
+                        if any(
+                            _is_same_geometry(result_geom, g) for g in predicted_geoms
+                        ):
+                            continue
+                        predicted_geoms.append(result_geom)
                         prediction_count += 1
                         process_results[theme_id][rd]["properties"][
                             PREDICTION_SCORE
@@ -192,6 +201,49 @@ class AlignerPredictor(BasePredictor):
                 if PREDICTION_SCORE in process_result["properties"]:
                     process_result["properties"][PREDICTION_COUNT] = prediction_count
         return AlignerResult(process_results)
+
+
+def _is_same_geometry(geom_a, geom_b, tolerance: float = 1e-6) -> bool:
+    """
+    True when two geometries are the same within `tolerance`.
+
+    The size of the symmetric difference is measured in the dimension of the
+    geometry: area (m2) for polygons, length (m) for lines, otherwise equality.
+    """
+    if geom_a.geom_type != geom_b.geom_type:
+        return False
+    diff = geom_a.symmetric_difference(geom_b)
+    if geom_a.geom_type in ("Polygon", "MultiPolygon"):
+        return diff.area <= tolerance
+    if geom_a.geom_type in ("LineString", "MultiLineString"):
+        return diff.length <= tolerance
+    return diff.is_empty
+
+
+def _drop_trivial_baseline_streak(rd_prediction, dict_stability) -> None:
+    """
+    Remove a trivial stable stretch at the start of the series (#374).
+
+    A zero-streak that only spans the first step (e.g. 0.0-0.1) is no evidence
+    of a stable result when the geometry keeps changing afterwards and no other
+    stable stretch exists: presenting it as a unique prediction would report a
+    changing geometry as unchanged. The streak and its stability flag are
+    cleared in place.
+    """
+    if len(rd_prediction) < 3:
+        return
+    first, second = rd_prediction[0], rd_prediction[1]
+    streak = dict_stability[first][ZERO_STREAK]
+    if streak is None or streak[1] > second:
+        return
+    # The series must keep changing after the trivial streak: no other stable
+    # rd and no other stable stretch exist.
+    for rd in rd_prediction[1:]:
+        entry = dict_stability.get(rd)
+        if entry is not None and (entry[STABILITY] or entry[ZERO_STREAK] is not None):
+            return
+    dict_stability[first][ZERO_STREAK] = None
+    dict_stability[first][STABILITY] = False
 
 
 class ConservativeAlignerPredictor(AlignerPredictor):

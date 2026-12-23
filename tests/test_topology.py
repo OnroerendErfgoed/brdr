@@ -10,8 +10,6 @@ from shapely import from_wkt
 from shapely.ops import unary_union
 
 from brdr.aligner import Aligner
-from brdr.be.grb.enums import GRBType
-from brdr.be.grb.loader import GRBActualLoader
 from brdr.configs import ProcessorConfig
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import ProcessRemark
@@ -19,7 +17,6 @@ from brdr.enums import SnapStrategy
 from brdr.geometry_utils import safe_difference
 from brdr.geometry_utils import safe_equals
 from brdr.loader import DictLoader
-from brdr.loader import GeoJsonLoader
 from brdr.processor import NetworkGeometryProcessor
 from brdr.processor import TopologyProcessor
 from brdr.topo_utils import _dissolve_topo
@@ -34,135 +31,34 @@ class TestTopology(unittest.TestCase):
         self.sample_aligner = Aligner(crs="EPSG:31370")
         self.sample_geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
 
-    @pytest.mark.usefixtures("callback_grb_response")
     def test_topology(self):
         """
-        Test if parameter preserve_topology is working"""
-        # Initiate an Aligner
-        geojson = {
-            "type": "FeatureCollection",
-            "name": "two",
-            "crs": {
-                "type": "name",
-                "properties": {"name": "urn:ogc:def:crs:EPSG::31370"},
-            },
-            "features": [
-                {
-                    "type": "Feature",
-                    "properties": {
-                        "OIDN": 5763414,
-                        "UIDN": 15089212,
-                        "VERSIE": 1,
-                        "BEGINDATUM": "2021-05-16",
-                        "VERSDATUM": "2021-05-16",
-                        "EINDDATUM": "2024-02-05",
-                        "CAPAKEY": "24126B0049/00Z000",
-                        "CANU": "49Z",
-                        "FISCDATUM": "2022-01-01",
-                        "BHRDR": 2,
-                        "LBLBHRDR": "AAPD",
-                        "NISCODE": "24062",
-                        "BGNINV": 11,
-                        "LBLBGNINV": "adpupdate",
-                        "EINDINV": 11,
-                        "LBLEINDINV": "adpupdate",
-                        "BEWERK": 1,
-                        "LBLBEWERK": "verwijderd",
-                        "LENGTE": 117.62,
-                        "OPPERVL": 398.32,
-                    },
-                    "geometry": {
-                        "type": "MultiPolygon",
-                        "coordinates": [
-                            [
-                                [
-                                    [174193.075163975358009, 179501.127230677753687],
-                                    [174193.069019973278046, 179501.100158676505089],
-                                    [174183.54901996999979, 179504.310078680515289],
-                                    [174184.360603965818882, 179506.715262681245804],
-                                    [174192.349019974470139, 179530.390142697840929],
-                                    [174197.229019977152348, 179552.460094712674618],
-                                    [174199.52905198186636, 179551.690110713243484],
-                                    [174204.018971979618073, 179550.170110709965229],
-                                    [174196.94549997895956, 179518.199998687952757],
-                                    [174196.899035975337029, 179517.990142688155174],
-                                    [174193.623707972466946, 179503.546174678951502],
-                                    [174193.075163975358009, 179501.127230677753687],
-                                ]
-                            ]
-                        ],
-                    },
-                },
-                {
-                    "type": "Feature",
-                    "properties": {
-                        "OIDN": 3322239,
-                        "UIDN": 15109808,
-                        "VERSIE": 3,
-                        "BEGINDATUM": "2011-12-08",
-                        "VERSDATUM": "2021-05-16",
-                        "EINDDATUM": "2024-02-06",
-                        "CAPAKEY": "24126B0056/00F000",
-                        "CANU": "56F",
-                        "FISCDATUM": "2022-01-01",
-                        "BHRDR": 2,
-                        "LBLBHRDR": "AAPD",
-                        "NISCODE": "24062",
-                        "BGNINV": 11,
-                        "LBLBGNINV": "adpupdate",
-                        "EINDINV": 11,
-                        "LBLEINDINV": "adpupdate",
-                        "BEWERK": 3,
-                        "LBLBEWERK": "geometriewijziging, niet beduidend",
-                        "LENGTE": 290.35,
-                        "OPPERVL": 2313.54,
-                    },
-                    "geometry": {
-                        "type": "MultiPolygon",
-                        "coordinates": [
-                            [
-                                [
-                                    [174245.362332008779049, 179581.87654273211956],
-                                    [174239.231516011059284, 179554.011070713400841],
-                                    [174227.245403997600079, 179557.761854715645313],
-                                    [174219.442075990140438, 179560.203838717192411],
-                                    [174210.462427988648415, 179520.346942689269781],
-                                    [174206.717275984585285, 179509.097086682915688],
-                                    [174204.78287598490715, 179503.286270678043365],
-                                    [174202.223963983356953, 179497.917822673916817],
-                                    [174202.209243983030319, 179497.886910676956177],
-                                    [174193.069019973278046, 179501.100158676505089],
-                                    [174193.075163975358009, 179501.127230677753687],
-                                    [174193.623707972466946, 179503.546174678951502],
-                                    [174196.899035975337029, 179517.990142688155174],
-                                    [174196.94549997895956, 179518.199998687952757],
-                                    [174204.018971979618073, 179550.170110709965229],
-                                    [174207.168987981975079, 179564.370046719908714],
-                                    [174200.35887598246336, 179566.609854724258184],
-                                    [174188.40898796916008, 179570.540030725300312],
-                                    [174193.813019976019859, 179598.002366743981838],
-                                    [174245.362332008779049, 179581.87654273211956],
-                                ]
-                            ]
-                        ],
-                    },
-                },
-            ],
+        Test if parameter preserve_topology is working: two parcels share a
+        border, the reference has a 0.6 m gap there (r1 ends at x=10.6, r2
+        starts at x=11.2). Aligned independently the parcels would leave that
+        gap open; the topology processor must keep them gapless and
+        overlap-free along their shared border.
+        """
+        thematic = {
+            "a": "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))",
+            "b": "POLYGON ((10 0, 20 0, 20 10, 10 10, 10 0))",
         }
+        reference = {
+            "r1": "POLYGON ((0 0, 10.6 0, 10.6 10, 0 10, 0 0))",
+            "r2": "POLYGON ((11.2 0, 20 0, 20 10, 11.2 10, 11.2 0))",
+        }
+        geoms = _align_topology(thematic, reference, 2.0)
 
-        processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
-        aligner = Aligner(crs="EPSG:31370", processor=processor)
-        loader = GeoJsonLoader(data=geojson, id_property="CAPAKEY")
-        aligner.load_thematic_data(loader)
-        aligner.load_reference_data(
-            GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
-        )
-        relevant_distance = 2
-        aligner_result = aligner.process(relevant_distances=[relevant_distance])
-
-        self.assertEqual(len(aligner_result.results), 2)
-        dict_predictions_evaluated = aligner.evaluate()
-        print(dict_predictions_evaluated)
+        self.assertEqual(set(geoms), {"a", "b"})
+        # valid polygons, no overlap, and the union has no gap (one polygon with
+        # the area of the original two parcels)
+        _assert_gapless_polygons(geoms, expected_area=200)
+        # the border is still shared over its whole length (no gap, no overlap)
+        shared = geoms["a"].boundary.intersection(geoms["b"].boundary)
+        self.assertGreaterEqual(shared.length, 10)
+        # and the parcels really moved: the border lies between the reference
+        # parcels, not on the original x=10
+        self.assertFalse(geoms["a"].equals(from_wkt(thematic["a"])))
 
     def test_topology_processor_duplicate_wkb_is_disambiguated_via_thematic_id(self):
         processor = TopologyProcessor(config=ProcessorConfig(), feedback=None)
@@ -641,7 +537,7 @@ def test_topology_arcs_meeting_at_a_node_end_at_the_same_point():
     )
     aligner.process(relevant_distances=[2.0])
     processor = aligner.processor
-    resolved = next(iter(processor._resolved_cache.values()))
+    _, resolved = next(iter(processor._resolved_cache.values()))
     nodes = resolved["node_positions"]
     aligned = 0
     for arc_id, arc in processor.thematic_geometries_to_process.items():
@@ -723,3 +619,90 @@ def test_topology_jittered_grid_gives_polygons_without_overlap(relevant_distance
         for i, key in enumerate(keys):
             for other in keys[i + 1 :]:
                 assert geoms[key].intersection(geoms[other]).area < 1e-6, (seed, key)
+
+
+def test_topology_arc_reverted_for_crossing_has_its_own_remark():
+    """Regression #472: an arc that aligns but is reverted to keep the topology
+    valid gets TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY, not the "could not be
+    aligned" remark TOPOLOGY_ARC_ORIGINAL_RETURNED."""
+    # A usable aligned line for the shared arc (same ends), that swings out
+    # across the outer arc of A (x=0): aligning it worked, but it crosses
+    # another aligned arc, so `_resolve_crossing_arcs` returns it to the
+    # original border.
+    crossing_line = LineString([(10, 0), (-5, 5), (10, 10)])
+    result_a, result_b = _align_neighbours_with_shared_arc_result(crossing_line)
+
+    # The original border is back: no gaps, no overlaps, nothing moved
+    assert safe_equals(result_a["result"], _SQUARE_A)
+    assert safe_equals(result_b["result"], _SQUARE_B)
+    for result in (result_a, result_b):
+        assert ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY in _remarks(result)
+        assert ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED not in _remarks(result)
+
+
+def test_topology_replaced_reference_never_returns_stale_arcs():
+    """Regression #483 (S5): the arc cache must follow the reference data, also
+    when a reloaded reference reuses the memory of the previous one."""
+    from shapely.geometry import box
+
+    thematic = box(0, 0, 10, 10)
+    aligner = Aligner(crs="EPSG:31370", processor=TopologyProcessor(ProcessorConfig()))
+    aligner.load_thematic_data(DictLoader({"a": thematic}))
+    for edge in (10.6, 9.4, 10.7, 9.3, 10.5, 9.5, 10.6, 9.4):
+        aligner.load_reference_data(DictLoader({"r": box(0, 0, edge, edge)}))
+        result = aligner.process([1.0])
+        geom = result.results["a"][1.0]["result"]
+        assert geom.bounds[2] == pytest.approx(edge, abs=0.2)
+
+
+class TestTopologyProblemFinder(unittest.TestCase):
+    """Regression #486: the incremental finder reports the same problem as
+    the full scan `_find_topology_problem`, after every change."""
+
+    def test_incremental_finder_matches_full_scan(self):
+        import random
+
+        from brdr.topo_utils import _TopologyProblemFinder
+        from brdr.topo_utils import _find_topology_problem
+        from shapely.geometry import box
+
+        rng = random.Random(486)
+        side = 7
+        features = {}
+        for i in range(side):
+            for j in range(side):
+                features[f"{i}_{j}"] = _Feature(
+                    box(i * 10, j * 10, i * 10 + 10, j * 10 + 10)
+                )
+
+        def jittered(key):
+            i, j = map(int, key.split("_"))
+            return box(
+                i * 10 + rng.uniform(-3, 1),
+                j * 10 + rng.uniform(-3, 1),
+                i * 10 + 10 + rng.uniform(-1, 3),
+                j * 10 + 10 + rng.uniform(-1, 3),
+            )
+
+        results = {key: {"result": jittered(key)} for key in features}
+        finder = _TopologyProblemFinder(results, features)
+        for _ in range(60):
+            expected = _find_topology_problem(results, features)
+            found = finder.first()
+            if expected is None:
+                self.assertIsNone(found)
+                break
+            self.assertEqual(found[0], expected[0])
+            self.assertTrue(found[1].equals(expected[1]))
+            # Repair like `_resolve_overlaps`: put the original back
+            changed = list(expected[0])
+            for key in changed:
+                results[key] = {"result": features[key].geometry}
+            finder.update(changed)
+        else:
+            self.fail("the problems were not resolved")
+
+
+class _Feature:
+    def __init__(self, geometry):
+        self.geometry = geometry

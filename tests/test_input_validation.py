@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 import pytest
-from shapely import LineString, box
+from shapely import LineString, box, hausdorff_distance
 
 from brdr.aligner import Aligner
 from brdr.configs import AlignerConfig
@@ -70,8 +70,17 @@ def test_dieussaert_with_line_reference_raises_once(max_workers):
 
 
 def test_default_processor_still_falls_back_for_line_reference():
+    """The default processor falls back for a line reference instead of raising.
+
+    A result that is valid, non-empty and within the relevant distance of the
+    input (Hausdorff) rules out an empty or wildly displaced fallback; the
+    ``BrdrConfigError`` of the Dieussaert processor (test above) must not occur.
+    """
     aligner = _aligner(
         processor=AlignerGeometryProcessor(ProcessorConfig()), reference=LINE_REFERENCE
     )
-    results = aligner.process(relevant_distances=[1]).results
-    assert results["a"][1] is not None
+    relevant_distance = 1
+    results = aligner.process(relevant_distances=[relevant_distance]).results
+    result = results["a"][relevant_distance]["result"]
+    assert result.is_valid and not result.is_empty
+    assert hausdorff_distance(result, box(0, 0, 10, 10)) <= relevant_distance

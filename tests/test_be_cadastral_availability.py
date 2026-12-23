@@ -180,3 +180,50 @@ def test_be_cadastral_source_is_flagged():
     }
     assert list(flagged) == ["be-cadastral"]
     assert "#372" in flagged["be-cadastral"]
+
+
+@pytest.mark.parametrize("service", ["arcgis", "wfs"])
+def test_value_error_during_download_is_not_reported_as_unavailable(
+    mocked, monkeypatch, service
+):
+    """Regression #483 (S6): a `ValueError` from user input or from a bug is not
+    a service problem and must surface as itself."""
+    from brdr.be import be
+
+    mocked.add(
+        responses.GET, BE_CADASTRAL_ARCGIS_LAYER_URL, json={"maxRecordCount": 10}
+    )
+    mocked.add(responses.GET, MINFIN, body=b"<wfs:WFS_Capabilities/>")
+
+    def boom(*args, **kwargs):
+        raise ValueError("invalid search geometry")
+
+    monkeypatch.setattr(be, "_fetch_arcgis_partition_features", boom)
+    monkeypatch.setattr(be, "get_collection_by_partition", boom)
+    get = (
+        be.get_collection_cadastral_arcgis
+        if service == "arcgis"
+        else be.get_collection_cadastral
+    )
+    with pytest.raises(ValueError, match="invalid search geometry") as excinfo:
+        get(geom_from_wkt(THEMATIC_WKT), partition=0)
+    assert not isinstance(excinfo.value, ReferenceServiceUnavailableError)
+
+
+def test_arcgis_non_json_page_is_unavailable(mocked):
+    mocked.add(
+        responses.GET,
+        BE_CADASTRAL_ARCGIS_LAYER_URL,
+        json={"name": "Cadastral_parcel", "maxRecordCount": 1000},
+    )
+    mocked.add(
+        responses.GET,
+        f"{BE_CADASTRAL_ARCGIS_LAYER_URL}/query",
+        body="<html>Request Rejected</html>",
+        content_type="text/html",
+    )
+    aligner = _aligner()
+    with pytest.raises(ReferenceServiceUnavailableError):
+        aligner.load_reference_data(
+            BeCadastralParcelLoader(aligner=aligner, partition=0)
+        )

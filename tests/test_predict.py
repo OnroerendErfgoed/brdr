@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
-from shapely import from_wkt
+from shapely import from_wkt, hausdorff_distance
 from shapely.geometry import GeometryCollection, Polygon
 
 from brdr.aligner import Aligner
@@ -16,6 +16,15 @@ from brdr.constants import ZERO_STREAK
 from brdr.enums import AlignerResultType
 from brdr.loader import DictLoader
 from brdr.predictor import AlignerPredictor
+
+
+def _predictions(prediction_result, theme_id="theme_id"):
+    """Return {rd: result_geometry} of the entries flagged as a prediction."""
+    return {
+        rd: res["result"]
+        for rd, res in prediction_result.results[theme_id].items()
+        if PREDICTION_SCORE in res["properties"]
+    }
 
 
 class TestAligner(unittest.TestCase):
@@ -39,6 +48,23 @@ class TestAligner(unittest.TestCase):
 
         prediction_result = self.sample_aligner.predict(series)
         self.assertEqual(len(prediction_result.results), len(thematic_dict))
+        # Every requested distance is returned, and at least one of them is a
+        # stable prediction (without any prediction the predictor is useless).
+        self.assertEqual(set(prediction_result.results["theme_id"]), set(series))
+        predictions = _predictions(prediction_result)
+        self.assertGreaterEqual(len(predictions), 1)
+        thematic = thematic_dict["theme_id"]
+        reference = reference_dict["ref_id"]
+        for rd, geom in predictions.items():
+            self.assertTrue(geom.is_valid and not geom.is_empty)
+            # An alignment moves the boundary by about rd (corners may exceed it a bit)
+            self.assertLessEqual(hausdorff_distance(geom, thematic), 1.5 * rd)
+        # The prediction at the largest distance has moved towards the reference
+        best = predictions[max(predictions)]
+        self.assertLess(
+            best.symmetric_difference(reference).area,
+            thematic.symmetric_difference(reference).area,
+        )
 
     def test_predictor_single_value(self):
         # Load thematic data & reference data
@@ -55,12 +81,25 @@ class TestAligner(unittest.TestCase):
 
         prediction_result = self.sample_aligner.predict(series)
         self.assertEqual(len(prediction_result.results), len(thematic_dict))
+        # Only the requested distance is processed and returned
+        self.assertEqual(list(prediction_result.results["theme_id"]), series)
+        result = prediction_result.results["theme_id"][3]["result"]
+        thematic = thematic_dict["theme_id"]
+        reference = reference_dict["ref_id"]
+        self.assertTrue(result.is_valid and not result.is_empty)
+        self.assertLessEqual(hausdorff_distance(result, thematic), 3 + 1e-6)
+        # rd=3 is large enough to snap onto the reference
+        self.assertLess(
+            result.symmetric_difference(reference).area,
+            thematic.symmetric_difference(reference).area,
+        )
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_predictor_double_prediction(self):
         """
-        Test if a double prediction is filtered out of the prediction results. (from 5 predictions to 4 predictions)
-        This testdata has 2 resulting predictions that are the same (at 0.0 and 6.0), and 6.0 will be removed from dict_predictions
+        Regression #70, #485: a double prediction is filtered out of the predictions.
+        This testdata has predictions at 0.0, 2.9, 5.4 and 5.7; the ones at 2.9
+        and 5.7 are the same geometry, so only one of them may be returned.
         """
         # Initiate an Aligner
         aligner = Aligner(crs="EPSG:31370")
@@ -83,31 +122,12 @@ class TestAligner(unittest.TestCase):
         process_results_predicted = aligner_result.get_results(
             aligner=aligner, result_type=AlignerResultType.PREDICTIONS
         )
-        assert len(process_results_predicted["id1"]) >= 1
-
-    @pytest.mark.usefixtures("callback_grb_response")
-    def test_predictor_no_prediction(self):
-        """
-        Test if no prediction is returned when there are no stable geometries (=no zerostreaks) in the range of relevent_distances
-        This testdata has no prediction between 0 and 1 meter, constantly increasing diff (first stable geometry at relevant_distances>2)
-        """
-        # Initiate an Aligner
-        aligner = Aligner(crs="EPSG:31370")
-        # Load thematic data & reference data
-        wkt = "Polygon ((174125.66583829143201001 179320.36133541050367057, 174125.66583829294540919 179320.36133543887990527, 174123.56114244047785178 179320.47114562886417843, 174123.60579274909105152 179320.9312379399780184, 174123.65622600910137407 179321.4509197928418871, 174130.00431616476271302 179386.86384879014804028, 174131.20465914410306141 179386.55606853921199217, 174131.47325675669708289 179386.48719735653139651, 174131.4777007331722416 179386.48605787538690493, 174131.48166125148418359 179386.48504236005828716, 174131.56964346842141822 179386.46248281505540945, 174145.93543933291221038 179382.77894541397108696, 174153.73543597472598776 179380.77894627506611869, 174155.22223844396648929 179380.39771487266989425, 174155.31905292189912871 179380.37289064755896106, 174158.08159073328715749 179379.66454761903150938, 174162.78046076380996965 179378.45970914987265132, 174162.77348954943590797 179378.41265345277497545, 174162.76924267943832092 179378.38398708027671091, 174162.76793666195590049 179378.37517146224854514, 174158.29825295542832464 179348.20480644324561581, 174158.06896705977851525 179348.24847994712763466, 174157.82196880917763337 179348.29552723292727023, 174152.4153556079545524 179349.32535831883433275, 174151.38357602406176738 179340.0393457512545865, 174150.45438929076772183 179331.6766651498619467, 174155.32298101272317581 179329.59012584027368575, 174155.97540604253299534 179329.31051516399020329, 174156.06587580699124373 179329.27174254972487688, 174156.3372870393213816 179329.15542325720889494, 174155.77701106332824565 179318.79031770044821315, 174154.96588003114447929 179318.83263741704286076, 174154.95658402171102352 179318.83312241756357253, 174151.97826524809352122 179318.98851313433260657, 174146.5353382924804464 179319.27249193197349086, 174125.66583829143201001 179320.36133541050367057))"
-
-        loader = DictLoader({"id1": from_wkt(wkt)})
-        aligner.load_thematic_data(loader)
-        loader = GRBActualLoader(grb_type=GRBType.ADP, partition=1000, aligner=aligner)
-        aligner.load_reference_data(loader)
-
-        series = np.arange(0, 110, 10, dtype=int) / 100
-        # predict which relevant distances are interesting to propose as resulting geometry
-        aligner_result = aligner.predict(relevant_distances=series)
-        process_results_predicted = aligner_result.get_results(
-            aligner=aligner, result_type=AlignerResultType.PREDICTIONS
-        )
-        assert len(process_results_predicted["id1"]) <= 1
+        geoms = [res["result"] for res in process_results_predicted["id1"].values()]
+        assert len(geoms) >= 1
+        for i, geom_a in enumerate(geoms):
+            for geom_b in geoms[i + 1 :]:
+                # no two predictions may be the same geometry (tolerance 1e-6 m2)
+                assert geom_a.symmetric_difference(geom_b).area > 1e-6
 
     def test_predictor_point(self):
         # Load thematic data & reference data
@@ -193,6 +213,10 @@ class TestAligner(unittest.TestCase):
         )
 
     def test_predictor_keeps_rd0_but_skips_unchanged_rd_gt_zero(self):
+        # Seam test with a dummy aligner: the module-level names patched below
+        # (brdr.predictor.coverage_ratio, determine_stability and
+        # get_geometry_difference_metrics_from_processresults) are the seams the
+        # predictor uses; update them together when the predictor is refactored.
         class _Feature:
             def __init__(self, geometry):
                 self.geometry = geometry

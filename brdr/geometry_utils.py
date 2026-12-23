@@ -26,6 +26,7 @@ from shapely import force_2d
 from shapely import from_wkt
 from shapely import get_exterior_ring
 from shapely import get_interior_ring
+from shapely import remove_repeated_points
 from shapely import get_num_interior_rings
 from shapely import get_parts
 from shapely import intersection
@@ -1059,7 +1060,14 @@ def snap_geometry_to_reference(
     max_segment_length=-1,
     tolerance=1,
     angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
+    correction_distance=0.01,
 ):
+    """
+    Snap a geometry to a reference. Interior rings of polygons are snapped like
+    the exterior. `correction_distance` is the clean-up tolerance: polygon
+    results are cleaned with `buffer_neg_pos`, and repeated vertices of line
+    results within this distance are removed.
+    """
     if geometry is None or geometry.is_empty or reference is None or reference.is_empty:
         return geometry
     geometry = to_multi(geometry, geomtype=None)
@@ -1084,6 +1092,7 @@ def snap_geometry_to_reference(
             reference=reference,
             snap_strategy=snap_strategy,
             tolerance=tolerance,
+            correction_distance=correction_distance,
             angle_threshold_degrees=angle_threshold_degrees,
         )
     elif geometry.geom_type == "MultiPolygon":
@@ -1099,6 +1108,7 @@ def snap_geometry_to_reference(
             reference=reference,
             snap_strategy=snap_strategy,
             tolerance=tolerance,
+            correction_distance=correction_distance,
             angle_threshold_degrees=angle_threshold_degrees,
         )
 
@@ -1112,6 +1122,7 @@ def snap_geometry_to_reference(
                 max_segment_length=max_segment_length,
                 tolerance=tolerance,
                 angle_threshold_degrees=angle_threshold_degrees,
+                correction_distance=correction_distance,
             )
             results.append(result)
         result = safe_unary_union(results)
@@ -1325,6 +1336,7 @@ def _snap_line_to_reference(
     snap_strategy=SnapStrategy.NO_PREFERENCE,
     tolerance=1,
     angle_threshold_degrees=DEFAULT_ANGLE_THRESHOLD_DEGREES,
+    correction_distance=0.01,
 ):
     from brdr.graph_utils import longest_linestring_from_multilinestring
 
@@ -1360,7 +1372,9 @@ def _snap_line_to_reference(
     result = longest_linestring_from_multilinestring(
         result
     )  # Solves overshoots in multilinestrings to return a linestring
-    return result
+    # Snapping several vertices onto one reference vertex leaves repeated
+    # (numerically equal) vertices; remove them as the polygon path does.
+    return remove_repeated_points(result, correction_distance)
 
 
 def _snap_polygon_to_reference(
@@ -1380,18 +1394,22 @@ def _snap_polygon_to_reference(
         snap_strategy = SnapStrategy.NO_PREFERENCE
     polygons = []
     for geom in geometry.geoms:
-        coords = list(geom.exterior.coords)
-        coordinates = _get_snapped_coordinates(
-            coords,
-            ref_border,
-            ref_borders,
-            ref_coords,
-            snap_strategy,
-            tolerance,
-            angle_threshold_degrees=angle_threshold_degrees,
-        )
-        # convert coordinates back to a polygon
-        polygon = make_valid(Polygon(coordinates))
+        rings = []
+        for ring in [geom.exterior, *geom.interiors]:
+            rings.append(
+                _get_snapped_coordinates(
+                    list(ring.coords),
+                    ref_border,
+                    ref_borders,
+                    ref_coords,
+                    snap_strategy,
+                    tolerance,
+                    angle_threshold_degrees=angle_threshold_degrees,
+                )
+            )
+        # convert coordinates back to a polygon; a snapped hole that collapses
+        # or leaves the exterior is dropped by make_valid
+        polygon = make_valid(Polygon(rings[0], rings[1:]))
         polygons.append(polygon)
     return buffer_neg_pos(safe_unary_union(polygons), correction_distance)
 
@@ -1979,20 +1997,42 @@ def get_shape_index(area, perimeter):
 
 
 def fill_and_remove_gaps(input_geometry, buffer_value):
+    """
+    Fill the holes and remove the narrow parts of a (multi)polygon.
+
+    Every hole that is narrower than ``buffer_value`` (it vanishes under a negative
+    buffer of that size) is filled. Every part whose exterior is narrower than
+    ``buffer_value`` is removed, whatever its position in the multipolygon: the
+    result does not depend on the order of the parts.
+
+    Exception: when every part is narrower than ``buffer_value`` (f.e. a single
+    narrow polygon), no part is removed, so the geometry is never emptied.
+
+    Parameters
+    ----------
+    input_geometry : shapely.geometry.base.BaseGeometry
+        Polygon or MultiPolygon.
+    buffer_value : float
+        Width limit (in CRS units): holes and parts narrower than this are cleaned.
+
+    Returns
+    -------
+    shapely.geometry.base.BaseGeometry
+        The cleaned geometry.
+    """
     cleaned_geometry = input_geometry
-    ix_part = 1
-    for part in get_parts(input_geometry):
-        exterior_ring = get_exterior_ring(part)
-        exterior_polygon = polygons([exterior_ring])[0]
-        empty_buffered_exterior_polygon = buffer_neg(
-            exterior_polygon, buffer_value
-        ).is_empty
-        if (
-            ix_part > 1
-            and empty_buffered_exterior_polygon
-            and not exterior_polygon.is_empty
-        ):
+    parts = list(get_parts(input_geometry))
+    exteriors = [polygons([get_exterior_ring(part)])[0] for part in parts]
+    is_narrow = [
+        not exterior.is_empty and buffer_neg(exterior, buffer_value).is_empty
+        for exterior in exteriors
+    ]
+    remove_narrow_parts = not all(is_narrow)
+    for part, exterior_polygon, narrow in zip(parts, exteriors, is_narrow):
+        if remove_narrow_parts and narrow:
             cleaned_geometry = safe_difference(cleaned_geometry, exterior_polygon)
+            # Its holes are gone with it: do not add them back as islands.
+            continue
         num_interior_rings = get_num_interior_rings(part)
         if num_interior_rings > 0:
             ix = 0
@@ -2006,7 +2046,6 @@ def fill_and_remove_gaps(input_geometry, buffer_value):
                 if empty_buffered_interior_ring:
                     cleaned_geometry = safe_union(cleaned_geometry, interior_polygon)
                 ix = ix + 1
-        ix_part = ix_part + 1
     return cleaned_geometry
 
 

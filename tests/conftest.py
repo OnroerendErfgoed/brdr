@@ -32,39 +32,15 @@ pyogrio.set_gdal_config_options(GDAL_OFFLINE_CONFIG)
 
 
 def pytest_configure(config):
+    # Markers are set explicitly on the test, class or module that needs them,
+    # never by file name (#425). Unmarked tests run in the CI fast lane.
     config.addinivalue_line("markers", "native: native/GEOS-heavy tests")
     config.addinivalue_line(
-        "markers", "network: tests that rely on external network services"
+        "markers", "network: tests that call real external network services"
     )
-    config.addinivalue_line("markers", "slow: slower end-to-end or integration tests")
-
-
-def pytest_collection_modifyitems(items):
-    for item in items:
-        nodeid = item.nodeid.lower()
-        if any(
-            key in nodeid
-            for key in (
-                "test_examples.py",
-                "test_topology.py",
-                "test_integration.py",
-            )
-        ):
-            item.add_marker(pytest.mark.slow)
-        if any(
-            key in nodeid
-            for key in (
-                "test_topology.py",
-                "test_processor.py",
-                "test_network_directed.py",
-            )
-        ):
-            item.add_marker(pytest.mark.native)
-        # The autouse `requests_mock` fixture blocks real HTTP, so tests that
-        # register mocked responses (loader, GRB, BE, OSM) are not network
-        # tests and run in the fast lane too.
-        if "test_examples.py" in nodeid:
-            item.add_marker(pytest.mark.network)
+    config.addinivalue_line(
+        "markers", "slow: tests that take more than a few seconds (subprocess, stress)"
+    )
 
 
 @pytest.fixture(autouse=True)

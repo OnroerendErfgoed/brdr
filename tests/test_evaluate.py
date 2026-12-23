@@ -20,6 +20,14 @@ from brdr.loader import GeoJsonLoader
 from brdr.processor import AlignerGeometryProcessor
 
 
+def _evaluations(results_for_id):
+    """All evaluation labels of one thematic id, whatever distance they sit at."""
+    return [
+        prediction["properties"][EVALUATION_FIELD_NAME]
+        for prediction in results_for_id.values()
+    ]
+
+
 class TestEvaluate(unittest.TestCase):
     def setUp(self):
         # Create a sample geometry for testing
@@ -119,12 +127,15 @@ class TestEvaluate(unittest.TestCase):
             full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
         )
         assert len(evaluation_result.results["theme_id_1"]) > 1
-        assert (
-            evaluation_result.results["theme_id_1"][3.5]["properties"][
-                "brdr_evaluation"
-            ]
-            == Evaluation.TO_CHECK_PREDICTION_MULTI_FULL
+        # Regression #164: without the full-reference preference a prediction
+        # that fully matches the reference is still labelled "multi_full", never
+        # "full". The distance at which it occurs is not part of the contract.
+        evaluated = evaluation_result.get_results(
+            aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
+        evaluations = _evaluations(evaluated["theme_id_1"])
+        assert Evaluation.TO_CHECK_PREDICTION_MULTI_FULL in evaluations
+        assert Evaluation.TO_CHECK_PREDICTION_FULL not in evaluations
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_full_strategy_prefer_full(self):
@@ -144,12 +155,14 @@ class TestEvaluate(unittest.TestCase):
             full_reference_strategy=FullReferenceStrategy.PREFER_FULL_REFERENCE,
         )
         assert len(evaluation_result.results["theme_id_1"]) > 1
-        assert (
-            evaluation_result.results["theme_id_1"][3.5]["properties"][
-                EVALUATION_FIELD_NAME
-            ]
-            == Evaluation.TO_CHECK_PREDICTION_FULL
+        # Regression #164: the prediction with the full reference is labelled
+        # "full" (not "multi_full"), wherever the stable plateau lies.
+        evaluated = evaluation_result.get_results(
+            aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
+        evaluations = _evaluations(evaluated["theme_id_1"])
+        assert Evaluation.TO_CHECK_PREDICTION_FULL in evaluations
+        assert Evaluation.TO_CHECK_PREDICTION_MULTI_FULL not in evaluations
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_full_strategy_only_full(self):
@@ -171,13 +184,11 @@ class TestEvaluate(unittest.TestCase):
         process_results_evaluated = aligner_result.get_results(
             aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
-        assert len(process_results_evaluated["theme_id_1"]) == 1
-        assert (
-            process_results_evaluated["theme_id_1"][3.5]["properties"][
-                EVALUATION_FIELD_NAME
-            ]
-            == Evaluation.PREDICTION_UNIQUE_AND_FULL_REFERENCE
-        )
+        # Regression #164: ONLY_FULL_REFERENCE keeps exactly the prediction
+        # that has the full reference (here the only one), whatever its distance.
+        assert _evaluations(process_results_evaluated["theme_id_1"]) == [
+            Evaluation.PREDICTION_UNIQUE_AND_FULL_REFERENCE
+        ]
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_all_predictions(self):
@@ -202,11 +213,10 @@ class TestEvaluate(unittest.TestCase):
         )
 
         assert len(process_results_evaluated["theme_id_1"]) > 1
-        assert (
-            process_results_evaluated["theme_id_1"][3.5]["properties"][
-                EVALUATION_FIELD_NAME
-            ]
-            == Evaluation.TO_CHECK_PREDICTION_FULL
+        # max_predictions=-1 keeps all predictions; the full-reference one must
+        # still be among them (regression #164), at whatever distance.
+        assert Evaluation.TO_CHECK_PREDICTION_FULL in _evaluations(
+            process_results_evaluated["theme_id_1"]
         )
 
     @pytest.mark.usefixtures("mock_grb_response2")
@@ -225,9 +235,29 @@ class TestEvaluate(unittest.TestCase):
         evaluation_result = aligner.evaluate(
             relevant_distances=np.arange(0, 410, 10, dtype=int) / 100,
             full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
-            max_predictions=2,
+            max_predictions=1,
         )
-        assert len(evaluation_result.results["theme_id_1"]) > 1
+
+        def evaluated_of(evaluation):
+            return {
+                rd: res
+                for rd, res in evaluation.results["theme_id_1"].items()
+                if EVALUATION_FIELD_NAME in res["properties"]
+            }
+
+        unlimited = aligner.evaluate(
+            relevant_distances=np.arange(0, 410, 10, dtype=int) / 100,
+            full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
+        )
+        # the data has more than 1 prediction, so the limit has something to cut
+        assert len(evaluated_of(unlimited)) > 1
+        evaluated = evaluated_of(evaluation_result)
+        # max_predictions limits the evaluated predictions (not the result count)
+        assert len(evaluated) == 1
+        thematic = thematic_dict["theme_id_1"]
+        for res in evaluated.values():
+            assert res["result"].geom_type == thematic.geom_type
+            assert res["result"].is_valid and not res["result"].is_empty
         # assert (
         #     prop_dictionary["theme_id_1"][3.5]["properties"][EVALUATION_FIELD_NAME]
         #     == Evaluation.TO_CHECK_PREDICTION_MULTI_FULL
@@ -318,8 +348,19 @@ class TestEvaluate(unittest.TestCase):
         process_results_evaluated = aligner_result.get_results(
             aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
-        # TODO karel review after metadata is refined. This should be 0 zero, but is filled with metadata so we temporary have put it to 1
-        assert len(process_results_evaluated) == 1
+        # Every thematic id is returned (#200), also when it has no real prediction
+        assert set(process_results_evaluated) == {"id1"}
+        entries = process_results_evaluated["id1"]
+        assert len(entries) == 1
+        # The single entry is the unchanged (rd=0) geometry, evaluated as a
+        # prediction on the full reference, not an aligned shape
+        entry = entries[0.0]
+        assert entry["result"].equals(from_wkt(wkt))
+        assert entry["properties"][EVALUATION_FIELD_NAME] in (
+            Evaluation.PREDICTION_UNIQUE_AND_FULL_REFERENCE,
+            Evaluation.TO_CHECK_NO_PREDICTION,
+            Evaluation.TO_CHECK_ORIGINAL,
+        )
 
     @pytest.mark.usefixtures("mock_grb_response2")
     def test_evaluate_relevant_distances_without_0(self):
@@ -365,7 +406,17 @@ class TestEvaluate(unittest.TestCase):
             max_predictions=3,
             multi_to_best_prediction=False,
         )
-        assert len(evaluation_result.results["theme_id"]) >= 1
+        results = evaluation_result.results["theme_id"]
+        evaluated = {
+            rd: res
+            for rd, res in results.items()
+            if EVALUATION_FIELD_NAME in res["properties"]
+        }
+        assert 1 <= len(evaluated) <= 3
+        for res in evaluated.values():
+            # a line stays a (single) line
+            assert res["result"].geom_type == "LineString"
+            assert res["result"].is_valid and res["result"].length > 0
         # assert (
         #     evaluation_result.results["theme_id"][0]["properties"][
         #         EVALUATION_FIELD_NAME
@@ -395,7 +446,17 @@ class TestEvaluate(unittest.TestCase):
             max_predictions=3,
             multi_to_best_prediction=False,
         )
-        assert len(evaluation_result.results["theme_id"]) > 0
+        results = evaluation_result.results["theme_id"]
+        evaluated = {
+            rd: res
+            for rd, res in results.items()
+            if EVALUATION_FIELD_NAME in res["properties"]
+        }
+        assert 1 <= len(evaluated) <= 3
+        for res in evaluated.values():
+            # a point stays a (single) point
+            assert res["result"].geom_type == "Point"
+            assert not res["result"].is_empty
         # assert (
         #     evaluation_result.results["theme_id"][0]["properties"][EVALUATION_FIELD_NAME]
         #     == Evaluation.TO_CHECK_PREDICTION_MULTI_FULL
@@ -424,16 +485,31 @@ class TestEvaluate(unittest.TestCase):
         aligner.load_thematic_data(DictLoader(thematic_dict))
         aligner.load_reference_data(DictLoader(reference_dict))
 
-        aligner.evaluate(
+        evaluation_result = aligner.evaluate(
             relevant_distances=np.arange(0, 510, 50, dtype=int) / 100,
             full_reference_strategy=FullReferenceStrategy.NO_FULL_REFERENCE,
             max_predictions=3,
             multi_to_best_prediction=False,
         )
-        assert True
+        # one result per thematic id, with at least one evaluated prediction
+        assert set(evaluation_result.results) == {"theme_id"}
+        results = evaluation_result.results["theme_id"]
+        evaluated = [
+            res
+            for res in results.values()
+            if EVALUATION_FIELD_NAME in res["properties"]
+        ]
+        assert 1 <= len(evaluated) <= 3
+        for res in results.values():
+            assert res["result"].is_valid and not res["result"].is_empty
+            assert res["result"].geom_type in ("Polygon", "MultiPolygon")
 
     @pytest.mark.usefixtures("mock_grb_response3")
     def test_evaluate_best_no_prediction(self):
+        # Requirement (#200): every thematic id is returned, also those without a
+        # prediction. The per-feature evaluation pinned below is data-dependent:
+        # fid 2 and 3 have no prediction on the full reference in this GRB mock
+        # (mock_grb_response3); revisit it when the predictor changes.
         thematic_json = {
             "type": "FeatureCollection",
             "name": "uc5",
@@ -537,6 +613,8 @@ class TestEvaluate(unittest.TestCase):
             aligner=aligner, result_type=AlignerResultType.EVALUATED_PREDICTIONS
         )
 
+        # Requirement (#200): every thematic id is returned
+        assert set(process_results_evaluated) == {1, 2, 3}
         assert (
             process_results_evaluated[1][list(process_results_evaluated[1].keys())[0]][
                 "properties"

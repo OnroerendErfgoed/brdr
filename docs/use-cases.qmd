@@ -173,9 +173,11 @@ lines as well). It builds a graph of the reference lines and replaces each
 thematic line by the best path through it, so the result follows the streets
 segment by segment and keeps its start and end. Use
 `DirectedNetworkGeometryProcessor` when one-way streets or flow directions
-must be respected. For long routes, `AnchorGeometryProcessor` is an option,
-but it matches its anchor points to reference *vertices*: test it on your
-data first (see the [Processor Guide](processor-selection.qmd)).
+must be respected. `AnchorGeometryProcessor` is not a good fit here: it
+matches its anchor points to reference *vertices*, and street centrelines
+often only have vertices at the junctions, so a main lying 2–4 m beside such
+a centreline stays largely unaligned. Consider it only when the reference
+has vertices along the streets (see the [Processor Guide](processor-selection.qmd)).
 
 **Relevant distance.** At least the offset between the line and the
 reference, plus a margin: 0–6 m for lines drawn along street centrelines.
@@ -481,7 +483,7 @@ within the relevant distance). For buildings, use
 `od_strategy=OpenDomainStrategy.EXCLUDE` so that yards and the space between
 buildings are dropped. Run the point assets separately with the default
 `od_strategy`: with `EXCLUDE`, a point outside every building is dropped too
-(empty result).
+(empty result, with the remark `OD_EXCLUDED_OUTSIDE_REFERENCE`).
 
 **Relevant distance.** 0–4 m in 0.5 m steps for registers drawn from plans;
 less for surveyed data.

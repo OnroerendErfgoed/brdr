@@ -1,4 +1,6 @@
+import json
 import os
+import tempfile
 import unittest
 
 import pytest
@@ -6,7 +8,9 @@ from shapely import Point
 from shapely import from_wkt
 from shapely.geometry import Polygon
 from shapely.geometry import shape
+from shapely.affinity import translate
 
+from brdr.aligner import RESULT_GEOMETRY_NAMES
 from brdr.aligner import Aligner
 from brdr.be.grb.enums import GRBType
 from brdr.be.grb.loader import GRBActualLoader
@@ -23,7 +27,6 @@ from brdr.loader import DictLoader
 from brdr.loader import GeoJsonLoader
 from brdr.processor import AlignerGeometryProcessor
 from brdr.typings import FeatureCollection
-from brdr.typings import ProcessResult
 
 
 class TestAligner(unittest.TestCase):
@@ -40,6 +43,7 @@ class TestAligner(unittest.TestCase):
         self.sample_geom = Polygon([(0, 0), (0, 10), (10, 10), (10, 0)])
 
     def test_export_results(self):
+        # tmp_path: nothing is written to (or deleted from) the working directory
         config = ProcessorConfig()
         config.od_strategy = OpenDomainStrategy.EXCLUDE
         processor = AlignerGeometryProcessor(config=config)
@@ -53,18 +57,26 @@ class TestAligner(unittest.TestCase):
             DictLoader({"ref_id_1": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")})
         )
         process_result = aligner.process([1])
-        path = "./tmp/"
+        tmp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp_dir.cleanup)
+        path = tmp_dir.name + os.sep
         resulttype = AlignerResultType.PROCESSRESULTS
-        # Deprecated, kept for backward compatibility.
-        with pytest.warns(DeprecationWarning):
-            process_result.save_results(aligner=aligner, path=path)
-        filenames = [
-            resulttype.value + f"_{k}.geojson" for k in ProcessResult.__annotations__
-        ]
-        for file_name in os.listdir(path):
-            os.remove(path + file_name)
-            assert file_name in filenames
-        os.rmdir(path)
+        for name in RESULT_GEOMETRY_NAMES:
+            process_result.to_geojson_file(
+                aligner,
+                os.path.join(path, f"{resulttype.value}_{name}.geojson"),
+                geometry=name,
+            )
+        filenames = {resulttype.value + f"_{k}.geojson" for k in RESULT_GEOMETRY_NAMES}
+        written = set(os.listdir(path))
+        # something was written (the check cannot pass on an empty directory) ...
+        assert written
+        # ... and every file is one of the expected exports
+        assert written <= filenames
+        for file_name in written:
+            with open(os.path.join(path, file_name), encoding="utf-8") as f:
+                content = json.load(f)
+            assert content["type"] == "FeatureCollection"
 
     def test_get_formula_full_intersection(self):
         # Test when intersection equals reference geometry
@@ -245,7 +257,7 @@ class TestAligner(unittest.TestCase):
             )
         )
         self.sample_aligner.process([1])
-        self.assertGreaterEqual(len(self.sample_aligner.reference_data.features), 0)
+        self.assertGreater(len(self.sample_aligner.reference_data.features), 0)
 
     def test_all_od_strategies(self):
         # Load thematic data & reference data
@@ -267,9 +279,21 @@ class TestAligner(unittest.TestCase):
             aligner_result = self.sample_aligner.process(
                 relevant_distances=[relevant_distance],
             )
-            self.assertEqual(
-                len(aligner_result.results["theme_id_1"][relevant_distance]), 9
-            )
+            result = aligner_result.results["theme_id_1"][relevant_distance]
+            # Regression #57: every open-domain strategy must produce a result.
+            # Assert the keys a consumer needs, not the size of the dict: new
+            # (legitimate) output fields must not break this test.
+            assert {
+                "result",
+                "result_diff",
+                "result_diff_plus",
+                "result_diff_min",
+                "properties",
+                "metadata",
+                "observations",
+            } <= set(result), od_strategy
+            assert result["result"].is_valid, od_strategy
+            assert not result["result"].is_empty, od_strategy
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_process_interior_ring(self):
@@ -297,6 +321,17 @@ class TestAligner(unittest.TestCase):
         )
         result_dict = self.sample_aligner.process([1])
         self.assertEqual(len(result_dict.results), len(thematic_dict))
+        result = result_dict.results["theme_id_1"][1]["result"]
+        thematic = thematic_dict["theme_id_1"]
+        self.assertTrue(result.is_valid and not result.is_empty)
+        # the hole of the input is still a hole in the result
+        self.assertGreaterEqual(len(list(self._interiors(result))), 1)
+        self.assertLessEqual(result.hausdorff_distance(thematic), 1 * 1.5)
+
+    @staticmethod
+    def _interiors(geom):
+        for part in getattr(geom, "geoms", [geom]):
+            yield from part.interiors
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_process_no_added_area(self):
@@ -333,17 +368,33 @@ class TestAligner(unittest.TestCase):
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_process_big_relevant_distance(self):
-        wkt = "POLYGON ((172791.07652649749070406 171319.35066181665752083, 172821.75881976058008149 171308.36308382378774695, 172838.13653035368770361 171321.42378973981249146, 172879.59908881731098518 171303.80220239277696237, 172842.49009899239172228 171205.95056441865745001, 172804.55185799815808423 171219.42589591932483017, 172789.21071136664249934 171221.29171105020213872, 172757.69916693426785059 171270.63215562188997865, 172766.4063042116467841 171279.13198010693304241, 172776.56463103523128666 171296.96088024630444124, 172785.63235233756131493 171305.36084497725823894, 172782.68072999455034733 171312.79389392648590729, 172791.07652649749070406 171319.35066181665752083))"
-        thematic_dict = {"theme_id_1": from_wkt(wkt)}
-        self.sample_aligner.load_thematic_data(DictLoader(thematic_dict))
-        # LOAD REFERENCE DICTIONARY
+        # The thematic polygon is a mocked GRB parcel, shifted by a few metres:
+        # it must overlap the (mocked) reference, otherwise nothing is aligned.
+        self.sample_aligner.load_thematic_data(
+            DictLoader({"theme_id_1": Point(172800, 171300).buffer(5)})
+        )
         self.sample_aligner.load_reference_data(
             GRBActualLoader(
                 aligner=self.sample_aligner, grb_type=GRBType.ADP, partition=1000
             )
         )
+        parcel = max(
+            (f.geometry for f in self.sample_aligner.reference_data.features.values()),
+            key=lambda g: g.area,
+        )
+        thematic = translate(parcel, 3, 3)
+        thematic_dict = {"theme_id_1": thematic}
+        self.sample_aligner.load_thematic_data(DictLoader(thematic_dict))
         result_dict = self.sample_aligner.process([100])
         self.assertEqual(len(result_dict.results), len(thematic_dict))
+        result = result_dict.results["theme_id_1"][100]["result"]
+        self.assertTrue(result.is_valid and not result.is_empty)
+        # the boundary never moves further than (about) the relevant distance
+        self.assertLessEqual(result.hausdorff_distance(thematic), 100 * 1.5)
+        # a large rd does align: the result is not just the input again, and it
+        # still covers most of the input
+        self.assertFalse(result.equals(thematic))
+        self.assertGreater(result.intersection(thematic).area, 0.5 * thematic.area)
 
     @pytest.mark.usefixtures("callback_grb_response")
     def test_process_circle(self):
@@ -414,8 +465,16 @@ class TestAligner(unittest.TestCase):
             DictLoader({"ref_id_1": from_wkt("POLYGON ((0 1, 0 10,8 10,10 1,0 1))")})
         )
         self.sample_aligner.process([1])
-        self.sample_aligner.reference_data.to_geojson_dict()
-        self.sample_aligner.reference_data.to_geojson_dict()
+        for data, expected_id in (
+            (self.sample_aligner.thematic_data, "theme_id_1"),
+            (self.sample_aligner.reference_data, "ref_id_1"),
+        ):
+            geojson = data.to_geojson_dict()
+            self.assertEqual(geojson["type"], "FeatureCollection")
+            self.assertEqual([f["id"] for f in geojson["features"]], [expected_id])
+            geometry = shape(geojson["features"][0]["geometry"])
+            self.assertTrue(geometry.is_valid and not geometry.is_empty)
+            self.assertTrue(geometry.equals(data.features[expected_id].geometry))
 
     def test_fully_aligned_input(self):
         aligned_shape = from_wkt("POLYGON ((0 0, 0 9, 5 10, 10 0, 0 0))")
@@ -462,9 +521,17 @@ class TestAligner(unittest.TestCase):
         rd = 2
         aligner_result = self.sample_aligner.process([rd])
         process_results = aligner_result.get_results(aligner=self.sample_aligner)
-        assert process_results["theme_id_1"][rd]["properties"][REMARK_FIELD_NAME] == [
+        # Regression #107: the input is a MultiPolygon, the result a Polygon, and
+        # that change in the number of geometries must be remarked. Other
+        # (legitimate) remarks may be added, so test membership, not the list.
+        result = process_results["theme_id_1"][rd]["result"]
+        assert len(getattr(shape, "geoms", [shape])) != len(
+            getattr(result, "geoms", [result])
+        )
+        assert (
             ProcessRemark.CHANGED_AMOUNT_GEOMETRIES
-        ]
+            in process_results["theme_id_1"][rd]["properties"][REMARK_FIELD_NAME]
+        )
 
     def test_fully_aligned_geojson_output(self):
         aligned_shape = from_wkt(

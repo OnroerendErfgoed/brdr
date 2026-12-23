@@ -30,7 +30,6 @@ from brdr.utils.common import _require_pyarrow
 from brdr.utils.features import _same_geometry
 from brdr.utils.serialization import dump_json
 from brdr.utils.serialization import dumps_json
-from brdr.utils.common import _warn_deprecated
 
 
 class AlignerFeature:
@@ -376,17 +375,6 @@ class AlignerFeatureCollection:
             lambda: {f.data_id: f.brdr_id for f in self.features.values()},
         )
 
-    @_warns_zm_dropped("GeoJSON export", _collection_geometries)
-    def to_geojson(self, geom_attributes=False):
-        """
-        Deprecated: use ``to_geojson_dict(...)``.
-        """
-        _warn_deprecated(
-            "AlignerFeatureCollection.to_geojson()",
-            "AlignerFeatureCollection.to_geojson_dict()",
-        )
-        return self._to_geojson(geom_attributes=geom_attributes)
-
     def _to_geojson(self, geom_attributes=False):
         """
         Converts the collection into a GeoJSON FeatureCollection format.
@@ -446,17 +434,6 @@ class AlignerFeatureCollection:
         raise ValueError(
             f"Unknown profile '{profile}'. Expected one of: minimal, full, analysis."
         )
-
-    @_warns_zm_dropped("GeoDataFrame export", _collection_geometries)
-    def to_geodataframe(self) -> "gpd.GeoDataFrame":
-        """
-        Deprecated: use ``to_gdf(...)``.
-        """
-        _warn_deprecated(
-            "AlignerFeatureCollection.to_geodataframe()",
-            "AlignerFeatureCollection.to_gdf()",
-        )
-        return self._to_geodataframe()
 
     def _to_geodataframe(self) -> "gpd.GeoDataFrame":
         """

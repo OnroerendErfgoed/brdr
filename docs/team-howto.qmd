@@ -1,0 +1,70 @@
+---
+title: "Team how-to: brdr with an AI agent"
+---
+
+A short checklist for colleagues who want to align geometries with `brdr`
+through Claude Code. Background: [Claude Code plugin](claude-code.qmd) and
+[MCP server](mcp.qmd).
+
+## One-time setup (per person, 5 minutes)
+
+1. Install [Claude Code](https://docs.claude.com/en/docs/claude-code) and
+   [uv](https://docs.astral.sh/uv/).
+2. Add the plugin:
+
+   ```bash
+   claude plugin marketplace add OnroerendErfgoed/brdr
+   claude plugin install brdr@brdr
+   ```
+
+3. Run the MCP server once so the first real use is not slow (stop with
+   Ctrl+C when it waits for input):
+
+   ```bash
+   uvx --from "brdr[mcp]" brdr-mcp
+   ```
+
+4. Start Claude Code, run `/mcp` and check that `brdr` is connected.
+
+## Rollout for a whole project
+
+Commit this to `.claude/settings.json` in the project, so everyone who opens
+it is offered the plugin:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "brdr": { "source": { "source": "github", "repo": "OnroerendErfgoed/brdr" } }
+  },
+  "enabledPlugins": { "brdr@brdr": true }
+}
+```
+
+Claude Code asks each person to trust the project and approve the plugin once.
+
+## Everyday use
+
+- Describe the task in your own words, with the data and its CRS: *"Align
+  `parcels.geojson` (EPSG:31370) to the GRB parcels; I do not know the right
+  distance."* Claude Code picks `predict_alignment`, `align_geometry`, or
+  Python code.
+- Always give the CRS: `brdr` does not reproject and needs meters
+  (Belgium: `EPSG:31370` or `EPSG:3812`).
+- Check the result on a map (QGIS) before you use it; the response lists
+  remarks and an evaluation per feature.
+- Large layers: ask for Python code or use the [CLI](cli.qmd) instead of the
+  MCP tools; MCP responses are capped at 200 features.
+
+## When it does not work
+
+| Symptom | Try |
+| --- | --- |
+| `brdr` server shows as failed in `/mcp` | Is `uvx` on the `PATH` of the terminal you started Claude Code from? Run the `uvx ...` command above by hand. |
+| First start times out | Run the `uvx ...` command once in a terminal, then restart Claude Code. |
+| Claude writes its own shapely code | Say "use brdr" once; check `/plugin` that `brdr` is enabled. |
+| Belgian cadastral reference fails | Known service outage, see the [MCP server](mcp.qmd) page; use `grb:ADP` or another source. |
+
+## QGIS (brdrQ)
+
+Using `brdr` inside QGIS is a job for the [brdrQ](https://github.com/OnroerendErfgoed/brdrQ)
+plugin; this page is about agents.

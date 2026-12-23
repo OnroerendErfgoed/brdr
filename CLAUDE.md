@@ -23,6 +23,8 @@ library: keep public API changes backwards compatible or deprecate them.
 - `brdr/geometry_utils.py`, `brdr/graph_utils.py`, `brdr/topo_utils.py`: geometry and graph helpers
 - `brdr/predictor.py`, `brdr/evaluator.py`, `brdr/utils/metrics.py`: prediction / stability detection
 - `brdr/ops.py`, `brdr/cli/`, `brdr/mcp_server/`: shared operations behind the CLI and MCP server
+- `.claude/skills/`: the skills (source of truth); `plugins/brdr/` is the installable
+  Claude Code plugin, its `skills/` a copy made by `python tools/sync_claude_skills.py`
 - `tests/`: pytest suite; `docs/`: Quarto + quartodoc site; `examples/`: runnable examples
 
 ## Branches and pull requests
@@ -40,6 +42,10 @@ library: keep public API changes backwards compatible or deprecate them.
 1. Merge the release PR (`release/x.y.z` -> `main`); `version` in
    `pyproject.toml` and `brdr/__init__.py` is `x.y.z`, and the
    `# x.y.z (unreleased)` heading in `CHANGES.md` loses its `(unreleased)`.
+   The plugin `version` in `plugins/brdr/.claude-plugin/plugin.json` and in
+   `.claude-plugin/marketplace.json` is bumped too (`tests/test_claude_plugin.py`).
+   `CITATION.cff` (`version`, check `date-released`) and the pinned example version in
+   `docs/mcp.qmd` are bumped too.
 2. Upload the package to PyPI.
 3. Create a GitHub release with tag `x.y.z` on `main`.
 
@@ -117,11 +123,46 @@ Assert what must stay true, not what today's algorithm happens to output.
 - A test that exists because of a bug names the issue in its docstring:
   `"""Regression #123: ..."""`.
 
+## Refactor safety net
+
+For moves, splits and Aligner refactors (#454):
+
+- `tests/test_public_imports.py` checks every public name in
+  `tests/public_imports.json` is still importable from its module path. After
+  adding modules or deliberately removing names, run
+  `python tools/gen_public_imports.py` and commit the result.
+- `tests/test_processor_pickle.py` (pickle/deepcopy of every processor) and
+  `tests/test_layering.py` (`brdr.processor` must not import `brdr.aligner`).
+- `python tools/benchmark.py` prints best-of-N timings and a results checksum per
+  processor. Run it before and after a change and put both outputs in the PR body
+  (compare on the same machine; checksums must match).
+
+### brdrQ smoke recipe (no real QGIS profile touched)
+
+brdrQ (`OnroerendErfgoed/brdrQ`) is the main consumer, so check it against the
+branch under test. Clone or use a checkout of brdrQ, then run its smoke tests with
+the branch first on `PYTHONPATH`, which wins over the brdr in the user site:
+
+```sh
+cd <brdrQ checkout>
+PYTHONPATH=<brdr worktree root> <qgis python> -m pytest -q -p no:cacheprovider \
+  plugin/brdrq/test/test_init.py plugin/brdrq/test/test_toolbar.py \
+  plugin/brdrq/test/test_utils.py plugin/brdrq/test/test_brdrqdockwidgetfeaturealigner.py \
+  plugin/brdrq/test/test_module_importer.py plugin/brdrq/test/test_correction_layer.py
+```
+
+`<qgis python>` is the QGIS interpreter (on Windows `python-qgis.bat` of a QGIS
+install; in CI the QGIS docker image). First confirm in the same shell that
+`python -c "import brdr; print(brdr.__file__)"` prints the branch path. Never
+`pip install` into the QGIS Python or user site: that changes a real QGIS
+installation. Without QGIS at all, at least `grep` brdrQ for the brdr names it
+imports (`from brdr...`) and check each is still importable on the branch.
+
 ## CHANGES.md
 
 - Oldest version first: new entries go at the **bottom** of the file.
 - Unreleased work goes in a section `# <next version> (unreleased)` (currently
-  `# 0.20.0 (unreleased)`); create it at the bottom if it does not exist yet.
+  `# 0.21.0 (unreleased)`); create it at the bottom if it does not exist yet.
 - Use the `###` sub-headings of earlier releases (`### Fixes`,
   `### Behaviour changes`, `### Performance`, `### Structure and API`,
   `### Docs and tooling`) and reference issues as `[#123]`.

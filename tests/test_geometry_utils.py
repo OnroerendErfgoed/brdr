@@ -5,7 +5,7 @@ from unittest import mock
 import pytest
 
 from shapely import GEOSException, from_wkt, MultiLineString, LineString
-from shapely.geometry import Point, box, shape
+from shapely.geometry import MultiPolygon, Point, box, shape
 from shapely.geometry import GeometryCollection, LinearRing, Polygon
 from shapely import unary_union
 
@@ -469,3 +469,52 @@ class TestToMulti:
     def test_unknown_geomtype_raises(self):
         with pytest.raises(TypeError, match="not supported"):
             to_multi(from_wkt("POINT (0 0)"), "Curve")
+
+
+class TestFillAndRemoveGaps:
+    """Regression #466: narrow extra parts were kept or removed by part order."""
+
+    MAIN = box(0, 0, 20, 20)
+    ISLAND = box(25, 5, 26.5, 6.5)  # 1.5 m wide, narrower than rd = 2
+
+    @staticmethod
+    def _multi(*parts):
+        return MultiPolygon(list(parts))
+
+    @pytest.mark.parametrize("island_first", [False, True])
+    def test_narrow_island_removed_in_both_orders(self, island_first):
+        parts = [self.ISLAND, self.MAIN] if island_first else [self.MAIN, self.ISLAND]
+        result = geometry_utils.fill_and_remove_gaps(self._multi(*parts), 2.0)
+        assert result.symmetric_difference(self.MAIN).area == pytest.approx(0, abs=1e-6)
+
+    def test_wide_part_is_kept_in_both_orders(self):
+        wide = box(30, 0, 40, 10)
+        for parts in ([self.MAIN, wide], [wide, self.MAIN]):
+            result = geometry_utils.fill_and_remove_gaps(self._multi(*parts), 2.0)
+            assert result.area == pytest.approx(self.MAIN.area + wide.area)
+
+    def test_narrow_only_geometry_is_not_emptied(self):
+        result = geometry_utils.fill_and_remove_gaps(self.ISLAND, 2.0)
+        assert result.area == pytest.approx(self.ISLAND.area)
+        two = self._multi(self.ISLAND, box(30, 5, 31, 6))
+        assert geometry_utils.fill_and_remove_gaps(two, 2.0).area == pytest.approx(
+            two.area
+        )
+
+    def test_narrow_hole_is_filled(self):
+        holed = Polygon(self.MAIN.exterior.coords, [box(5, 5, 6, 6).exterior.coords])
+        result = geometry_utils.fill_and_remove_gaps(holed, 2.0)
+        assert result.area == pytest.approx(self.MAIN.area)
+
+
+def test_fill_and_remove_gaps_removed_narrow_part_leaves_no_hole_islands():
+    """Regression #483 (S4): the holes of a removed narrow part were added back
+    as stray polygons."""
+    geom = from_wkt(
+        "MULTIPOLYGON(((0 0,100 0,100 100,0 100,0 0)),"
+        "((200 0,203 0,203 3,200 3,200 0),(201 1,202 1,202 2,201 2,201 1)))"
+    )
+    result = geometry_utils.fill_and_remove_gaps(geom, 5)
+    assert result.symmetric_difference(box(0, 0, 100, 100)).area == pytest.approx(
+        0, abs=1e-6
+    )

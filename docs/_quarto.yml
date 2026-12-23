@@ -9,6 +9,18 @@ website:
   repo-url: https://github.com/OnroerendErfgoed/brdr
   repo-actions: [ source, issue ]
   title: "BRDR - Aligning borders"
+  # The in-depth algorithm pages (docs/algorithms/) have a sidebar of their own,
+  # reached from the Processor Guide; they are not in the navbar. Pages in that
+  # folder pick it up through docs/algorithms/_metadata.yml.
+  sidebar:
+    - id: algorithms
+      title: "Algorithms"
+      style: docked
+      contents:
+        - algorithms/index.qmd
+        # the other pages, in the order of their `order:` front matter (the
+        # number of the algorithm in issue #455)
+        - auto: "algorithms/*.qmd"
   navbar:
     logo: "static/logo.svg"
     left:

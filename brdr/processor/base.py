@@ -49,7 +49,6 @@ from brdr.logger import Logger
 from brdr.typings import NO_REFERENCE_CONTEXT
 from brdr.typings import ProcessResult
 from brdr.typings import ReferenceContext
-from brdr.utils.common import _warn_deprecated
 from brdr.utils.common import union_process_result
 
 
@@ -188,41 +187,10 @@ def _difference_with_part_buffers(geom, parts_geom, distance, mitre_limit=5):
 # the result is the same (see `BaseProcessor.derive_process_result`).
 RELEVANT_RESULT_KEYS = ("result_relevant_intersection", "result_relevant_diff")
 
-_LEGACY_CONTEXT_KWARGS = {
-    "reference_candidates": "candidates",
-    "reference_elements_candidates": "elements",
-    "reference_union_candidates": "union",
-}
-
 
 def _context(kwargs: dict) -> ReferenceContext:
     """The `ReferenceContext` in the keyword arguments of `_process_core`."""
     return kwargs.get("reference_context") or NO_REFERENCE_CONTEXT
-
-
-def _reference_context_from_kwargs(kwargs: dict) -> ReferenceContext:
-    """
-    Take the reference preselection out of the keyword arguments of
-    `BaseProcessor.process`: ``reference_context``, or the separate
-    arguments of brdr <= 0.18 (deprecated).
-    """
-    context = kwargs.pop("reference_context", None)
-    legacy = {
-        field: kwargs.pop(name)
-        for name, field in _LEGACY_CONTEXT_KWARGS.items()
-        if name in kwargs
-    }
-    if any(value is not None for value in legacy.values()):
-        # stacklevel 4: the caller of BaseProcessor.process
-        _warn_deprecated(
-            "reference_candidates/reference_elements_candidates/"
-            "reference_union_candidates=",
-            "reference_context=ReferenceContext(...)",
-            stacklevel=4,
-        )
-        if context is None:
-            context = ReferenceContext(**legacy)
-    return context if context is not None else NO_REFERENCE_CONTEXT
 
 
 class BaseProcessor(ABC):
@@ -326,7 +294,9 @@ class BaseProcessor(ABC):
         )
         # Set by processors of brdr <= 0.18 when calling themselves; ignored.
         kwargs.pop("_processing_area_applied", None)
-        kwargs["reference_context"] = _reference_context_from_kwargs(kwargs)
+        kwargs["reference_context"] = (
+            kwargs.pop("reference_context", None) or NO_REFERENCE_CONTEXT
+        )
 
         def core(geometry: BaseGeometry) -> ProcessResult:
             return self._process_core(
@@ -1166,9 +1136,18 @@ class BaseProcessor(ABC):
         1. **Empty Check**: Returns empty collection if result is null.
         2. **Type Validation**: Ensures geometry type remains consistent.
         3. **Stability Checks**: Reverts to original if it's a circle or unchanged.
-        4. **Noise Filtering**: Removes slivers and gaps smaller than `correction_distance`.
-        5. **Hole Filling**: Cleans up internal 'donuts' within the geometry.
-        6. **Diff Calculation**: Generates `result_diff_plus` and `result_diff_min`.
+        4. **Smoothing**: Removes spikes and slivers thinner than
+           `2 * correction_distance` (grow, shrink, grow by `correction_distance`).
+        5. **Undo wide changes**: Additions and removals that survive a negative
+           then positive buffer of `relevant_distance / 2` (those wider than the
+           relevant distance) are reverted; only narrower changes remain.
+        6. **Hole Filling**: Fills holes and drops extra parts whose width is
+           below `relevant_distance` (`fill_and_remove_gaps` with
+           `relevant_distance / 2`), then smooths again and makes the geometry valid.
+        7. **Diff Calculation**: Generates `result_diff`, `result_diff_plus` and
+           `result_diff_min`, denoised by `correction_distance`.
+
+        Points and lines skip steps 3-6: only the differences are calculated.
 
 
 
@@ -1178,8 +1157,12 @@ class BaseProcessor(ABC):
             Valid -- No --> Empty[Return Empty]
             Valid -- Yes --> Circle{Is Circle?}
             Circle -- Yes --> Orig[Return Original]
-            Circle -- No --> Clean[Sliver & Gap Removal]
-            Clean --> Diff[Calculate Differences]
+            Circle -- No --> Same{Unchanged?}
+            Same -- Yes --> Orig
+            Same -- No --> Clean[Smooth]
+            Clean --> Wide[Undo changes wider than rd]
+            Wide --> Holes[Fill holes, drop narrow parts]
+            Holes --> Diff[Calculate Differences]
             Diff --> Final[ProcessResult]
         ```
         """

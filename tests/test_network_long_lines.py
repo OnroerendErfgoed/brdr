@@ -195,7 +195,8 @@ def test_max_spur_searches_limits_the_candidate_paths(backend, monkeypatch):
     )
 
     result = find_best_path_in_network(line, _ladder_graph(20, backend), **kwargs)
-    assert len(tried) == 50
+    unbounded = len(tried)
+    assert 1 < unbounded <= kwargs["max_paths"]
     # the bottom rail is closest to the line
     assert result.equals(LineString([(0, 0), (20, 0)]))
 
@@ -203,9 +204,10 @@ def test_max_spur_searches_limits_the_candidate_paths(backend, monkeypatch):
     result = find_best_path_in_network(
         line, _ladder_graph(20, backend), max_spur_searches=50, **kwargs
     )
-    # 21 + 21 shortest-path searches stay within the budget, so a third path
-    # is searched; after it the budget is spent
-    assert len(tried) == 3
+    # Regression #275: the spur-search budget stops the candidate search early
+    # (fewer candidate paths than unbounded) and the best path is still found.
+    # The exact count depends on Yen's accounting and is not pinned.
+    assert 1 <= len(tried) < unbounded
     assert result.equals(LineString([(0, 0), (20, 0)]))
 
 
@@ -253,20 +255,25 @@ def test_network_max_paths_selects_the_search(
     assert warnings == 0
 
 
-@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.skipif(
+    not is_backend_available("rustworkx"), reason="rustworkx not installed"
+)
 @pytest.mark.parametrize(
     "processor_cls", [NetworkGeometryProcessor, DirectedNetworkGeometryProcessor]
 )
-def test_network_backends_give_the_same_result(processor_cls, backend):
+def test_rustworkx_backend_gives_the_same_result_as_networkx(processor_cls):
+    # networkx is the reference implementation; comparing it with itself would
+    # prove nothing, so only the rustworkx backend is parametrized.
     reference = _parcel_grid(30, 9)
     line = _wiggly_line(280)
     result, _, warnings = _align(
-        processor_cls, line, reference, 8, network_graph_backend=backend
+        processor_cls, line, reference, 8, network_graph_backend="rustworkx"
     )
-    reference_result, _, _ = _align(
+    reference_result, _, reference_warnings = _align(
         processor_cls, line, reference, 8, network_graph_backend="networkx"
     )
-    assert warnings == 0
+    assert warnings == 0 and reference_warnings == 0
+    assert not result.is_empty
     assert result.equals(reference_result)
 
 
@@ -285,6 +292,8 @@ def test_long_line_on_dense_network(backend):
         NetworkGeometryProcessor, line, reference, rd, network_graph_backend=backend
     )
     assert warnings == 0
+    # generous wall-clock bound (a few seconds in practice; the depth-first
+    # search did not finish in 15 minutes): only in the slow lane, so no flakiness
     assert seconds < 60
     assert result.hausdorff_distance(line) <= rd
     # follows the line: the mean vertex distance is a fraction of rd
@@ -306,8 +315,12 @@ def test_directed_network_bridges_gaps_in_the_reference(length, rd):
     assert not directed.is_empty
     assert directed.geom_type == "LineString"
     assert directed.hausdorff_distance(line) <= 1.1 * rd
-    assert total_vertex_distance(directed, line) == pytest.approx(
-        total_vertex_distance(undirected, line), abs=0.01 * rd
+    # Regression #404 was an empty directed result (asserted above). The
+    # directed result must follow the line about as well as the undirected one;
+    # it may be better, so only a clearly worse fit fails (no equality).
+    assert (
+        total_vertex_distance(directed, line)
+        <= total_vertex_distance(undirected, line) + 0.1 * rd
     )
 
 

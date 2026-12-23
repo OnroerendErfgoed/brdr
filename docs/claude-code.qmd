@@ -1,0 +1,97 @@
+---
+title: "Claude Code plugin"
+---
+
+When you ask an AI coding agent to "align these parcels to the GRB", it may
+write ad-hoc snapping code with shapely instead of using `brdr`. The **brdr
+plugin for [Claude Code](https://docs.claude.com/en/docs/claude-code)** fixes
+that in any project, with or without `brdr` installed: it teaches Claude Code
+when and how to use `brdr`, and gives it the [MCP server](mcp.qmd) so it can
+run alignments itself.
+
+::: {.callout-note}
+Working inside a clone of the `brdr` repository? You do not need the plugin:
+Claude Code finds the same skills in `.claude/skills/` there.
+:::
+
+## What the plugin contains
+
+| Part | What it does |
+| --- | --- |
+| skill `brdr-usage` | Claude Code loads it when you work with `brdr` or ask to align geometries/parcels/boundaries to a reference: which loader, processor and operation (`process`/`predict`/`evaluate`) to use, CRS rules, current export API. |
+| skill `brdr-mcp-ops` | Loaded when the `brdr` MCP tools are available: which tool to call, how to pass thematic/reference data, how to read the response. |
+| MCP server `brdr` | `uvx --from "brdr[mcp]" brdr-mcp`: starts the [`brdr-mcp`](mcp.qmd) server in a cached, isolated environment, so no project virtualenv is needed. |
+
+## Requirements
+
+- Claude Code.
+- [uv](https://docs.astral.sh/uv/) on your `PATH` (for the bundled MCP
+  server). Without uv the skills still work, only the MCP tools are missing;
+  see [MCP server](mcp.qmd) for other ways to start the server (`pipx`,
+  a virtualenv).
+
+## Install
+
+In Claude Code:
+
+```text
+/plugin marketplace add OnroerendErfgoed/brdr
+/plugin install brdr@brdr
+```
+
+or from a terminal:
+
+```bash
+claude plugin marketplace add OnroerendErfgoed/brdr
+claude plugin install brdr@brdr
+```
+
+Restart Claude Code and check with `/plugin` that
+`brdr` is enabled and with `/mcp` that the `brdr` server is connected. The
+first start of the MCP server downloads `brdr` and its dependencies (up to a
+minute); later starts use the cache.
+
+To share the plugin with a team through a project, add it to
+`.claude/settings.json` of that project (see the
+[team how-to](team-howto.qmd)).
+
+## Update and remove
+
+```bash
+claude plugin marketplace update brdr
+claude plugin update brdr@brdr
+claude plugin uninstall brdr@brdr
+```
+
+The plugin version follows the `brdr` release. The MCP server runs the latest
+`brdr` from PyPI; to pin it, copy the server entry from the plugin's
+`.mcp.json` to your own `.mcp.json` with `brdr[mcp]==<version>` (see
+[MCP server](mcp.qmd)).
+
+## Try it
+
+Open Claude Code in a project that has no `brdr` code and ask, for example:
+
+> Align the parcels in `parcels.geojson` (EPSG:31370) to the current GRB
+> parcels, relevant distance 2 m, and tell me what changed.
+
+Claude Code should use the `brdr` MCP tools (or `brdr` Python code), not its
+own shapely snapping.
+
+## For maintainers: how the plugin is built
+
+- `.claude-plugin/marketplace.json` makes this GitHub repository a plugin
+  marketplace (named `brdr`) with one plugin, `plugins/brdr/`.
+- The plugin folder is the only part Claude Code copies when installing, so it
+  stays small.
+- `.claude/skills/` is the single source of truth for the skills.
+  `plugins/brdr/skills/` is a generated copy (a plugin cannot reach files
+  outside its own folder, and symlinks are unreliable on Windows). After
+  editing a skill run `python tools/sync_claude_skills.py`;
+  `tests/test_claude_plugin.py` fails if the copy is out of date.
+- `version` in `plugins/brdr/.claude-plugin/plugin.json` and in the marketplace
+  entry must equal the package version (checked by the same test); bump them in
+  the release PR.
+- Check the manifests with `claude plugin validate .` and
+  `claude plugin validate plugins/brdr`.
+- `brdr-mcp` is deliberately not listed in a public MCP registry.

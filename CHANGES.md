@@ -684,7 +684,7 @@ Identical results unless stated (A/B tested).
   works, relative speed, pros, cons and risks.
 - ruff replaces flake8; the optional extras are installed for `hatch test`.
 
-# 0.20.0 (unreleased)
+# 0.20.0
 
 ### Behaviour changes
 
@@ -768,11 +768,44 @@ Identical results unless stated (A/B tested).
   `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED` (before: only a log
   warning). Tests for an arc aligned to a MultiLineString (only the longest
   line is used, neighbours stay gap/overlap-free), an overshooting shared arc
-  and junction nodes far from the reference junction; the last two are
-  known failures, tracked in
-  [#420](https://github.com/OnroerendErfgoed/brdr/issues/420) and
-  [#421](https://github.com/OnroerendErfgoed/brdr/issues/421)
+  and junction nodes far from the reference junction
   ([#204](https://github.com/OnroerendErfgoed/brdr/issues/204)).
+- `predict()` no longer presents a trivial stable stretch at the start of the
+  series (a zero-streak that only spans the first step, e.g. 0.0-0.1) as a
+  prediction when the geometry keeps changing afterwards and no other stable
+  stretch exists. Such an rd=0 result was marked `PREDICTION_UNIQUE`, so a
+  changing feature was reported as unchanged (`NOT_CHANGED` in brdrQ). The
+  feature now has no prediction and rd=0 is not flagged stable
+  ([#374](https://github.com/OnroerendErfgoed/brdr/issues/374)).
+- New remark `ProcessRemark.OD_EXCLUDED_OUTSIDE_REFERENCE`: with
+  `od_strategy=EXCLUDE`, the Network processor now reports in `brdr_remark`
+  when a point, line or part of it outside the reference polygons is dropped.
+  The result stays as before (empty when nothing is left), but a point that is
+  excluded entirely no longer carries the misleading
+  `INVALID_EMPTY_RETURNED` ([#442](https://github.com/OnroerendErfgoed/brdr/issues/442)).
+- New remark `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY`: the Topology
+  processor set `TOPOLOGY_ARC_ORIGINAL_RETURNED` ("could not be aligned") also for
+  an arc that was aligned but returned to its original geometry by
+  `_resolve_crossing_arcs` or `_resolve_overlaps` to keep the topology valid.
+  That case now has its own remark; `TOPOLOGY_ARC_ORIGINAL_RETURNED` is kept for
+  arcs that really have no usable aligned line
+  ([#472](https://github.com/OnroerendErfgoed/brdr/issues/472)).
+
+- `AlignerGeometryProcessor` no longer swallows a `BrdrConfigError` of the
+  Dieussaert processor: it propagates and `Aligner.process` stops, as for
+  Dieussaert alone. The designed fallback to Network for a non-polygon
+  reference stays (the error is now the subclass `BrdrReferenceTypeError`). A
+  polygon that falls back to Network after another `ValueError` of Dieussaert
+  gets the new remark `ProcessRemark.DIEUSSAERT_FALLBACK_NETWORK`
+  ([#467](https://github.com/OnroerendErfgoed/brdr/issues/467)).
+- **Anchor:** the processor reports two situations with a `ProcessRemark`
+  instead of staying silent ([#473](https://github.com/OnroerendErfgoed/brdr/issues/473)).
+  `ANCHOR_UNMATCHED_ORIGINAL_KEPT` (new): at least one anchor of a line had no
+  reference vertex within the relevant distance, so its original point stays in
+  the result. `NO_DIRECTED_PATH_ORIGINAL_RETURNED`: `DirectedAnchorGeometryProcessor`
+  found no directed path between two matched anchors and returned the line
+  unchanged. Routing and geometries are unchanged.
+- `SnapGeometryProcessor`: interior rings (holes) are now snapped to the reference with the relevant distance, like the exterior and like Dieussaert does; before, a hole was kept as drawn. Repeated vertices are removed from snapped lines (as already for polygons), and the clean-up of a snapped polygon uses `AlignerConfig.correction_distance` instead of a fixed 0.01 m. `snap_geometry_to_reference` got a `correction_distance` parameter (default 0.01, so direct callers are unchanged; polygons with holes now keep their holes snapped instead of dropped) ([#468](https://github.com/OnroerendErfgoed/brdr/issues/468)).
 
 ### Fixes
 
@@ -874,6 +907,25 @@ Identical results unless stated (A/B tested).
   neighbour gets the arc that moved furthest back to its original geometry
   (remark `TOPOLOGY_ARC_ORIGINAL_RETURNED`). On random jittered 3x3 grids (200
   runs) the runs with a non-Polygon result, gap or overlap went from 182 to 0.
+
+- `fill_and_remove_gaps` (step 5 of the Dieussaert processor and of the
+  post-processing) removes an extra part narrower than the relevant distance
+  whatever its position in the multipolygon. Before, the first part was never
+  removed, so the same island survived or not depending on the order of the
+  parts. A geometry whose parts are all narrower is still kept as is
+  ([#466](https://github.com/OnroerendErfgoed/brdr/issues/466)).
+
+- `fill_and_remove_gaps` no longer adds the holes of a removed narrow part back
+  as stray islands ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
+- The Topology arc cache compares the reference data by identity instead of
+  `id()`, so a reloaded reference can never return stale arcs
+  ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
+
+- `BeCadastralParcelLoader` and `check_be_cadastral_service` only report network
+  errors and unusable responses as "service unavailable"; a `ValueError` from
+  invalid input or from a bug now surfaces as itself
+  ([#483](https://github.com/OnroerendErfgoed/brdr/issues/483)).
 
 ### Performance
 
@@ -994,6 +1046,36 @@ Identical results unless stated (A/B tested).
   `combine_scorers()` to weigh several. Geometry only, no attribute fields
   needed. New argument `path_scoring` of
   `brdr.graph_utils.find_best_path_in_network`.
+- **Breaking:** the APIs deprecated for removal in 0.20.0 are removed
+  ([#476](https://github.com/OnroerendErfgoed/brdr/issues/476)), and
+  `brdr.utils.common.DEPRECATIONS` is empty again. Replacements:
+  - `AlignerResult.get_results_as_geojson(...)[name]` ->
+    `AlignerResult.to_geojson(aligner, geometry=name)` (`name` defaults to
+    `"result"`).
+  - `AlignerResult.get_results_as_geodataframe(...)` ->
+    `AlignerResult.to_gdf(aligner)`.
+  - `AlignerResult.save_results(aligner, path)` ->
+    `AlignerResult.to_geojson_file(aligner, path, geometry=...)` (one file per
+    call) or `AlignerResult.to_gpkg(...)`.
+  - `AlignerFeatureCollection.to_geojson()` ->
+    `AlignerFeatureCollection.to_geojson_dict()`.
+  - `AlignerFeatureCollection.to_geodataframe()` ->
+    `AlignerFeatureCollection.to_gdf()`.
+  - `GeoJsonLoader(_input=...)` / `GeoDataFrameLoader(_input=...)` ->
+    `data=...` (`_input` now raises a `TypeError`).
+  - `reference_candidates=`, `reference_elements_candidates=` and
+    `reference_union_candidates=` in `BaseProcessor.process()` ->
+    `reference_context=ReferenceContext(candidates=..., elements=..., union=...)`
+    (the old keywords are no longer interpreted).
+  - `brdr.aligner._get_metadata_observations_from_process_result()` ->
+    `brdr.metadata.get_metadata_observations_from_process_result()`.
+  - `brdr.aligner._reverse_metadata_observations_to_brdr_observation()` ->
+    `brdr.metadata.reverse_metadata_observations_to_brdr_observation()` or
+    `descriptor.get_base_observation()`.
+
+  The deprecation-warning tests were replaced by tests that the old names are
+  gone; the docs, the `brdr-usage` skill and its plugin copy no longer
+  describe them. brdrQ does not use any of them.
 
 ### Docs and tooling
 
@@ -1066,3 +1148,171 @@ Identical results unless stated (A/B tested).
   mutate shared mocks, no `date.today()` against recorded data, explicit
   markers, tests that can fail. There is no contributing page or PR template
   yet, so the guidelines live in `CLAUDE.md` only.
+- Golden values replaced by properties ([#427](https://github.com/OnroerendErfgoed/brdr/issues/427)):
+  tests no longer pin numbers produced by today's algorithm: the evaluate tests
+  search the predictions by evaluation label instead of the key `3.5`, the
+  result-dict size (`== 9`) became a required-keys check plus a valid,
+  non-empty result, the remark and spur-search tests assert membership and
+  bounds instead of exact lists and counts, and the "unconnected distance"
+  test checks behaviour (near components connect, far ones do not) instead of
+  the constant 50. Test-only change.
+- Small test clean-ups ([#432](https://github.com/OnroerendErfgoed/brdr/issues/432)),
+  from the test audit ([#412](https://github.com/OnroerendErfgoed/brdr/issues/412)):
+  the GRB date/border/bulk tests assert the exact version date, the
+  `border_distance` ring logic and the CQL date filter of the request instead
+  of `isinstance`/`> 0`; dead commented-out tests, a duplicate test and a
+  hard-coded helper list were removed; several weak assertions now check
+  faces/areas, feature counts, request parameters or Hausdorff distance.
+  Test-only change.
+- Explicit test markers ([#425](https://github.com/OnroerendErfgoed/brdr/issues/425)):
+  `tests/conftest.py` no longer marks tests `native`/`slow`/`network` by file
+  name. The processor, directed-network and topology tests (about 90) now run
+  in the fast lane and in the `without-rustworkx` CI job, so the networkx
+  fallback of those processors is tested in CI. Only genuinely slow tests carry
+  `slow` (the large/multipart union test, the two logger subprocess tests); the
+  three mocked actualize-GRB tests are no longer marked `network`. Test-only
+  change.
+- Stronger algorithm tests ([#428](https://github.com/OnroerendErfgoed/brdr/issues/428)):
+  tests that passed on an identity implementation or on `is not None` /
+  `len == n` now assert behaviour. Predict, evaluate, processor and aligner
+  tests check valid, non-empty results, the result geometry type, that the
+  result moved towards the reference and stays within about the relevant
+  distance, and that `max_predictions`, processing-area scoping and the
+  open-domain strategies do what their name says. The snap tests are one
+  parametrized test (type kept, deviation <= tolerance, vertices within
+  tolerance land on the reference) plus constructed cases that really snap;
+  the topology test uses two constructed parcels (the GRB data it used did not
+  overlap the mock) and checks the shared border for overlap and gap; the
+  directed-network tests check the route and its direction; the networkx
+  backend is no longer compared with itself. `test_predictor_double_prediction`
+  now asserts that duplicate predictions are filtered and is marked `xfail`
+  because they currently are not (see the PR). Test-only change.
+- Meaningful example/integration/loader tests ([#430](https://github.com/OnroerendErfgoed/brdr/issues/430)):
+  `test_examples.py`, `test_integration.py` and `test_loader.py` aligned thematic data
+  that did not overlap the mocked GRB parcels and asserted `True`, `is not None` or
+  dict lengths. The thematic data is now moved onto the mock
+  (`tests/testdata/overlap.py`) and the tests check valid, non-empty results,
+  one result per distance, Hausdorff distance to the thematic geometry, reference
+  counts/ids and the requested GRB collections. The ADP/GBG example no longer
+  loops twice over ADP. The files carry no `slow`/`network` marker and run in the
+  fast lane. Test-only change.
+- In-depth algorithm pages ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455),
+  first part): `docs/algorithms/` explains step by step what happens inside
+  brdr, with Mermaid flow diagrams that name the function behind every step,
+  a worked example and figures generated by
+  `docs/algorithms/_figures/make_figures.py`. This part has the index, the
+  alignment pipeline (`Aligner.process`, shared post-processing) and the
+  Dieussaert processor. The pages have their own "Algorithms" sidebar, linked
+  from the Processor Guide; the navbar is unchanged. `tests/test_docs_algorithms.py`
+  checks that the functions, classes and parameters named on the pages exist.
+  More pages follow in separate pull requests.
+- In-depth algorithm pages, first part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/prediction.qmd` (how `predict` finds stable stretches:
+  `determine_stability`, scores, the #374 baseline rule, unique vs multiple
+  candidates) and `docs/algorithms/evaluation.qmd` (the `evaluate` decision flow,
+  the `Evaluation` labels and `DiffMetric`). Each page names the function behind
+  every step, has Mermaid flow diagrams and a worked example whose figures come
+  from `docs/algorithms/_figures/make_prediction_evaluation_figures.py`;
+  `tests/test_docs_algorithm_pages_prediction_evaluation.py` checks that the
+  named functions still exist. The pages are linked from the algorithms index
+  when that is added.
+- Anchor processor matches vertices ([#441](https://github.com/OnroerendErfgoed/brdr/issues/441)):
+  the Processor Guide, the parameter cookbook, the utility-network use case and
+  the `AnchorGeometryProcessor` docstring now say that anchors are matched to
+  reference *vertices* (intended, no behaviour change) and when to prefer
+  `NetworkGeometryProcessor` (vertex-poor centrelines). `tests/test_anchor_vertex_matching.py`
+  pins the difference on a line 2-4 m off a centreline with vertices only at
+  the junctions.
+- Claude Code plugin ([#409](https://github.com/OnroerendErfgoed/brdr/issues/409)):
+  this repository is now a Claude Code plugin marketplace
+  (`.claude-plugin/marketplace.json`) with the plugin `plugins/brdr/` (skills
+  `brdr-usage` and `brdr-mcp-ops` plus the `brdr-mcp` server via `uvx`), so an
+  agent uses brdr in any project: `/plugin marketplace add OnroerendErfgoed/brdr`,
+  `/plugin install brdr@brdr`. `.claude/skills/` stays the single source;
+  `plugins/brdr/skills/` is generated by `tools/sync_claude_skills.py` and
+  checked by `tests/test_claude_plugin.py`. New docs pages `claude-code.qmd`
+  (install, update, maintainers' notes) and `team-howto.qmd` (colleague
+  checklist, project rollout), linked from the index, README, `llms.txt` and
+  the MCP page. `brdr-mcp` is deliberately not listed in a public MCP registry.
+- In-depth algorithm pages, second part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/snap.qmd` (the Snap processor: refining, the snap strategies,
+  following the reference between snapped vertices, open domain),
+  `aligner-processor.qmd` (the default `AlignerGeometryProcessor` as a
+  dispatcher: which processor runs for which input, the fallback to Network, how
+  the processors relate) and `postprocessing.qmd` (`_postprocess_preresult`
+  common to all processors: the width rule, slivers, validity, `area_limit`, every
+  `ProcessRemark`). Each page names the function behind every step, has Mermaid
+  diagrams, a worked example and figures from
+  `docs/algorithms/_figures/make_snap_aligner_postprocessing_figures.py`. The
+  algorithms index now lists prediction and evaluation too, and the sidebar order
+  of those two pages is set. `tests/test_docs_algorithms.py` accepts the
+  unprefixed property names and shapely names the pages use and checks the new
+  pages; `tests/test_docs_algorithm_pages_snap_aligner_postprocessing.py` checks
+  where the named functions live, that every `ProcessRemark`, `SnapStrategy` and
+  processor is described, and the behaviour the pages state. Pages for Network,
+  Anchor and Topology follow separately.
+- In-depth algorithm pages, second part ([#455](https://github.com/OnroerendErfgoed/brdr/issues/455)):
+  `docs/algorithms/network.qmd` (graph construction, pseudonodes, gap connectors,
+  path search, pluggable scoring, circle detection, directed variant),
+  `docs/algorithms/anchor.qmd` (anchors, vertex-only matching as decided in
+  [#441](https://github.com/OnroerendErfgoed/brdr/issues/441), directed variant) and
+  `docs/algorithms/topology.qmd` (arcs, one position per node, crossing arcs,
+  repair loop, [#439](https://github.com/OnroerendErfgoed/brdr/pull/439)). The Network
+  and Anchor pages each have a "Network vs Anchor" section with the same input
+  shown with both results. Figures and quoted numbers come from
+  `docs/algorithms/_figures/make_network_anchor_topology_figures.py`;
+  `tests/test_docs_algorithm_pages_network_anchor_topology.py` checks that the
+  named functions still exist.
+
+- Docs: the Processor Guide, `algorithms/pipeline.qmd` and the
+  `_postprocess_preresult` docstring now match the code
+  ([#469](https://github.com/OnroerendErfgoed/brdr/issues/469)): Snap adds
+  points only around reference vertices within the relevant distance (it does
+  not densify the whole border, so its cost follows the reference vertices
+  near the border, not the border length); the relevant-distance-0 shortcut
+  (`RESULT_UNCHANGED`) exists for polygons only, lines and points go to
+  Network; the post-processing steps list the `relevant_distance / 2` rules.
+
+- Docs: Anchor/Network wording and docstrings ([#471](https://github.com/OnroerendErfgoed/brdr/issues/471)):
+  the Processor Guide no longer claims that anchors avoid a Network shortcut
+  (not reproducible); it says what holds: Network paths are simple, so
+  out-and-back trips into dead ends are dropped, which Anchor keeps, and the
+  routing corridor lies around the straight segment between two anchors.
+  `ProcessorConfig.angle_threshold_degrees` also documents the sharp-angle
+  anchors of Anchor, and `find_best_path_in_network` refers to `path_scoring`.
+  `find_best_circle_path` tested `hasattr` on the wrong variable (no behaviour
+  change).
+
+# 0.21.0 (unreleased)
+
+### Performance
+
+- Topology processor: scaling of the repair of crossing arcs and overlapping
+  features ([#486](https://github.com/OnroerendErfgoed/brdr/issues/486)).
+  After a reverted arc only the affected features (and arc pairs) are checked
+  again instead of all of them, with identical results (messy data, 900
+  parcels: ~195 s to ~26 s). The measured limits (~60 ms per parcel and
+  relevant distance, 10,000 parcels ~10 min) are in the Topology page.
+### Fixes
+
+- `predict()` returns predictions with an identical resulting geometry once (lowest
+  relevant distance wins); the #70 de-duplication was no longer active
+  [#485].
+- GeoPackage export ([#492](https://github.com/OnroerendErfgoed/brdr/issues/492)):
+  `write_featurecollection_to_geopackage` encodes dict and list values to JSON
+  text per value, so strings in a column that mixes dicts and strings are
+  no longer double-encoded.
+- `bytes`, `bytearray` and `memoryview` attribute values (e.g. a QGIS blob
+  field) are now written as a base64 string in every JSON export, instead of
+  the Python repr `"b'...'"`
+  ([#491](https://github.com/OnroerendErfgoed/brdr/issues/491)).
+
+### Structure and API
+
+- Refactor safety net for the module splits of [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)
+  ([#497](https://github.com/OnroerendErfgoed/brdr/issues/497)): tests for the
+  pickle/deepcopy round trip of every processor, for the public names of every
+  `brdr` module (generated snapshot `tests/public_imports.json`, regenerate with
+  `tools/gen_public_imports.py`) and for the layering (`brdr.processor` does not
+  import `brdr.aligner`); `tools/benchmark.py` as a before/after baseline; a brdrQ
+  smoke recipe in `CLAUDE.md`. No change to the library.
