@@ -191,7 +191,7 @@ Reproduce the numbers and the figure:
 | `Aligner.process` and its inner functions `preselect`, `process_geom_for_rd`, `run_tasks` | `brdr/aligner.py` |
 | `BaseProcessor.process`, `build_reference_context`, `plan_distance_groups`, `derive_process_result`, `_process_with_processing_area`, `_postprocess_preresult` | `brdr/processor/base.py` |
 | `AlignerGeometryProcessor._process_core` | `brdr/processor/aligner_geometry.py` |
-| `ensure_valid_output` | `brdr/geometry_utils.py` |
+| `ensure_valid_output` | `brdr/geometry/validity.py` |
 | `descriptor.describe` | `brdr/descriptor.py` (`AlignerDescriptor`) |
 | `determine_stability`, `get_geometry_difference_metrics_from_processresults` | `brdr/utils/metrics.py` |
 | `AlignerResult` | `brdr/result.py` |

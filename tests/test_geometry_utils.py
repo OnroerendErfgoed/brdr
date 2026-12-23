@@ -10,6 +10,7 @@ from shapely.geometry import GeometryCollection, LinearRing, Polygon
 from shapely import unary_union
 
 from brdr import geometry_utils
+from brdr.geometry import operations as geometry_operations
 from brdr.geometry_utils import (
     _grid_bounds,
     get_shape_index,
@@ -97,7 +98,7 @@ class TestSafeOperations(unittest.TestCase):
     @staticmethod
     def _run_with_geos_exception(name, geom_a, geom_b):
         """Run safe_<name> while the shapely operation fails on its first call."""
-        real = getattr(geometry_utils, name)
+        real = getattr(geometry_operations, name)
         calls = []
 
         def flaky(*args, **kwargs):
@@ -106,7 +107,7 @@ class TestSafeOperations(unittest.TestCase):
                 raise GEOSException("TopologyException: found non-noded intersection")
             return real(*args, **kwargs)
 
-        with mock.patch.object(geometry_utils, name, side_effect=flaky):
+        with mock.patch.object(geometry_operations, name, side_effect=flaky):
             result = getattr(geometry_utils, f"safe_{name}")(geom_a, geom_b)
         assert len(calls) == 2, "the GEOSException fallback was not reached"
         return result

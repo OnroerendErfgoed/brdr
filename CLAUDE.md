@@ -20,7 +20,7 @@ library: keep public API changes backwards compatible or deprecate them.
   only implement `_process_core`
 - `brdr/configs.py`: `ProcessorConfig` / `AlignerConfig` dataclasses
 - `brdr/loader.py`, `brdr/be/`, `brdr/nl/`, `brdr/osm/`: thematic and reference loaders
-- `brdr/geometry_utils.py`, `brdr/graph_utils.py`, `brdr/topo_utils.py`: geometry and graph helpers
+- `brdr/geometry_utils.py`, `brdr/graph/` (`graph_utils.py` is a facade), `brdr/topo_utils.py`: geometry and graph helpers
 - `brdr/predictor.py`, `brdr/evaluator.py`, `brdr/utils/metrics.py`: prediction / stability detection
 - `brdr/ops.py`, `brdr/cli/`, `brdr/mcp_server/`: shared operations behind the CLI and MCP server
 - `.claude/skills/`: the skills (source of truth); `plugins/brdr/` is the installable

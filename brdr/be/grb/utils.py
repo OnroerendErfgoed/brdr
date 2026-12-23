@@ -23,16 +23,11 @@ from brdr.be.grb.constants import (
 from brdr.be.grb.enums import GRBType
 from brdr.constants import DOWNLOAD_LIMIT, DATE_FORMAT
 from brdr.errors import BrdrServiceError
-from brdr.geometry_utils import (
-    buffer_pos,
-    safe_intersection,
-    safe_unary_union,
-    to_crs,
-    from_crs,
-)
-from brdr.geometry_utils import create_donut
-from brdr.geometry_utils import features_by_geometric_operation
-from brdr.geometry_utils import get_bbox
+from brdr.geometry.operations import buffer_pos, safe_intersection, safe_unary_union
+from brdr.geometry.convert import to_crs, from_crs
+from brdr.geometry.shapes import create_donut
+from brdr.geometry.shapes import features_by_geometric_operation
+from brdr.geometry.shapes import get_bbox
 from brdr.utils.features import geojson_to_dicts
 from brdr.utils.http import get_collection
 from brdr.utils.http import get_collection_by_partition

@@ -5,7 +5,7 @@ from brdr.be.constants import BE_DEFAULT_CRS
 from brdr.be.oe.enums import OEType
 from brdr.be.oe.utils import get_collection_oe_objects
 from brdr.constants import DOWNLOAD_LIMIT, DATE_FORMAT, VERSION_DATE
-from brdr.geometry_utils import to_crs
+from brdr.geometry.convert import to_crs
 from brdr.loader import GeoJsonLoader
 
 log = get_logger(__name__)

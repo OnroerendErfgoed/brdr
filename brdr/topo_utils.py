@@ -10,12 +10,12 @@ from shapely.geometry.base import BaseGeometry
 from brdr.logger import get_logger
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import ProcessRemark
-from brdr.geometry_utils import (
+from brdr.geometry.operations import (
     safe_unary_union,
     safe_difference,
     safe_intersection,
 )
-from brdr.graph_utils import longest_linestring_from_multilinestring
+from brdr.graph.paths import longest_linestring_from_multilinestring
 from brdr.typings import ProcessResult
 from brdr.utils.features import geojson_geometry_to_shapely
 from brdr.utils.common import union_process_result

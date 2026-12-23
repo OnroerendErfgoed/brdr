@@ -110,7 +110,7 @@ def test_search_with_default_scoring_calls_total_vertex_distance(monkeypatch):
         return original(a, b, *args, **kwargs)
 
     # distance_score imports the function when called
-    monkeypatch.setattr("brdr.geometry_utils.total_vertex_distance", spy)
+    monkeypatch.setattr("brdr.geometry.shapes.total_vertex_distance", spy)
     assert _best(None).equals(ZIGZAG)
     assert len(seen) == 2
     assert all(b is ORIGINAL for _, b in seen)

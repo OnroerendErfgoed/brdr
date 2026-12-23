@@ -10,10 +10,10 @@ from shapely.geometry.base import BaseGeometry
 from brdr.enums import OpenDomainStrategy
 from brdr.enums import ProcessorID
 from brdr.feature_data import AlignerFeatureCollection
-from brdr.geometry_utils import buffer_pos
-from brdr.geometry_utils import safe_intersection
-from brdr.geometry_utils import safe_unary_union
-from brdr.geometry_utils import snap_geometry_to_reference
+from brdr.geometry.operations import buffer_pos
+from brdr.geometry.operations import safe_intersection
+from brdr.geometry.operations import safe_unary_union
+from brdr.geometry.snap import snap_geometry_to_reference
 from brdr.processor.base import BaseProcessor
 from brdr.processor.base import _context
 from brdr.typings import ProcessResult

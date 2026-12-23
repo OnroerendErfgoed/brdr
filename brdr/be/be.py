@@ -15,12 +15,8 @@ from brdr.constants import (
     VERSION_DATE,
     DOWNLOAD_LIMIT,
 )
-from brdr.geometry_utils import (
-    from_crs,
-    get_bbox,
-    get_partitions,
-    to_crs,
-)
+from brdr.geometry.convert import from_crs, to_crs
+from brdr.geometry.shapes import get_bbox, get_partitions
 from brdr.loader import ExtentReferenceLoader
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
 from brdr.utils.http import ReferenceServiceUnavailableError

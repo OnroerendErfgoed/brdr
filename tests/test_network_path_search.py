@@ -8,7 +8,7 @@ import networkx as nx
 import pytest
 from shapely import LineString, Point, get_coordinates
 
-from brdr import graph_utils
+from brdr.graph import paths as graph_paths
 from brdr.configs import ProcessorConfig
 from brdr.enums import SnapStrategy
 from brdr.geometry_utils import total_vertex_distance
@@ -21,7 +21,7 @@ from brdr.graph_backend import (
     new_graph,
     shortest_simple_paths,
 )
-from brdr.graph_utils import find_best_path_in_network
+from brdr.graph.paths import find_best_path_in_network
 from brdr.processor import AnchorGeometryProcessor
 from brdr.processor.network import _MAX_DFS_STEPS
 
@@ -156,7 +156,7 @@ def test_depth_first_try_gives_the_result_of_yen(backend, weight, monkeypatch):
     def no_yen(*args, **kwargs):
         raise AssertionError("Yen should not run")
 
-    monkeypatch.setattr(graph_utils, "shortest_simple_paths", no_yen)
+    monkeypatch.setattr(graph_paths, "shortest_simple_paths", no_yen)
     depth_first = find_best_path_in_network(
         line,
         _detour_graph(backend),
@@ -169,14 +169,14 @@ def test_depth_first_try_gives_the_result_of_yen(backend, weight, monkeypatch):
 
 def test_depth_first_try_falls_back_to_yen_on_a_meshed_network(monkeypatch):
     tried = []
-    original = graph_utils.shortest_simple_paths
+    original = graph_paths.shortest_simple_paths
 
     def counting(*args, **kwargs):
         for path in original(*args, **kwargs):
             tried.append(path)
             yield path
 
-    monkeypatch.setattr(graph_utils, "shortest_simple_paths", counting)
+    monkeypatch.setattr(graph_paths, "shortest_simple_paths", counting)
     graph = new_graph(backend="networkx")
     for u, v, data in _ladder(20).edges(data=True):
         graph.add_edge((float(u[0]), float(u[1])), (float(v[0]), float(v[1])), **data)

@@ -1317,6 +1317,35 @@ Identical results unless stated (A/B tested).
   import `brdr.aligner`); `tools/benchmark.py` as a before/after baseline; a brdrQ
   smoke recipe in `CLAUDE.md`. No change to the library.
 
+- `brdr.geometry_utils` is split by topic into the package `brdr.geometry`
+  ([#499](https://github.com/OnroerendErfgoed/brdr/issues/499), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)): `validity`,
+  `convert` (WKT/GeoJSON/CRS/multi), `operations` (`buffer_*`, `safe_*`),
+  `normalize`, `shapes` and `snap`; the public names are also exported by
+  `brdr.geometry`. Pure move, no behaviour change. `brdr.geometry_utils` stays as
+  a temporary facade that re-exports every name it had, so all old imports keep
+  working; it will later emit a `DeprecationWarning` and be removed. Code
+  inside `brdr` imports from the new modules. The logger of these helpers is now
+  named after the module (e.g. `BRDR.geometry.operations`).
+
+- `compare_to_reference` and `get_difference_metrics_for_thematic_data` now live
+  as pure functions in the new module `brdr.reference_comparison` (taking
+  `reference_data`, `correction_distance` and `mitre_limit` instead of an
+  `Aligner`), split into small helpers; `AlignerDescriptor` calls them directly
+  instead of calling back into the `Aligner`. `Aligner.compare_to_reference` and
+  `Aligner.get_difference_metrics_for_thematic_data` stay as delegates with the
+  same signature; results are identical
+  ([#498](https://github.com/OnroerendErfgoed/brdr/issues/498)).
+
+- `brdr.graph_utils` is split into the `brdr.graph` package
+  ([#500](https://github.com/OnroerendErfgoed/brdr/issues/500), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)): `edges`, `nodes`,
+  `connect`, `snapping`, `build` and `paths`. Pure move, no change in behaviour or
+  results. `brdr.graph_utils` stays as a temporary facade that re-exports every
+  name it offered before, so all existing imports keep working; brdr itself now
+  imports from `brdr.graph`. Code that monkeypatches a name on `brdr.graph_utils`
+  (for example `shortest_simple_paths`) must patch `brdr.graph.paths` instead.
+
 ### Docs and tooling
 
 - The docs are built with [great-docs](https://posit-dev.github.io/great-docs/)

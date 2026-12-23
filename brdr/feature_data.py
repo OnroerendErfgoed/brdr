@@ -13,14 +13,12 @@ from shapely import MultiPolygon, Polygon, STRtree
 from shapely.geometry.base import BaseGeometry
 
 from brdr.constants import ID_REFERENCE_FIELD_NAME, ID_THEME_FIELD_NAME
-from brdr.geometry_utils import (
-    extract_points_lines_from_geometry,
-    from_crs,
-    normalize_geometry,
-)
-from brdr.geometry_utils import _warns_zm_dropped
-from brdr.geometry_utils import geodataframe_to_geojson
-from brdr.geometry_utils import safe_unary_union
+from brdr.geometry.shapes import extract_points_lines_from_geometry
+from brdr.geometry.convert import from_crs
+from brdr.geometry.normalize import normalize_geometry
+from brdr.geometry.normalize import _warns_zm_dropped
+from brdr.geometry.convert import geodataframe_to_geojson
+from brdr.geometry.operations import safe_unary_union
 from brdr.logger import LOGGER
 from brdr.typings import InputId
 from brdr.utils.common import MissingIdError

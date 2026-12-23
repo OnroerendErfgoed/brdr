@@ -375,9 +375,9 @@ vertices at the places where the line has to be pinned.
 | Reference and open domain | `_candidate_ids`, `reference_elements_for_ids`, `local_polygonal_reference_union`, `_create_virtual_reference` (`brdr/processor/base.py`) |
 | One part | `_process_by_network`, `_get_processed_network_path`, `_find_network_path` |
 | Directed variant | `DirectedNetworkGeometryProcessor`, `_directed_reference_index` (`base.py`), `_classify_oneway`, `_add_reference_edge`, `_apply_directed_connector_penalty`, `_strip_theme_edges_for_directed_routing`, `_orient_theme_edges_along_line` |
-| Graph | `brdr.graph_utils.build_custom_network`, `add_pseudonodes_to_ref_line`, `connect_network_gaps`, `connect_theme_and_reference`, `connect_network_components`, `connect_unconnected_greedy`, `remove_pseudonodes`, `reconstruct_graph_for_intersections` |
-| Path | `brdr.graph_utils.find_best_path_in_network`, `_prepare_network_path_search`, `_select_network_node_by_snap_strategy`, `_all_paths_shortest_first`, `_closeness_weight`, `_path_search_options` |
-| Rings | `brdr.graph_utils.find_best_circle_path` |
+| Graph | `brdr.graph.build.build_custom_network`, `add_pseudonodes_to_ref_line`, `connect_network_gaps`, `connect_theme_and_reference`, `connect_network_components`, `connect_unconnected_greedy`, `remove_pseudonodes`, `reconstruct_graph_for_intersections` |
+| Path | `brdr.graph.paths.find_best_path_in_network`, `_prepare_network_path_search`, `_select_network_node_by_snap_strategy`, `_all_paths_shortest_first`, `_closeness_weight`, `_path_search_options` |
+| Rings | `brdr.graph.paths.find_best_circle_path` |
 | Scoring | `brdr.path_scoring.get_path_scorer`, `register_path_scorer`, `combine_scorers`, `available_path_scorers` |
 | Constants | `_MIN_CORRIDOR_DISTANCE`, `_MAX_SPUR_SEARCHES`, `_MAX_DFS_STEPS` (`network.py`) |
 | Tests | `tests/test_network_long_lines.py`, `tests/test_network_path_search.py`, `tests/test_network_directed.py`, `tests/test_path_scoring.py`, `tests/test_graph_backend.py` |
