@@ -8,15 +8,16 @@ import time
 import pytest
 from shapely import LineString, MultiLineString, Polygon, from_wkt
 
-from brdr import graph_utils
+from brdr.graph import paths as graph_paths
 from brdr.aligner import Aligner
 from brdr.configs import ProcessorConfig
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import ProcessRemark, SnapStrategy
 from brdr.geometry_utils import total_vertex_distance
 from brdr.graph_backend import is_backend_available, new_graph
-from brdr.graph_utils import _closeness_weight, build_custom_network
-from brdr.graph_utils import find_best_path_in_network
+from brdr.graph.build import build_custom_network
+from brdr.graph.paths import _closeness_weight
+from brdr.graph.paths import find_best_path_in_network
 from brdr.loader import DictLoader
 from brdr.processor import DirectedNetworkGeometryProcessor
 from brdr.processor import NetworkGeometryProcessor
@@ -178,14 +179,14 @@ def test_closeness_weight_of_an_edge(backend):
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_max_spur_searches_limits_the_candidate_paths(backend, monkeypatch):
     tried = []
-    original = graph_utils.shortest_simple_paths
+    original = graph_paths.shortest_simple_paths
 
     def counting(*args, **kwargs):
         for path in original(*args, **kwargs):
             tried.append(path)
             yield path
 
-    monkeypatch.setattr(graph_utils, "shortest_simple_paths", counting)
+    monkeypatch.setattr(graph_paths, "shortest_simple_paths", counting)
     line = LineString([(0, 0.2), (20, 0.2)])
     kwargs = dict(
         snap_strategy=SnapStrategy.NO_PREFERENCE,
@@ -231,13 +232,13 @@ def test_network_max_paths_selects_the_search(
         "all_simple_paths_within_budget",
         "shortest_simple_paths",
     ):
-        original = getattr(graph_utils, name)
+        original = getattr(graph_paths, name)
 
         def spy(*args, _name=name, _original=original, **kwargs):
             calls.append(_name)
             return _original(*args, **kwargs)
 
-        monkeypatch.setattr(graph_utils, name, spy)
+        monkeypatch.setattr(graph_paths, name, spy)
     monkeypatch.setattr(network_module, "_MAX_DFS_STEPS", max_dfs_steps)
 
     reference = _parcel_grid(6, 3)

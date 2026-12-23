@@ -13,7 +13,12 @@ import re
 import pytest
 
 from brdr.geometry import convert, normalize, operations, shapes, snap, validity
-from brdr import graph_utils
+from brdr.graph import build as graph_build
+from brdr.graph import connect as graph_connect
+from brdr.graph import edges as graph_edges
+from brdr.graph import nodes as graph_nodes
+from brdr.graph import paths as graph_paths
+from brdr.graph import snapping as graph_snapping
 from brdr.config_schema import _parse_parameters_section
 from brdr.configs import AlignerConfig
 from brdr.configs import ProcessorConfig
@@ -124,25 +129,35 @@ def test_processor_config_angle_threshold_is_the_shared_constant():
     assert ProcessorConfig().angle_threshold_degrees == DEFAULT_ANGLE_THRESHOLD_DEGREES
 
 
+GRAPH_MODULES = [
+    graph_build,
+    graph_connect,
+    graph_edges,
+    graph_nodes,
+    graph_paths,
+    graph_snapping,
+]
+
+
 @pytest.mark.parametrize(
     "modules",
-    [[graph_utils], [convert, normalize, operations, shapes, snap, validity]],
-    ids=["graph_utils", "geometry"],
+    [
+        GRAPH_MODULES,
+        [convert, normalize, operations, shapes, snap, validity],
+    ],
 )
 def test_no_other_helper_has_a_literal_angle_threshold_default(modules):
-    # Every function in the module with an `angle_threshold_degrees` default
+    # Every function in the module(s) with an `angle_threshold_degrees` default
     # uses the shared constant (found by inspection, so a renamed or new helper
     # needs no change here).
     checked = 0
-    members = [
-        m for module in modules for m in inspect.getmembers(module, inspect.isfunction)
-    ]
-    for _, func in members:
-        if func.__module__ not in {module.__name__ for module in modules}:
-            continue
-        param = inspect.signature(func).parameters.get("angle_threshold_degrees")
-        if param is None or param.default is inspect.Parameter.empty:
-            continue
-        assert param.default == DEFAULT_ANGLE_THRESHOLD_DEGREES, func.__name__
-        checked += 1
+    for module in modules:
+        for _, func in inspect.getmembers(module, inspect.isfunction):
+            if func.__module__ != module.__name__:
+                continue
+            param = inspect.signature(func).parameters.get("angle_threshold_degrees")
+            if param is None or param.default is inspect.Parameter.empty:
+                continue
+            assert param.default == DEFAULT_ANGLE_THRESHOLD_DEGREES, func.__name__
+            checked += 1
     assert checked, "no helper with an angle_threshold_degrees default found"

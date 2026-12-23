@@ -9,6 +9,7 @@ from brdr.constants import MAX_REFERENCE_BUFFER
 from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.constants import VERSION_DATE
 from brdr.geometry.operations import buffer_pos
+from brdr.reference_comparison import compare_to_reference
 from brdr.metadata import get_metadata_observations_from_process_result
 from brdr.metadata import reverse_metadata_observations_to_brdr_observation
 from brdr.typings import Observation
@@ -100,6 +101,17 @@ class BrdrSosaObservationCodec(BaseDescriptorCodec):
         return reverse_metadata_observations_to_brdr_observation(metadata)
 
 
+def _compare_to_reference(aligner: "Aligner", geometry) -> dict:
+    """Compare `geometry` with the reference data of `aligner` (no Aligner call)."""
+    return compare_to_reference(
+        geometry,
+        reference_data=aligner.reference_data,
+        correction_distance=aligner.correction_distance,
+        mitre_limit=aligner.mitre_limit,
+        logger=aligner.logger,
+    )
+
+
 class AlignerDescriptor(BaseDescriptor):
     """
     Default descriptor implementation that adds BRDR observations and metadata.
@@ -120,8 +132,8 @@ class AlignerDescriptor(BaseDescriptor):
         process_result: ProcessResult,
     ) -> ProcessResult:
         if aligner.add_observations:
-            process_result["observations"] = aligner.compare_to_reference(
-                process_result.get("result")
+            process_result["observations"] = _compare_to_reference(
+                aligner, process_result.get("result")
             )
             observation_props = aligner.get_observation_properties(process_result)
             props = process_result["properties"]
@@ -254,7 +266,7 @@ class AlignerDescriptor(BaseDescriptor):
             process_result["observations"] = self._actual_observation_cache[cache_key]
             return process_result["observations"]
 
-        observation = aligner.compare_to_reference(geom_process_result)
+        observation = _compare_to_reference(aligner, geom_process_result)
         if not is_brdr_observation(observation):
             process_result["observations"] = None
             if cache_key is not None:

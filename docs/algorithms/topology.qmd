@@ -220,7 +220,7 @@ In both cases that part of the border is not aligned.
 | Node positions | `_resolve_node`, `_snap_arc_ends`, `_node_key` (`topo_utils.py`) |
 | Crossings | `_resolve_crossing_arcs`, `_arcs_cross`, `_aligned_line`, `_original_line` (`topo_utils.py`) |
 | Repair | `_resolve_overlaps`, `_find_topology_problem` (`topo_utils.py`), `_dissolve_feature` |
-| Dissolve | `_dissolve_topo`, `_single_feature_topo`, `_remove_spikes`, `longest_linestring_from_multilinestring` (`brdr/graph_utils.py`) |
+| Dissolve | `_dissolve_topo`, `_single_feature_topo`, `_remove_spikes`, `longest_linestring_from_multilinestring` (`brdr/graph/`) |
 | Remarks | `ProcessRemark.TOPOLOGY_ARC_ORIGINAL_RETURNED`, `ProcessRemark.TOPOLOGY_ARC_REVERTED_TO_KEEP_TOPOLOGY` (`brdr/enums.py`) |
 | Tests | `tests/test_topology.py` (the 2 × 2 grid, node-position and crossing-arc tests are the regressions of #420 and #421) |
 

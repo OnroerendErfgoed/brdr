@@ -54,7 +54,13 @@ def test_geometry_descriptor_get_base_observation_invalid_json_returns_none():
     assert obs is None
 
 
-def test_geometry_descriptor_get_actual_observation_handles_unreadable_wkb():
+def test_geometry_descriptor_get_actual_observation_handles_unreadable_wkb(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "brdr.descriptor.compare_to_reference", lambda *args, **kwargs: None
+    )
+
     class _BadGeom:
         is_empty = False
 
@@ -63,8 +69,10 @@ def test_geometry_descriptor_get_actual_observation_handles_unreadable_wkb():
             raise TypeError("no wkb")
 
     class _DummyAligner:
-        def compare_to_reference(self, _):
-            return None
+        reference_data = None
+        correction_distance = 0.0
+        mitre_limit = 5.0
+        logger = None
 
     descriptor = AlignerDescriptor()
     process_result = {"result": _BadGeom(), "properties": {}}
