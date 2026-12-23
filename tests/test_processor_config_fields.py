@@ -40,11 +40,15 @@ def _config_reads(path: Path) -> set:
 
 
 def _module_reads() -> dict:
-    return {
-        p.stem: _config_reads(p)
-        for p in sorted(PROCESSOR_DIR.glob("*.py"))
-        if p.stem not in ("__init__", "registry")
-    }
+    """Reads per processor module; a package (`base/`, `dieussaert/`, #506)
+    counts as one module, named after the package."""
+    reads: dict = {}
+    for p in sorted(PROCESSOR_DIR.rglob("*.py")):
+        name = p.relative_to(PROCESSOR_DIR).parts[0].removesuffix(".py")
+        if name in ("__init__", "registry"):
+            continue
+        reads.setdefault(name, set()).update(_config_reads(p))
+    return reads
 
 
 def _declared_for_module(module_stem: str) -> set:

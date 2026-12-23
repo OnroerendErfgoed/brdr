@@ -243,12 +243,12 @@ closer: `PREFER_VERTICES` takes a vertex within reach before an edge.
 | Step | Code |
 |---|---|
 | Processor | `SnapGeometryProcessor._process_core`, `uses_reference_elements`, `preselect_reference_union` (`brdr/processor/snap.py`) |
-| Size check, union, candidates, virtual reference | `check_area_limit`, `local_polygonal_reference_union`, `_calculate_inner_outer`, `_create_virtual_reference` (`brdr/processor/base.py`) |
+| Size check, union, candidates, virtual reference | `check_area_limit` (`brdr/processor/base/processor.py`), `local_polygonal_reference_union` (`brdr/processor/base/reference.py`), `_calculate_inner_outer`, `_create_virtual_reference` (`brdr/processor/base/postprocess.py`) |
 | Snap entry and geometry types | `snap_geometry_to_reference`, `_snap_point_to_reference`, `_snap_line_to_reference`, `_snap_polygon_to_reference` (`brdr/geometry/snap.py`) |
 | Refining | `_refine_multiline_near_reference_vertices`, `_refine_multipolygon_near_reference_vertices`, `_refine_line_near_reference_vertices` |
 | One vertex | `_get_snapped_point`, `_snapped_point_by_snapstrategy`, `_get_reference_vertex_priority_sets`, `_get_ref_objects` |
 | Between vertices | `_get_snapped_coordinates`, `_get_sublinestring_coordinates`, `_get_line_substring` |
-| Cleaning | `BaseProcessor._postprocess_preresult` (`base.py`) |
+| Cleaning | `BaseProcessor._postprocess_preresult` (`brdr/processor/base/postprocess.py`) |
 
 Tests: `tests/test_snap.py`, `tests/test_clean_snap_strategy.py`.
 

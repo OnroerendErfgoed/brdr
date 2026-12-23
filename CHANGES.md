@@ -1416,6 +1416,27 @@ Identical results unless stated (A/B tested).
   `UnsupportedMetadataVersion`. Only the current version ("1") is registered; metadata of
   brdr 0.15.3 or older stays unsupported. Results for current metadata are identical.
 
+- `brdr/processor/base.py` and `brdr/processor/dieussaert.py` are packages
+  ([#506](https://github.com/OnroerendErfgoed/brdr/issues/506), item 3c of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)). A pure move: the method
+  bodies are unchanged and every old import path still works through the package
+  `__init__` (temporary re-exporting facades; `tests/public_imports.json` only gained the
+  new modules). `BaseProcessor` is `brdr.processor.base.processor` plus the mixins
+  `ReferenceMixin` (`reference.py`), `ProcessingAreaMixin` (`processing_area.py`) and
+  `PostprocessMixin` (`postprocess.py`); the module-level helpers are in `_helpers.py`.
+  `DieussaertGeometryProcessor` is `dieussaert.processor` plus `PlanningMixin`,
+  `ReferenceCoreMixin` and `OpenDomainMixin`. `process`, `_process_core` and `__getstate__`
+  stay on the processor class, so pickling and the `process(**kwargs)` contract do not
+  change. Code that patches module internals must patch the new module (for example
+  `brdr.processor.dieussaert.open_domain.snap_geometry_to_reference`). The "Where in the
+  code" tables of the algorithm pages name the new files. Results and timings are
+  identical (`tools/benchmark.py` checksums).
+  In a second commit `PostprocessMixin._postprocess_preresult` (about 300 lines) is split
+  into `_validate_preresult`, `_postprocess_non_polygonal`, `_restrict_to_polygonal_reference`,
+  `_input_if_circle_or_unchanged` and `_clean_polygonal_result`; the memoised smoothing and
+  denoising moved from inner functions to the private class `_GeomCleanup`. Same results
+  (benchmark checksums and an A/B on 144 processor/strategy/config combinations).
+
 - The body of `Aligner.process` (about 250 lines with 5 closures over shared mutable state)
   is now `brdr.series_runner.SeriesRunner`, with the state of a run in an explicit
   `SeriesRunState` ([#503](https://github.com/OnroerendErfgoed/brdr/issues/503), part of

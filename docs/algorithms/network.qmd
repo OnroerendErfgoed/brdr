@@ -372,9 +372,9 @@ vertices at the places where the line has to be pinned.
 | Step | Code |
 |---|---|
 | Entry, area limit | `BaseProcessor.process`, `NetworkGeometryProcessor._process_core` (`brdr/processor/network.py`) |
-| Reference and open domain | `_candidate_ids`, `reference_elements_for_ids`, `local_polygonal_reference_union`, `_create_virtual_reference` (`brdr/processor/base.py`) |
+| Reference and open domain | `_candidate_ids`, `reference_elements_for_ids`, `local_polygonal_reference_union` (`brdr/processor/base/reference.py`), `_create_virtual_reference` (`brdr/processor/base/postprocess.py`) |
 | One part | `_process_by_network`, `_get_processed_network_path`, `_find_network_path` |
-| Directed variant | `DirectedNetworkGeometryProcessor`, `_directed_reference_index` (`base.py`), `_classify_oneway`, `_add_reference_edge`, `_apply_directed_connector_penalty`, `_strip_theme_edges_for_directed_routing`, `_orient_theme_edges_along_line` |
+| Directed variant | `DirectedNetworkGeometryProcessor`, `_directed_reference_index` (`brdr/processor/base/reference.py`), `_classify_oneway`, `_add_reference_edge`, `_apply_directed_connector_penalty`, `_strip_theme_edges_for_directed_routing`, `_orient_theme_edges_along_line` |
 | Graph | `brdr.graph.build.build_custom_network`, `add_pseudonodes_to_ref_line`, `connect_network_gaps`, `connect_theme_and_reference`, `connect_network_components`, `connect_unconnected_greedy`, `remove_pseudonodes`, `reconstruct_graph_for_intersections` |
 | Path | `brdr.graph.paths.find_best_path_in_network`, `_prepare_network_path_search`, `_select_network_node_by_snap_strategy`, `_all_paths_shortest_first`, `_closeness_weight`, `_path_search_options` |
 | Rings | `brdr.graph.paths.find_best_circle_path` |

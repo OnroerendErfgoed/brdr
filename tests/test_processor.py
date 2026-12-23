@@ -507,7 +507,9 @@ class TestProcessor(unittest.TestCase):
         geom_intersection = from_wkt("POLYGON ((2 2, 2 8, 8 8, 8 2, 2 2))")
         input_inner = from_wkt("POLYGON EMPTY")
 
-        with patch("brdr.processor.dieussaert.buffer_neg", return_value=Polygon()):
+        with patch(
+            "brdr.processor.dieussaert.open_domain.buffer_neg", return_value=Polygon()
+        ):
             geom, _, _ = processor._calculate_geom_by_intersection_and_reference(
                 geom_intersection=geom_intersection,
                 geom_reference=geom_reference,
@@ -524,9 +526,11 @@ class TestProcessor(unittest.TestCase):
         geom_intersection = from_wkt("POLYGON ((2 2, 2 8, 8 8, 8 2, 2 2))")
         input_inner = from_wkt("POLYGON EMPTY")
 
-        with patch("brdr.processor.dieussaert.buffer_neg", return_value=Polygon()):
+        with patch(
+            "brdr.processor.dieussaert.open_domain.buffer_neg", return_value=Polygon()
+        ):
             with patch(
-                "brdr.processor.dieussaert.snap_geometry_to_reference",
+                "brdr.processor.dieussaert.open_domain.snap_geometry_to_reference",
                 side_effect=lambda g, *_args, **_kwargs: g,
             ) as mocked_snap:
                 geom, _, _ = processor._calculate_geom_by_intersection_and_reference(
@@ -550,7 +554,7 @@ class TestProcessor(unittest.TestCase):
             config=ProcessorConfig(partial_snapping=False)
         )
         with patch(
-            "brdr.processor.dieussaert.snap_geometry_to_reference",
+            "brdr.processor.dieussaert.open_domain.snap_geometry_to_reference",
             side_effect=lambda g, *_args, **_kwargs: g,
         ) as mocked_snap_false:
             processor_no_snap._calculate_geom_by_intersection_and_reference(
@@ -567,7 +571,7 @@ class TestProcessor(unittest.TestCase):
             config=ProcessorConfig(partial_snapping=True)
         )
         with patch(
-            "brdr.processor.dieussaert.snap_geometry_to_reference",
+            "brdr.processor.dieussaert.open_domain.snap_geometry_to_reference",
             side_effect=lambda g, *_args, **_kwargs: g,
         ) as mocked_snap_true:
             processor_with_snap._calculate_geom_by_intersection_and_reference(
@@ -740,7 +744,7 @@ class TestProcessor(unittest.TestCase):
             )
 
         with patch(
-            "brdr.processor.base._build_reference_segment_index",
+            "brdr.processor.base.reference._build_reference_segment_index",
             side_effect=_capture_index,
         ):
             aligner.processor.process(
@@ -798,7 +802,7 @@ class TestProcessor(unittest.TestCase):
             )
 
         with patch(
-            "brdr.processor.base._build_reference_segment_index",
+            "brdr.processor.base.reference._build_reference_segment_index",
             side_effect=_capture_index,
         ):
             aligner.processor.process(

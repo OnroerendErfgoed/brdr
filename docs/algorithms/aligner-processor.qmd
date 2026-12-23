@@ -178,7 +178,7 @@ are planned for a non-polygon reference.
 | Step | Code |
 |---|---|
 | Dispatcher | `AlignerGeometryProcessor._process_core`, `preselect_reference_union`, `uses_reference_elements`, `plan_distance_groups`, `derive_process_result` (`brdr/processor/aligner_geometry.py`) |
-| Delegates | `BaseProcessor._delegate`, `BaseProcessor.process`, `BaseProcessor.check_area_limit` (`brdr/processor/base.py`) |
+| Delegates | `BaseProcessor._delegate`, `BaseProcessor.process`, `BaseProcessor.check_area_limit` (`brdr/processor/base/processor.py`) |
 | Reference-type error | `BrdrConfigError` (`brdr/errors.py`), raised in `DieussaertGeometryProcessor._process` |
 | Fallback processor | `NetworkGeometryProcessor` (`brdr/processor/network.py`) |
 | Default in the Aligner | `Aligner.__init__` (`brdr/aligner.py`) |

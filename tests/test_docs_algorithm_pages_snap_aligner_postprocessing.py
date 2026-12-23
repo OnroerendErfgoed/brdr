@@ -122,7 +122,7 @@ def _geometry_function(name):
 
 
 def test_functions_are_where_the_code_tables_say():
-    # snap.qmd: "brdr/geometry/" modules and "brdr/processor/base.py" rows
+    # snap.qmd: "brdr/geometry/" modules and "brdr/processor/base/" rows
     for name in (
         "snap_geometry_to_reference",
         "_snap_point_to_reference",
