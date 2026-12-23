@@ -94,16 +94,10 @@ class TestAligner(unittest.TestCase):
             thematic.symmetric_difference(reference).area,
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="#70 de-duplication of predictions is not active anymore: the "
-        "predictions at rd 2.9 and 5.7 give the same geometry (symmetric "
-        "difference ~4e-8 m2). Found while strengthening the test (#428).",
-    )
     @pytest.mark.usefixtures("callback_grb_response")
     def test_predictor_double_prediction(self):
         """
-        Regression #70: a double prediction is filtered out of the predictions.
+        Regression #70, #485: a double prediction is filtered out of the predictions.
         This testdata has predictions at 0.0, 2.9, 5.4 and 5.7; the ones at 2.9
         and 5.7 are the same geometry, so only one of them may be returned.
         """

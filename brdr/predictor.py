@@ -166,6 +166,7 @@ class AlignerPredictor(BasePredictor):
                     dict_stability[rd][STABILITY] = False
             _drop_trivial_baseline_streak(rd_prediction, dict_stability)
             prediction_count = 0
+            predicted_geoms = []
             for rd in rd_prediction:
                 if rd not in relevant_distances:
                     del process_results[theme_id][rd]
@@ -185,6 +186,13 @@ class AlignerPredictor(BasePredictor):
                     if result_geom is None or result_geom.is_empty:
                         continue
                     if cvg_ratio > cvg_ratio_threshold:
+                        # De-duplication (#70, #485): the same geometry at a
+                        # higher rd is not a new prediction (lowest rd wins).
+                        if any(
+                            _is_same_geometry(result_geom, g) for g in predicted_geoms
+                        ):
+                            continue
+                        predicted_geoms.append(result_geom)
                         prediction_count += 1
                         process_results[theme_id][rd]["properties"][
                             PREDICTION_SCORE
@@ -193,6 +201,23 @@ class AlignerPredictor(BasePredictor):
                 if PREDICTION_SCORE in process_result["properties"]:
                     process_result["properties"][PREDICTION_COUNT] = prediction_count
         return AlignerResult(process_results)
+
+
+def _is_same_geometry(geom_a, geom_b, tolerance: float = 1e-6) -> bool:
+    """
+    True when two geometries are the same within `tolerance`.
+
+    The size of the symmetric difference is measured in the dimension of the
+    geometry: area (m2) for polygons, length (m) for lines, otherwise equality.
+    """
+    if geom_a.geom_type != geom_b.geom_type:
+        return False
+    diff = geom_a.symmetric_difference(geom_b)
+    if geom_a.geom_type in ("Polygon", "MultiPolygon"):
+        return diff.area <= tolerance
+    if geom_a.geom_type in ("LineString", "MultiLineString"):
+        return diff.length <= tolerance
+    return diff.is_empty
 
 
 def _drop_trivial_baseline_streak(rd_prediction, dict_stability) -> None:

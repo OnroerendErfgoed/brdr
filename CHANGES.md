@@ -1284,3 +1284,9 @@ Identical results unless stated (A/B tested).
   change).
 
 # 0.21.0 (unreleased)
+
+### Fixes
+
+- `predict()` returns predictions with an identical resulting geometry once (lowest
+  relevant distance wins); the #70 de-duplication was no longer active
+  [#485].
