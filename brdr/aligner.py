@@ -1022,6 +1022,12 @@ class Aligner:
         dict
             Dictionary with derived observation flags, currently containing
             `FULL_ACTUAL_FIELD_NAME`.
+
+        Notes
+        -----
+        Kept as a delegate to the evaluator for backwards compatibility. It is
+        not an extension point: the descriptor derives these properties from
+        the observation itself and does not call this method.
         """
         return self.evaluator.get_observation_properties(
             aligner=self,
