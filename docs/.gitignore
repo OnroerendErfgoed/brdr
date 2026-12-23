@@ -1,7 +1,8 @@
-/.quarto/
-objects.json
-
-**/*.quarto_ipynb
+# great-docs build output (`great-docs build`, see docs/README.md)
+/_quarto/
 /_site/
-/reference/
+
+# Quarto render caches and temporary files
+/.quarto/
+**/*.quarto_ipynb
 _quarto_internal_scss_error.scss

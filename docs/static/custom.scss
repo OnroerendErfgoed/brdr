@@ -208,3 +208,27 @@ body {
 p code:not(.sourceCode), li code:not(.sourceCode), td code:not(.sourceCode) {
   background-color: rgb(248, 249, 250) !important;
 }
+
+// great-docs overrides: keep the Onroerend Erfgoed look of the site.
+html.quarto-light body,
+:root[data-bs-theme='light'] body {
+  background-color: $body-bg !important;
+}
+#quarto-content main.content a:not(.btn):not(.anchorjs-link):not(.nav-link) {
+  color: $link-color;
+}
+#quarto-content main.content a:not(.btn):not(.anchorjs-link):not(.nav-link):hover {
+  color: $link-hover-color;
+}
+
+// great-docs sets `overflow-x: auto !important` on the left navbar list. That makes the
+// list a scroll container, so its dropdown menus are clipped and a scrollbar appears in
+// the bar. On the expanded navbar the list must not scroll, so menus float below the bar
+// (same fix as in brdrQ, #379). The navbar has few enough entries (dropdown menus in
+// great-docs.yml) to fit on one line from 992 px up.
+@media (min-width: 992px) {
+  #navbarCollapse > ul.navbar-nav.navbar-nav-scroll.me-auto {
+    overflow: visible !important;
+    max-height: none;
+  }
+}

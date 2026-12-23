@@ -1,11 +1,11 @@
-# Proof of concept (#334): the brdr docs built with great-docs instead of
-# quartodoc. NOT used by the live docs: `.github/workflows/publish.yml` still
-# builds `docs/` with quartodoc. See `docs-great-docs/README.md`.
+# great-docs configuration of the brdr documentation site (#334).
+# Build: `great-docs build` from the repository root (see docs/README.md);
+# the site is written to docs/_site/. Replaces the former quartodoc/Quarto
+# configuration (docs/_quarto.yml), published by .github/workflows/publish.yml.
 #
-# This file is the great-docs counterpart of `docs/_quarto.yml`. It is copied
-# into a staging copy of `docs/` by `docs-great-docs/build_poc.py`, so the
-# pages, examples and assets are shared with the live site and not duplicated.
-# Mapping follows great-docs' "Migrating from quartodoc" guide.
+# Pages (*.qmd) beside this file are published at their own name, so their
+# URLs are the same as before. The mapping of the old `quartodoc:` section to
+# `reference:` follows great-docs' "Migrating from quartodoc" guide.
 
 module: brdr
 display_name: "BRDR - Aligning borders"
@@ -20,6 +20,13 @@ site_url: https://onroerenderfgoed.github.io/brdr/
 repo: https://github.com/OnroerendErfgoed/brdr
 logo: static/logo.svg
 favicon: static/favicon.ico
+
+# Look and feel: light only, Onroerend Erfgoed purple (see static/custom.scss).
+dark_mode_toggle: false
+navbar_color: "#944ea1"
+logo_show_title: true
+github_style: icon
+keyboard_nav: false
 
 # Keep the live site's look and pages: switch off what great-docs adds by
 # default and the quartodoc site does not have. Each can be turned on later.
@@ -49,7 +56,10 @@ llms_txt:
 freeze: false
 jupyter: python3
 
-# Pages and files beside this configuration (= docs/).
+# Pages beside this configuration (= docs/) are published at the site root.
+# Only files that are referenced from a shortcode or a stylesheet, and so not
+# detected by great-docs, are listed here: the fonts of static/custom.scss.
+# (`figures/` and `llms.txt` are copied by great-docs from the source folder.)
 site_root:
   files:
     - static/fonts/FlandersArtSans-Regular.eot
@@ -58,6 +68,31 @@ site_root:
     - static/fonts/FlandersArtSans-Regular.svg
 
 sections:
+  # The in-depth algorithm pages have a sidebar of their own, reached from the
+  # Processor Guide; they are not in the navbar (`navbar: false`).
+  - title: Algorithms
+    dir: algorithms
+    output: algorithms
+    navbar: false
+    # great-docs lists the pages alphabetically; groups keep the reading order
+    # of the `order:` front matter (the number of the algorithm in issue #455).
+    sidebar_groups:
+      - section: Pipeline
+        contents:
+          - pipeline.qmd
+      - section: Processors
+        contents:
+          - dieussaert.qmd
+          - snap.qmd
+          - network.qmd
+          - anchor.qmd
+          - topology.qmd
+      - section: Dispatch, prediction and post-processing
+        contents:
+          - aligner-processor.qmd
+          - prediction.qmd
+          - evaluation.qmd
+          - postprocessing.qmd
   - title: Examples
     dir: examples
     output: examples
@@ -68,7 +103,8 @@ sections:
 reference:
   output: reference
   title: Reference
-  # Copied from `quartodoc.sections` in docs/_quarto.yml.
+  # Same sections and contents as the former `quartodoc:` configuration, so the
+  # reference pages keep their names (reference/<Name>.html).
   sections:
     - title: Aligner
       package: brdr.aligner
@@ -155,6 +191,14 @@ reference:
       contents:
         - ProcessorConfig
         - AlignerConfig
+    - title: Path scoring
+      package: brdr.path_scoring
+      desc: Scoring strategies for the candidate paths of the network processors
+      contents:
+        - register_path_scorer
+        - combine_scorers
+        - available_path_scorers
+        - get_path_scorer
     - title: GRB (Flanders-specific)
       package: brdr.be.grb
       desc: GRB (Flanders-specific) classes, methods, enumerators,...
@@ -218,7 +262,7 @@ reference:
         - name: animated_map
         - name: print_observation_of_aligner_results
 
-# Carried over from `website:` / `format:` in docs/_quarto.yml.
+# Quarto settings (navbar, theme, repo links), as in the former site.
 quarto:
   website:
     repo-url: https://github.com/OnroerendErfgoed/brdr
@@ -230,26 +274,34 @@ quarto:
           icon: house-fill
         - text: Getting Started
           href: getting-started.qmd
-        - text: Data In & Out
-          href: data-guide.qmd
-        - text: Predict & Evaluate
-          href: prediction-and-evaluation.qmd
-        - text: Observations & Metadata
-          href: metadata-guide.qmd
+        # Dropdown menus: 15 flat entries do not fit in the great-docs navbar
+        # (every entry of the former site is still reachable, at the same URL).
+        - text: Guides
+          menu:
+            - text: Data In & Out
+              href: data-guide.qmd
+            - text: Predict & Evaluate
+              href: prediction-and-evaluation.qmd
+            - text: Observations & Metadata
+              href: metadata-guide.qmd
+            - text: Processor Guide
+              href: processor-selection.qmd
+            - text: Parameter Guide
+              href: parameter-cookbook.qmd
+            - text: Export Guide
+              href: export-guide.qmd
         - text: How-to
-          href: how-to.qmd
-        - text: Use cases
-          href: use-cases.qmd
-        - text: CLI
-          href: cli.qmd
-        - text: MCP Server
-          href: mcp.qmd
-        - text: Processor Guide
-          href: processor-selection.qmd
-        - text: Parameter Guide
-          href: parameter-cookbook.qmd
-        - text: Export Guide
-          href: export-guide.qmd
+          menu:
+            - text: How-to recipes
+              href: how-to.qmd
+            - text: Use cases
+              href: use-cases.qmd
+        - text: Tools
+          menu:
+            - text: CLI
+              href: cli.qmd
+            - text: MCP Server
+              href: mcp.qmd
         - text: Reference
           href: reference/index.qmd
         - text: Examples
