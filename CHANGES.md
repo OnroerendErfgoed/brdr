@@ -678,6 +678,16 @@ Identical results unless stated (A/B tested).
   | loader argument `_input=` | 0.18.0 | 0.20.0 |
   | processor arguments `reference_candidates=`, `reference_elements_candidates=`, `reference_union_candidates=` | 0.19.0 | 0.20.0 |
 
+- `ProcessorConfig` stays one flat config, but the registry now records which fields each
+  processor reads ([#505](https://github.com/OnroerendErfgoed/brdr/issues/505), part 4a;
+  the nested per-processor configs of 4b are not done): `ProcessorSpec.config_fields`,
+  `SHARED_CONFIG_FIELDS`, `config_field_owners()` and a `config_fields=` argument of
+  `register_processor`. `tests/test_processor_config_fields.py` reads the processor modules
+  with `ast`, so a new `config.<field>` read that is not declared fails. Nothing changes in
+  the behaviour of the processors, and a field a processor does not read is still ignored
+  without warning. `brdr config init` groups the processor fields by the processors that
+  read them (comments only: the fields, defaults and YAML schema are unchanged).
+
 ### Docs and tooling
 
 - The processor guide is rewritten: per processor its use cases, how it
@@ -1428,3 +1438,7 @@ Identical results unless stated (A/B tested).
   documents the metadata versions and that metadata from brdr 0.15.3 or older is not
   supported in the evaluation/update flow
   ([#511](https://github.com/OnroerendErfgoed/brdr/issues/511)).
+
+- The parameter guide has a table "Which parameter applies to which processor"
+  ([#505](https://github.com/OnroerendErfgoed/brdr/issues/505)), checked against the
+  registry by the tests.
