@@ -120,7 +120,11 @@ class BaseEvaluator(ABC):
         aligner: "Aligner",
         process_result,
     ) -> dict:
-        """Build observation properties for a process result."""
+        """Build observation properties for a process result.
+
+        Not an extension point: the descriptor does not call this method (it
+        derives the same properties from the observation itself).
+        """
         pass
 
     @abstractmethod

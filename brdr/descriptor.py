@@ -5,6 +5,7 @@ from abc import abstractmethod
 from typing import Any
 from typing import TYPE_CHECKING
 
+from brdr.constants import FULL_ACTUAL_FIELD_NAME
 from brdr.constants import MAX_REFERENCE_BUFFER
 from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.constants import VERSION_DATE
@@ -112,6 +113,25 @@ def _compare_to_reference(aligner: "Aligner", geometry) -> dict:
     )
 
 
+def _observation_properties(process_result: ProcessResult) -> dict:
+    """Derive the observation properties from the observation in `process_result`.
+
+    Equivalent to `BaseEvaluator.get_observation_properties`, but computed from
+    the observation itself, so the descriptor does not call back into the
+    aligner/evaluator (which call the descriptor again).
+    """
+    geometry = process_result["result"]
+    observation = process_result.get("observations")
+    if not is_brdr_observation(observation):
+        process_result["observations"] = None
+        observation = None
+    properties = {FULL_ACTUAL_FIELD_NAME: None}
+    if observation is None or geometry is None or geometry.is_empty:
+        return properties
+    properties[FULL_ACTUAL_FIELD_NAME] = observation["full"]
+    return properties
+
+
 class AlignerDescriptor(BaseDescriptor):
     """
     Default descriptor implementation that adds BRDR observations and metadata.
@@ -135,7 +155,7 @@ class AlignerDescriptor(BaseDescriptor):
             process_result["observations"] = _compare_to_reference(
                 aligner, process_result.get("result")
             )
-            observation_props = aligner.get_observation_properties(process_result)
+            observation_props = _observation_properties(process_result)
             props = process_result["properties"]
             props[OBSERVATION_FIELD_NAME] = process_result["observations"]
             props.update(observation_props)
