@@ -1282,3 +1282,5 @@ Identical results unless stated (A/B tested).
   anchors of Anchor, and `find_best_path_in_network` refers to `path_scoring`.
   `find_best_circle_path` tested `hasattr` on the wrong variable (no behaviour
   change).
+
+# 0.21.0 (unreleased)
