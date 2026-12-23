@@ -33,7 +33,7 @@ from brdr.utils.common import _require_pyarrow
 from brdr.utils.features import _process_result_geometries
 from brdr.utils.features import get_geodataframe_from_process_results
 from brdr.utils.features import get_geojsons_from_process_results
-from brdr.geometry_utils import _warns_zm_dropped
+from brdr.geometry.normalize import _warns_zm_dropped
 from brdr.utils.metrics import get_geometry_difference_metrics_from_processresult
 from brdr.utils.serialization import dump_json
 

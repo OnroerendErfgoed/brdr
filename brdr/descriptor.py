@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from brdr.constants import MAX_REFERENCE_BUFFER
 from brdr.constants import OBSERVATION_FIELD_NAME
 from brdr.constants import VERSION_DATE
-from brdr.geometry_utils import buffer_pos
+from brdr.geometry.operations import buffer_pos
 from brdr.metadata import get_metadata_observations_from_process_result
 from brdr.metadata import reverse_metadata_observations_to_brdr_observation
 from brdr.typings import Observation

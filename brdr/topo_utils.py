@@ -10,7 +10,7 @@ from shapely.geometry.base import BaseGeometry
 from brdr.logger import get_logger
 from brdr.constants import REMARK_FIELD_NAME
 from brdr.enums import ProcessRemark
-from brdr.geometry_utils import (
+from brdr.geometry.operations import (
     safe_unary_union,
     safe_difference,
     safe_intersection,

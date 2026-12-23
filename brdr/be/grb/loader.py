@@ -22,7 +22,7 @@ from brdr.constants import (
     VERSION_DATE,
 )
 from brdr.errors import BrdrServiceError
-from brdr.geometry_utils import to_crs
+from brdr.geometry.convert import to_crs
 from brdr.feature_data import AlignerFeatureCollection
 from brdr.loader import ExtentReferenceLoader
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT

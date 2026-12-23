@@ -24,12 +24,9 @@ from brdr.constants import (
     VERSION_DATE,
 )
 from brdr.feature_data import AlignerFeature, AlignerFeatureCollection
-from brdr.geometry_utils import (
-    buffer_pos,
-    from_crs,
-    normalize_geometries,
-    to_crs,
-)
+from brdr.geometry.operations import buffer_pos
+from brdr.geometry.convert import from_crs, to_crs
+from brdr.geometry.normalize import normalize_geometries
 from brdr.typings import FeatureCollection, InputId
 from brdr.utils.http import DEFAULT_REQUEST_TIMEOUT
 from brdr.utils.features import geojson_to_dicts

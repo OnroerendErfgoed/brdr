@@ -1316,3 +1316,14 @@ Identical results unless stated (A/B tested).
   `tools/gen_public_imports.py`) and for the layering (`brdr.processor` does not
   import `brdr.aligner`); `tools/benchmark.py` as a before/after baseline; a brdrQ
   smoke recipe in `CLAUDE.md`. No change to the library.
+
+- `brdr.geometry_utils` is split by topic into the package `brdr.geometry`
+  ([#499](https://github.com/OnroerendErfgoed/brdr/issues/499), part of
+  [#454](https://github.com/OnroerendErfgoed/brdr/issues/454)): `validity`,
+  `convert` (WKT/GeoJSON/CRS/multi), `operations` (`buffer_*`, `safe_*`),
+  `normalize`, `shapes` and `snap`; the public names are also exported by
+  `brdr.geometry`. Pure move, no behaviour change. `brdr.geometry_utils` stays as
+  a temporary facade that re-exports every name it had, so all old imports keep
+  working; it will later emit a `DeprecationWarning` and be removed. Code
+  inside `brdr` imports from the new modules. The logger of these helpers is now
+  named after the module (e.g. `BRDR.geometry.operations`).

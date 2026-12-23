@@ -54,14 +54,13 @@ from brdr.graph_backend import (
     single_source_shortest_paths,
     weakly_connected_components,
 )
-from brdr.geometry_utils import (
-    _angle_between_vectors_degrees,
-    _point_distance,
+from brdr.geometry.snap import _angle_between_vectors_degrees, _point_distance
+from brdr.geometry.shapes import (
     multilinestring_multipoint_from_reference_intersection,
-    safe_unary_union,
     total_vertex_distance,
-    to_multi,
 )
+from brdr.geometry.operations import safe_unary_union
+from brdr.geometry.convert import to_multi
 
 log = get_logger(__name__)
 

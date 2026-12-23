@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from brdr import geometry_utils
+from brdr.geometry import convert, normalize, operations, shapes, snap, validity
 from brdr import graph_utils
 from brdr.config_schema import _parse_parameters_section
 from brdr.configs import AlignerConfig
@@ -124,14 +124,21 @@ def test_processor_config_angle_threshold_is_the_shared_constant():
     assert ProcessorConfig().angle_threshold_degrees == DEFAULT_ANGLE_THRESHOLD_DEGREES
 
 
-@pytest.mark.parametrize("module", [graph_utils, geometry_utils])
-def test_no_other_helper_has_a_literal_angle_threshold_default(module):
+@pytest.mark.parametrize(
+    "modules",
+    [[graph_utils], [convert, normalize, operations, shapes, snap, validity]],
+    ids=["graph_utils", "geometry"],
+)
+def test_no_other_helper_has_a_literal_angle_threshold_default(modules):
     # Every function in the module with an `angle_threshold_degrees` default
     # uses the shared constant (found by inspection, so a renamed or new helper
     # needs no change here).
     checked = 0
-    for _, func in inspect.getmembers(module, inspect.isfunction):
-        if func.__module__ != module.__name__:
+    members = [
+        m for module in modules for m in inspect.getmembers(module, inspect.isfunction)
+    ]
+    for _, func in members:
+        if func.__module__ not in {module.__name__ for module in modules}:
             continue
         param = inspect.signature(func).parameters.get("angle_threshold_degrees")
         if param is None or param.default is inspect.Parameter.empty:
